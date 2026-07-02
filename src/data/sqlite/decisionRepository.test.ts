@@ -71,6 +71,24 @@ describe("SqliteDecisionRepository", () => {
     expect(reloaded.candidates.find((c) => c.restaurantId === a.id)?.tally).toBe(2);
   });
 
+  it("adds ranking points in ranked order for みんなで・順位制", async () => {
+    const { restaurants, decisions } = await makeRepos();
+    const a = await restaurants.create({ name: "順位A", sourceType: "manual" });
+    const b = await restaurants.create({ name: "順位B", sourceType: "manual" });
+    const c = await restaurants.create({ name: "順位C", sourceType: "manual" });
+
+    const session = await decisions.startSession("ranking", {}, { participantCount: 2 });
+    await decisions.castRanking(session.id, [b.id, a.id, c.id]); // 3/2/1点
+    await decisions.castRanking(session.id, [a.id, b.id, c.id]); // 3/2/1点
+
+    const reloaded = await decisions.getSession(session.id);
+    const tallyOf = (id: string) =>
+      reloaded.candidates.find((candidate) => candidate.restaurantId === id)?.tally;
+    expect(tallyOf(a.id)).toBe(5);
+    expect(tallyOf(b.id)).toBe(5);
+    expect(tallyOf(c.id)).toBe(2);
+  });
+
   it("completes a session and updates last_suggested_at on the decided restaurant", async () => {
     const { restaurants, decisions } = await makeRepos();
     const a = await restaurants.create({ name: "決定される店", sourceType: "manual" });

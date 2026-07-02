@@ -1,4 +1,11 @@
-import { buildSwipeQueue, rerollPick, uniformPick, weightedRandomPick } from "./decisionEngine";
+import {
+  buildSwipeQueue,
+  rankingPoints,
+  rerollPick,
+  tallyWinners,
+  uniformPick,
+  weightedRandomPick,
+} from "./decisionEngine";
 import type { ScoredRestaurant } from "./scoring";
 import type { Restaurant } from "./models";
 
@@ -66,5 +73,35 @@ describe("uniformPick", () => {
   it("selects by index proportional to rng", () => {
     const restaurants = [makeRestaurant("a"), makeRestaurant("b"), makeRestaurant("c")];
     expect(uniformPick(restaurants, () => 0.9).id).toBe("c");
+  });
+});
+
+describe("rankingPoints", () => {
+  it("awards 3/2/1 to the top three ranks and 0 beyond", () => {
+    expect([0, 1, 2, 3].map(rankingPoints)).toEqual([3, 2, 1, 0]);
+  });
+});
+
+describe("tallyWinners", () => {
+  it("returns the single candidate with the highest tally", () => {
+    const winners = tallyWinners([
+      { restaurantId: "a", tally: 1 },
+      { restaurantId: "b", tally: 3 },
+      { restaurantId: "c", tally: 2 },
+    ]);
+    expect(winners).toEqual(["b"]);
+  });
+
+  it("returns all tied candidates when the top tally is shared", () => {
+    const winners = tallyWinners([
+      { restaurantId: "a", tally: 2 },
+      { restaurantId: "b", tally: 2 },
+      { restaurantId: "c", tally: 1 },
+    ]);
+    expect(winners).toEqual(["a", "b"]);
+  });
+
+  it("returns an empty array for no candidates", () => {
+    expect(tallyWinners([])).toEqual([]);
   });
 });
