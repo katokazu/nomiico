@@ -123,6 +123,20 @@ src/
   （`src/data/sqlite/testDb.ts` の `createTestDb()`）。生成済みマイグレーション SQL をそのまま再生してスキーマの乖離を防ぐ。
 - `expo-crypto`（ID 採番）は Jest 環境にネイティブ実装が無いため `jest.setup.js` で Node の `crypto.randomUUID` にモックする。
 
+## ホーム「今日の一店」
+
+- 抽選は純関数 `src/domain/todayPick.ts` の `pickTodaysOne(candidates, now)`。ローカル日付キーを
+  シードにした決定的乱数（mulberry32）で `weightedRandomPick` を回すため、永続化なしで「1日1店」が成立する。
+- 母数は `restaurants.pickCandidates({ includeVisited: true })`（未アーカイブ全体）。`last_suggested_at` が
+  当日の店は当日の母数から外れ、全滅で `exhausted`（空状態）、保存ゼロで `empty`（コールドスタート）を返す。
+- スキップは `restaurants.update(id, { lastSuggestedAt: now })` → invalidate で差し替え。取り消しは
+  スキップ前の値を書き戻す。「未提案」への復元のため、`update` は `lastSuggestedAt` キーが明示的に
+  `undefined` で渡された場合に NULL クリアする（`"lastSuggestedAt" in patch` で判定）。
+- 即決は `decisions.startSession("gacha", ...)` → `complete(sessionId, restaurantId)` してから
+  `decide/result` へ `restaurantId` を渡して遷移する。決定画面は complete 済み前提の表示専用。
+- 外部マップ遷移は `src/services/externalMap.ts` の `buildExternalMapUrl`（GoogleマップURLはそのまま、
+  それ以外は店名+エリアの検索URL。http/https のみ）。
+
 ## 通知
 
 - `expo-notifications` の権限要求は初回起動を避け、適切なタイミングで（[resurfacing](../specs/resurfacing.md)）。

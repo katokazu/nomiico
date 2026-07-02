@@ -1,25 +1,127 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
-import { StyleSheet, Text, View } from "react-native";
+import { useEffect, useMemo, useState } from "react";
+import { Image, Pressable, StyleSheet, Text, View } from "react-native";
 
+import { localSqliteRepository } from "@/data/sqlite";
+import type { Restaurant } from "@/domain/models";
+import type { ScoredRestaurant } from "@/domain/scoring";
+import { isSameLocalDay, pickTodaysOne } from "@/domain/todayPick";
 import { Button } from "@/ui/Button";
 
 /**
- * ホーム「今日の一店」(docs/adr/0006-home-as-daily-pick.md, docs/specs/home-and-decision-ux.md)。
+ * ホーム「今日の一店」(docs/adr/0006-home-as-daily-pick.md, docs/specs/home-and-decision-ux.md #ホーム)。
  *
- * TODO(実装): 起動時に保存済み・未アーカイブ母数からscoreCandidates→1件抽選して表示する。
- * 「今日はここにする」→ decide/result、「スキップ」→ last_suggested_at更新して即差し替え。
- * 未記録の決定セッションがあれば上部に記録うながしバナーを出す。
+ * 保存済み・未アーカイブの母数(訪問済み含む。f_noveltyで減点)から日付シードの
+ * 重み付き抽選で1店を提示する。スキップはlast_suggested_atを更新して即差し替え、
+ * トーストで取り消せる。未記録の決定が前日以前にあれば記録うながしバナーを出す。
  */
+
+const WEEKDAY_LABELS = ["日", "月", "火", "水", "木", "金", "土"];
+
+interface SkipToast {
+  restaurantId: string;
+  restaurantName: string;
+  /** 取り消しで復元する値。undefined = 未提案状態へ戻す。 */
+  prevLastSuggestedAt?: string;
+}
+
 export default function HomeScreen() {
+  const queryClient = useQueryClient();
+  const [toast, setToast] = useState<SkipToast | null>(null);
+
+  const { data: pool, isLoading } = useQuery({
+    queryKey: ["restaurants", "today-pool"],
+    queryFn: () => localSqliteRepository.restaurants.pickCandidates({ includeVisited: true }),
+  });
+
+  const result = useMemo(() => (pool ? pickTodaysOne(pool, new Date()) : undefined), [pool]);
+
+  const invalidateRestaurants = () =>
+    queryClient.invalidateQueries({ queryKey: ["restaurants"] });
+
+  const skipMutation = useMutation({
+    mutationFn: async (restaurant: Restaurant) => {
+      await localSqliteRepository.restaurants.update(restaurant.id, {
+        lastSuggestedAt: new Date().toISOString(),
+      });
+      return restaurant;
+    },
+    onSuccess: (restaurant) => {
+      setToast({
+        restaurantId: restaurant.id,
+        restaurantName: restaurant.name,
+        prevLastSuggestedAt: restaurant.lastSuggestedAt,
+      });
+      invalidateRestaurants();
+    },
+  });
+
+  const undoSkipMutation = useMutation({
+    mutationFn: async (skip: SkipToast) => {
+      // undefinedを明示的に渡すとlast_suggested_atがNULLへ戻る(restaurantRepository.update)。
+      await localSqliteRepository.restaurants.update(skip.restaurantId, {
+        lastSuggestedAt: skip.prevLastSuggestedAt,
+      });
+    },
+    onSuccess: () => {
+      setToast(null);
+      invalidateRestaurants();
+    },
+  });
+
+  const decideMutation = useMutation({
+    mutationFn: async (restaurant: Restaurant) => {
+      // 今日の一店の即決もDecisionSessionとして記録する
+      // (docs/specs/home-and-decision-ux.md #機能要件)。抽選ロジックが同型のgachaを使う。
+      const session = await localSqliteRepository.decisions.startSession("gacha", {
+        includeVisited: true,
+      });
+      await localSqliteRepository.decisions.complete(session.id, restaurant.id);
+      return session.id;
+    },
+    onSuccess: (sessionId, restaurant) => {
+      invalidateRestaurants();
+      router.push({
+        pathname: "/decide/result",
+        params: { sessionId, restaurantId: restaurant.id },
+      });
+    },
+  });
+
+  useEffect(() => {
+    if (!toast) {
+      return;
+    }
+    const timer = setTimeout(() => setToast(null), 6000);
+    return () => clearTimeout(timer);
+  }, [toast]);
+
+  const poolCount = result && result.kind !== "empty" ? result.poolCount : 0;
+
   return (
     <View style={styles.container}>
-      <Text style={styles.eyebrow}>今日の一店</Text>
-      <View style={styles.card}>
-        <Text style={styles.cardTitle}>まだ保存がありません</Text>
-        <Text style={styles.cardBody}>
-          お店を保存すると、ここに今日行くべき一店が抽選で表示されます。
-        </Text>
+      <View style={styles.header}>
+        <View>
+          <Text style={styles.date}>{formatToday(new Date())}</Text>
+          <Text style={styles.title}>今日の一店</Text>
+        </View>
+        {poolCount > 0 && <Text style={styles.pool}>{poolCount}店から抽選</Text>}
       </View>
+
+      <RecordPromptBanner />
+
+      {!isLoading && result?.kind === "empty" && <ColdStartCard />}
+      {!isLoading && result?.kind === "exhausted" && <ExhaustedCard />}
+      {!isLoading && result?.kind === "picked" && (
+        <HeroCard
+          pick={result.pick}
+          deciding={decideMutation.isPending}
+          onDecide={() => decideMutation.mutate(result.pick.restaurant)}
+          onSkip={() => skipMutation.mutate(result.pick.restaurant)}
+        />
+      )}
+
       <View style={styles.modes}>
         <Text style={styles.modesLabel}>気分で選ぶ</Text>
         <View style={styles.modeButtons}>
@@ -28,17 +130,297 @@ export default function HomeScreen() {
           <Button label="みんなで" variant="secondary" onPress={() => router.push("/decide/together")} />
         </View>
       </View>
+
+      {toast && (
+        <View style={styles.toast}>
+          <Text style={styles.toastText} numberOfLines={2}>
+            「{toast.restaurantName}」はまた今度。当面出にくくなります
+          </Text>
+          <Pressable onPress={() => undoSkipMutation.mutate(toast)} hitSlop={8}>
+            <Text style={styles.toastAction}>取り消す</Text>
+          </Pressable>
+        </View>
+      )}
     </View>
   );
 }
 
+/**
+ * 記録うながしバナー (docs/specs/home-and-decision-ux.md #記録うながし)。
+ * 決定済み・未記録のセッションのうち、当日決定分は出さない(後日開いたときに促す)。
+ */
+function RecordPromptBanner() {
+  const queryClient = useQueryClient();
+
+  const { data: session } = useQuery({
+    queryKey: ["pendingRecordPrompt"],
+    queryFn: () => localSqliteRepository.visits.findPendingRecordPrompt(),
+  });
+
+  const dismissMutation = useMutation({
+    mutationFn: (sessionId: string) => localSqliteRepository.decisions.dismissRecordPrompt(sessionId),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["pendingRecordPrompt"] }),
+  });
+
+  const restaurantId = session?.decidedRestaurantId;
+  const show =
+    !!session &&
+    !!restaurantId &&
+    !!session.completedAt &&
+    !isSameLocalDay(session.completedAt, new Date());
+
+  const { data: restaurant } = useQuery({
+    queryKey: ["restaurants", restaurantId],
+    queryFn: () => localSqliteRepository.restaurants.findById(restaurantId!),
+    enabled: show,
+  });
+
+  if (!show || !restaurant) {
+    return null;
+  }
+
+  return (
+    <View style={styles.banner}>
+      <Text style={styles.bannerText} numberOfLines={1}>
+        {restaurant.name}に行った？
+      </Text>
+      <Pressable
+        hitSlop={8}
+        // TODO(訪問記録フェーズ): 専用の記録画面(星評価中心)へ差し替える。
+        onPress={() => router.push({ pathname: "/restaurant/[id]", params: { id: restaurant.id } })}
+      >
+        <Text style={styles.bannerAction}>記録する</Text>
+      </Pressable>
+      <Pressable hitSlop={8} onPress={() => dismissMutation.mutate(session!.id)}>
+        <Text style={styles.bannerClose}>✕</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+/** 抽選された1店のヒーローカード。表示はアプリ内にあるデータのみ(推論文なし)。 */
+function HeroCard({
+  pick,
+  deciding,
+  onDecide,
+  onSkip,
+}: {
+  pick: ScoredRestaurant;
+  deciding: boolean;
+  onDecide: () => void;
+  onSkip: () => void;
+}) {
+  const restaurant = pick.restaurant;
+  const stars = "★".repeat(restaurant.desireLevel) + "☆".repeat(5 - restaurant.desireLevel);
+  const areaText = [restaurant.area, restaurant.nearestStation].filter(Boolean).join(" / ");
+
+  const facts: [string, string][] = [];
+  if (restaurant.genre) facts.push(["ジャンル", restaurant.genre]);
+  if (areaText) facts.push(["エリア", areaText]);
+  if (restaurant.priceRange) facts.push(["予算", restaurant.priceRange]);
+  const savedDays = localDaysAgo(restaurant.createdAt);
+  facts.push(["保存してから", savedDays === 0 ? "今日" : `${savedDays}日`]);
+  facts.push([
+    "前回の提案",
+    restaurant.lastSuggestedAt ? lastSuggestedLabel(restaurant.lastSuggestedAt) : "まだなし",
+  ]);
+
+  return (
+    <View style={styles.hero}>
+      {restaurant.thumbnailUrl ? (
+        <View>
+          <Image source={{ uri: restaurant.thumbnailUrl }} style={styles.heroImage} />
+          <View style={styles.heroOverlay}>
+            <Text style={styles.heroBadge}>行きたい度 {stars}</Text>
+            <Text style={styles.heroName}>{restaurant.name}</Text>
+          </View>
+        </View>
+      ) : (
+        // OGP画像が無い店は店名+ジャンルのカラーヘッダーで成立させる
+        // (docs/specs/home-and-decision-ux.md #エッジケース)。
+        <View style={styles.heroFallback}>
+          <Text style={styles.heroBadge}>行きたい度 {stars}</Text>
+          <Text style={styles.heroName}>{restaurant.name}</Text>
+          {!!restaurant.genre && <Text style={styles.heroGenre}>{restaurant.genre}</Text>}
+        </View>
+      )}
+      <View style={styles.heroBody}>
+        {facts.map(([key, value]) => (
+          <View key={key} style={styles.factRow}>
+            <Text style={styles.factKey}>{key}</Text>
+            <Text style={styles.factValue}>{value}</Text>
+          </View>
+        ))}
+        {restaurant.tags.length > 0 && (
+          <View style={styles.tags}>
+            {restaurant.tags.map((tag) => (
+              <Text key={tag.id} style={styles.tag}>
+                {tag.name}
+              </Text>
+            ))}
+          </View>
+        )}
+        <View style={styles.cta}>
+          <View style={styles.ctaMain}>
+            <Button label="今日はここにする" onPress={onDecide} disabled={deciding} />
+          </View>
+          <Button label="スキップ" variant="secondary" onPress={onSkip} />
+        </View>
+      </View>
+    </View>
+  );
+}
+
+/** コールドスタート(保存ゼロ)。最初の保存へ短く案内する。 */
+function ColdStartCard() {
+  return (
+    <View style={styles.card}>
+      <Text style={styles.cardTitle}>まだ保存がありません</Text>
+      <Text style={styles.cardBody}>
+        お店を保存すると、ここに今日行くべき一店が抽選で表示されます。
+        共有シートからのURL保存か、手動登録で始められます。
+      </Text>
+      <Button label="お店を登録" onPress={() => router.push("/restaurant-form")} />
+    </View>
+  );
+}
+
+/** 当日の母数をスキップし尽くしたときの着地 (docs/specs/home-and-decision-ux.md #機能要件)。 */
+function ExhaustedCard() {
+  return (
+    <View style={styles.card}>
+      <Text style={styles.cardTitle}>今日の候補はひと通り見ました</Text>
+      <Text style={styles.cardBody}>
+        下の「気分で選ぶ」から決め直すか、新しいお店を保存しましょう。
+      </Text>
+      <Button label="お店を登録" onPress={() => router.push("/restaurant-form")} />
+    </View>
+  );
+}
+
+function formatToday(now: Date): string {
+  return `${now.getMonth() + 1}月${now.getDate()}日 (${WEEKDAY_LABELS[now.getDay()]})`;
+}
+
+/** ローカル暦日の差(昨日夜→今朝を1日と数える)。 */
+function localDaysAgo(iso: string): number {
+  const startOfDay = (date: Date) =>
+    new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+  const diff = startOfDay(new Date()) - startOfDay(new Date(iso));
+  return Math.max(0, Math.round(diff / (1000 * 60 * 60 * 24)));
+}
+
+function lastSuggestedLabel(iso: string): string {
+  const days = localDaysAgo(iso);
+  if (days === 0) return "今日";
+  if (days === 1) return "昨日";
+  return `${days}日前`;
+}
+
 const styles = StyleSheet.create({
-  container: { flex: 1, padding: 20, gap: 16 },
-  eyebrow: { fontSize: 13, color: "#6B7280", fontWeight: "600" },
-  card: { backgroundColor: "#F3F4F6", borderRadius: 16, padding: 20, gap: 8 },
+  container: { flex: 1, padding: 20, gap: 14 },
+  header: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end" },
+  date: { fontSize: 12, color: "#9CA3AF", fontWeight: "700" },
+  title: { fontSize: 22, fontWeight: "800", marginTop: 2 },
+  pool: {
+    fontSize: 12,
+    color: "#6B7280",
+    backgroundColor: "#F3F4F6",
+    paddingVertical: 5,
+    paddingHorizontal: 10,
+    borderRadius: 999,
+    fontWeight: "700",
+    overflow: "hidden",
+  },
+  banner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    backgroundColor: "#FEF3C7",
+    borderRadius: 12,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+  },
+  bannerText: { flex: 1, fontSize: 14, fontWeight: "600", color: "#78350F" },
+  bannerAction: { fontSize: 14, fontWeight: "700", color: "#B45309" },
+  bannerClose: { fontSize: 14, color: "#B45309", paddingHorizontal: 2 },
+  hero: {
+    backgroundColor: "#FFFFFF",
+    borderRadius: 20,
+    overflow: "hidden",
+    shadowColor: "#000000",
+    shadowOpacity: 0.12,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 4,
+  },
+  heroImage: { height: 150, width: "100%" },
+  heroOverlay: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    justifyContent: "flex-end",
+    padding: 14,
+    backgroundColor: "rgba(0,0,0,0.30)",
+  },
+  heroFallback: {
+    padding: 18,
+    paddingVertical: 20,
+    gap: 8,
+    backgroundColor: "#4B5563",
+  },
+  heroBadge: {
+    alignSelf: "flex-start",
+    fontSize: 12,
+    fontWeight: "700",
+    color: "#FDE68A",
+    backgroundColor: "rgba(0,0,0,0.35)",
+    paddingVertical: 4,
+    paddingHorizontal: 10,
+    borderRadius: 999,
+    overflow: "hidden",
+    marginBottom: 6,
+  },
+  heroName: { fontSize: 24, fontWeight: "800", color: "#FFFFFF" },
+  heroGenre: { fontSize: 13, color: "rgba(255,255,255,0.85)" },
+  heroBody: { padding: 16, gap: 10 },
+  factRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "baseline" },
+  factKey: { fontSize: 13, color: "#9CA3AF" },
+  factValue: { fontSize: 14, fontWeight: "700", flexShrink: 1, textAlign: "right" },
+  tags: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 2 },
+  tag: {
+    fontSize: 11,
+    fontWeight: "700",
+    color: "#6B7280",
+    backgroundColor: "#F3F4F6",
+    paddingVertical: 4,
+    paddingHorizontal: 10,
+    borderRadius: 999,
+    overflow: "hidden",
+  },
+  cta: { flexDirection: "row", gap: 8, marginTop: 4 },
+  ctaMain: { flex: 1 },
+  card: { backgroundColor: "#F3F4F6", borderRadius: 16, padding: 20, gap: 12 },
   cardTitle: { fontSize: 20, fontWeight: "700" },
-  cardBody: { fontSize: 14, color: "#4B5563" },
-  modes: { gap: 8 },
+  cardBody: { fontSize: 14, color: "#4B5563", lineHeight: 21 },
+  modes: { gap: 8, marginTop: "auto" },
   modesLabel: { fontSize: 13, color: "#6B7280", fontWeight: "600" },
   modeButtons: { flexDirection: "row", gap: 8 },
+  toast: {
+    position: "absolute",
+    left: 20,
+    right: 20,
+    bottom: 16,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    backgroundColor: "#1F2937",
+    borderRadius: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+  },
+  toastText: { flex: 1, fontSize: 13, color: "#F9FAFB" },
+  toastAction: { fontSize: 14, fontWeight: "700", color: "#93C5FD" },
 });

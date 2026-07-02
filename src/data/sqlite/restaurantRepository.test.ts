@@ -86,6 +86,18 @@ describe("SqliteRestaurantRepository", () => {
     expect(updated.genre).toBe("焼肉");
   });
 
+  it("clears last_suggested_at when undefined is passed explicitly (skip undo)", async () => {
+    const repo = await makeRepo();
+    const created = await repo.create({ name: "スキップ店", sourceType: "manual" });
+    const skipped = await repo.update(created.id, {
+      lastSuggestedAt: "2026-07-02T03:00:00.000Z",
+    });
+    expect(skipped.lastSuggestedAt).toBe("2026-07-02T03:00:00.000Z");
+
+    const restored = await repo.update(created.id, { lastSuggestedAt: undefined });
+    expect(restored.lastSuggestedAt).toBeUndefined();
+  });
+
   it("deletes a restaurant", async () => {
     const repo = await makeRepo();
     const created = await repo.create({ name: "削除テスト", sourceType: "manual" });

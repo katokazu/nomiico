@@ -5,7 +5,8 @@
   "private": true,
   "scripts": {
     "start": "expo start",
-    "android": "expo run:android",
+    "android": "npm run android:prepare && expo run:android",
+    "android:prepare": "expo prebuild --platform android && node scripts/ensureAndroidLocalProperties.js",
     "ios": "expo run:ios",
     "lint": "expo lint",
     "typecheck": "tsc --noEmit",

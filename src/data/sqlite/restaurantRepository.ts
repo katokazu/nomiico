@@ -119,7 +119,10 @@ export class SqliteRestaurantRepository implements RestaurantRepository {
     if (patch.visited !== undefined) values.visited = patch.visited ? 1 : 0;
     if (patch.visitCount !== undefined) values.visitCount = patch.visitCount;
     if (patch.archived !== undefined) values.archived = patch.archived ? 1 : 0;
-    if (patch.lastSuggestedAt !== undefined) values.lastSuggestedAt = patch.lastSuggestedAt;
+    // last_suggested_atはキーが渡されたら値で上書きし、undefinedならNULLへ戻す。
+    // ホームのスキップ取り消しで「未提案」状態を復元するために必要
+    // (docs/specs/home-and-decision-ux.md #ホーム今日の一店)。
+    if ("lastSuggestedAt" in patch) values.lastSuggestedAt = patch.lastSuggestedAt ?? null;
     if (patch.lastVisitedAt !== undefined) values.lastVisitedAt = patch.lastVisitedAt;
 
     await this.db
