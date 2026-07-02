@@ -13,7 +13,10 @@ import { Button } from "@/ui/Button";
  * restaurantId(+sessionId)を受け取って表示する。営業時間・予約・経路は外部に委ねる。
  */
 export default function DecideResultScreen() {
-  const { restaurantId } = useLocalSearchParams<{ restaurantId?: string; sessionId?: string }>();
+  const { restaurantId, sessionId } = useLocalSearchParams<{
+    restaurantId?: string;
+    sessionId?: string;
+  }>();
 
   const { data: restaurant, isLoading } = useQuery({
     queryKey: ["restaurants", restaurantId],
@@ -38,6 +41,16 @@ export default function DecideResultScreen() {
         <Button
           label="Googleマップで開く"
           onPress={() => Linking.openURL(buildExternalMapUrl(restaurant))}
+        />
+        <Button
+          label="行ったら記録する"
+          variant="secondary"
+          onPress={() =>
+            router.push({
+              pathname: "/visit-form" as never,
+              params: { restaurantId: restaurant.id, sessionId },
+            })
+          }
         />
         <Button label="ホームに戻る" variant="secondary" onPress={() => router.back()} />
       </View>

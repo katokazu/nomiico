@@ -1,7 +1,7 @@
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 interface StarRatingProps {
-  value: number; // 1..5
+  value: number; // 0..5。0は未評価の入力状態で使う
   onChange?: (value: number) => void; // 省略時は表示のみ
   size?: number;
 }

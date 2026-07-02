@@ -191,6 +191,20 @@ src/
   v1 はルーレット（`uniformPick` の等確率）か同点候補のタップで決着する。
   確定は `decisions.complete` → `decide/result` 合流（他モードと同じ）。
 
+## 訪問記録
+
+- 訪問記録フォームは `src/app/visit-form.tsx`。`restaurantId` を必須パラメータ、決定からの記録では
+  `sessionId` も受け取り、`visits.addVisit({ restaurantId, decisionSessionId })` で保存する。
+  星評価だけでも完了でき、同行者・メモ・再訪意向は任意。
+- `visits.addVisit` は `visits` 追加と合わせて `restaurants.visited` / `visit_count` /
+  `last_visited_at` を更新する。記録後は `["visits"]` / `["restaurants"]` /
+  `["pendingRecordPrompt"]` を invalidate する。
+- ホームの記録うながしは `visits.findPendingRecordPrompt()` で取得し、当日決定分は画面側で出さない。
+  「記録する」は `visit-form` へ遷移し、閉じる操作は `decisions.dismissRecordPrompt` を呼ぶ。
+- 記録タブは `visits.listRecent()` を使い、月別タイムラインとして表示する。店舗名などの表示情報は
+  `restaurants.findById` で補う。
+- 店舗詳細は `visits.listByRestaurant(id)` で訪問履歴を表示し、同画面から記録フォームへ遷移できる。
+
 ## 通知
 
 - `expo-notifications` の権限要求は初回起動を避け、適切なタイミングで（[resurfacing](../specs/resurfacing.md)）。

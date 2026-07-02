@@ -135,6 +135,7 @@ interface UserSettings {
 | メソッド | 用途 |
 |---|---|
 | `addVisit(input: AddVisitInput): Promise<Visit>` | 訪問記録追加（restaurants.visited/visit_count/last_visited_at も更新） |
+| `listRecent(): Promise<Visit[]>` | 記録タブ用に訪問を新しい順で取得 |
 | `listByRestaurant(restaurantId): Promise<Visit[]>` | 履歴 |
 | `updateVisit(id, patch): Promise<Visit>` | 後から評価・メモ・写真・同行者を追記 |
 | `findPendingRecordPrompt(): Promise<DecisionSession \| null>` | 決定済みで未記録のセッション（記録うながしバナー用）。`visits.decision_session_id` 未参照 & `record_prompt_dismissed_at` NULL |

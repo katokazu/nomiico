@@ -186,8 +186,12 @@ function RecordPromptBanner() {
       </Text>
       <Pressable
         hitSlop={8}
-        // TODO(訪問記録フェーズ): 専用の記録画面(星評価中心)へ差し替える。
-        onPress={() => router.push({ pathname: "/restaurant/[id]", params: { id: restaurant.id } })}
+        onPress={() =>
+          router.push({
+            pathname: "/visit-form" as never,
+            params: { restaurantId: restaurant.id, sessionId: session.id },
+          })
+        }
       >
         <Text style={styles.bannerAction}>記録する</Text>
       </Pressable>
