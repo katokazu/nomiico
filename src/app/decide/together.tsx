@@ -1,23 +1,524 @@
-import { StyleSheet, Text, View } from "react-native";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { router } from "expo-router";
+import { useState } from "react";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+
+import { localSqliteRepository } from "@/data/sqlite";
+import {
+  RANKING_PICK_LIMIT,
+  rankingPoints,
+  tallyWinners,
+  uniformPick,
+} from "@/domain/decisionEngine";
+import type { CandidateFilter, Restaurant } from "@/domain/models";
+import { scoreCandidates } from "@/domain/scoring";
+import { Button } from "@/ui/Button";
+import { CandidateFilterForm } from "@/ui/CandidateFilterForm";
 
 /**
- * みんなで(投票制/順位制)。1台のスマホを回す、招待リンク・アカウント不要
- * (docs/specs/decide-flow.md #モード4みんなで回し決め)。
+ * みんなで(投票制/順位制) (docs/specs/decide-flow.md #モード4みんなで回し決め)。
  *
- * TODO(実装): startSession('vote'|'ranking', filter, { participantCount })。
- * 投票制はcastVote、順位制はcastRankingで人数ぶん繰り返し、tally最大の店で決定。
+ * 1台のスマホを友人間で回し、順番にタップする。招待リンク・アカウント・同期サーバー不要。
+ * 条件選択(共通フォーム)→決め方と人数→回し決め→結果の4段階。
+ * 投票制は1人1票をcastVote、順位制は行きたい順(上位3件に3/2/1点)をcastRankingで記録し、
+ * 全員終了でtally最大の店に決定→complete→decide/resultへ合流(他モードと同じ)。
+ * 同点1位の決着は未決事項のため、v1はルーレット(等確率)か手動タップへ流す。
+ * 参加者個人の識別子は保存せず、集計(tally)のみ持つ。
  */
+
+type TogetherVariant = "vote" | "ranking";
+type Stage = "filter" | "setup" | "play" | "handoff" | "result";
+
+const MIN_PARTICIPANTS = 2;
+const MAX_PARTICIPANTS = 12;
+
 export default function TogetherScreen() {
+  const queryClient = useQueryClient();
+  const [filter, setFilter] = useState<CandidateFilter>({});
+  const [variant, setVariant] = useState<TogetherVariant>("vote");
+  const [participantCount, setParticipantCount] = useState(3);
+  const [stage, setStage] = useState<Stage>("filter");
+  const [sessionId, setSessionId] = useState<string | null>(null);
+  /** セッション候補(スコア降順)。スナップショットの永続化はRepository側。 */
+  const [candidates, setCandidates] = useState<Restaurant[]>([]);
+  /** 累積集計。DB(decision_candidates.tally)への書き込みは後追いで、画面はこちらで進行する。 */
+  const [tally, setTally] = useState<Record<string, number>>({});
+  const [participantsDone, setParticipantsDone] = useState(0);
+  /** 現在の参加者の選択。voteは1件、rankingは行きたい順に最大RANKING_PICK_LIMIT件。 */
+  const [selection, setSelection] = useState<string[]>([]);
+
+  const startMutation = useMutation({
+    mutationFn: async () => {
+      const session = await localSqliteRepository.decisions.startSession(variant, filter, {
+        participantCount,
+      });
+      const pool = await localSqliteRepository.restaurants.pickCandidates(filter);
+      const scored = scoreCandidates(pool, { now: new Date(), selectedTagIds: filter.tagIds });
+      const list = [...scored].sort((a, b) => b.score - a.score).map((item) => item.restaurant);
+      return { sessionId: session.id, candidates: list };
+    },
+    onSuccess: (started) => {
+      setSessionId(started.sessionId);
+      setCandidates(started.candidates);
+      setTally({});
+      setParticipantsDone(0);
+      setSelection([]);
+      // 候補1件は回さず即確定提示 (docs/specs/decide-flow.md #edge-cases)。
+      setStage(started.candidates.length === 1 ? "result" : "play");
+    },
+  });
+
+  // 集計は画面へ即時反映し、DB書き込みは後追い。失敗してもセッション内の進行は
+  // 止めない (docs/patterns/implementation-patterns.md #エラーハンドリング)。
+  const castMutation = useMutation({
+    mutationFn: (picked: string[]) =>
+      variant === "vote"
+        ? localSqliteRepository.decisions.castVote(sessionId!, picked[0])
+        : localSqliteRepository.decisions.castRanking(sessionId!, picked),
+  });
+
+  const completeMutation = useMutation({
+    mutationFn: async (restaurantId: string) => {
+      await localSqliteRepository.decisions.complete(sessionId!, restaurantId);
+      return { sessionId: sessionId!, restaurantId };
+    },
+    onSuccess: (completed) => {
+      queryClient.invalidateQueries({ queryKey: ["restaurants"] });
+      router.push({
+        pathname: "/decide/result",
+        params: { sessionId: completed.sessionId, restaurantId: completed.restaurantId },
+      });
+    },
+  });
+
+  const restart = () => {
+    if (sessionId) {
+      localSqliteRepository.decisions.cancel(sessionId).catch(() => {});
+    }
+    setSessionId(null);
+    setCandidates([]);
+    setTally({});
+    setParticipantsDone(0);
+    setSelection([]);
+    setStage("filter");
+  };
+
+  const toggleSelect = (restaurantId: string) => {
+    setSelection((prev) => {
+      if (prev.includes(restaurantId)) {
+        return prev.filter((id) => id !== restaurantId);
+      }
+      if (variant === "vote") {
+        return [restaurantId];
+      }
+      return prev.length >= RANKING_PICK_LIMIT ? prev : [...prev, restaurantId];
+    });
+  };
+
+  /** 現在の参加者の選択を集計へ反映し、次の人へ渡すか結果へ進む。 */
+  const confirmSelection = () => {
+    if (selection.length === 0) {
+      return;
+    }
+    setTally((prev) => {
+      const next = { ...prev };
+      if (variant === "vote") {
+        next[selection[0]] = (next[selection[0]] ?? 0) + 1;
+      } else {
+        for (const [index, id] of selection.entries()) {
+          next[id] = (next[id] ?? 0) + rankingPoints(index);
+        }
+      }
+      return next;
+    });
+    castMutation.mutate(selection);
+    const done = participantsDone + 1;
+    setParticipantsDone(done);
+    setSelection([]);
+    setStage(done >= participantCount ? "result" : "handoff");
+  };
+
+  if (stage === "filter") {
+    return (
+      <CandidateFilterForm
+        filter={filter}
+        onChangeFilter={setFilter}
+        submitLabel="この条件でみんなで決める"
+        buildCountText={(count) => `${count}店から選びます`}
+        onSubmit={() => setStage("setup")}
+        submitting={false}
+      />
+    );
+  }
+
+  if (stage === "setup") {
+    return (
+      <SetupView
+        variant={variant}
+        participantCount={participantCount}
+        starting={startMutation.isPending}
+        onChangeVariant={setVariant}
+        onChangeParticipantCount={setParticipantCount}
+        onStart={() => startMutation.mutate()}
+        onBack={() => setStage("filter")}
+      />
+    );
+  }
+
+  if (stage === "handoff") {
+    return (
+      <View style={styles.centerContainer}>
+        <Text style={styles.title}>次の人に渡してください</Text>
+        <Text style={styles.body}>
+          {participantsDone} / {participantCount}人が{variant === "vote" ? "投票" : "順位づけ"}
+          を終えました。
+        </Text>
+        <View style={styles.actions}>
+          <Button
+            label={`${participantsDone + 1}人目をはじめる`}
+            onPress={() => setStage("play")}
+          />
+          <Pressable onPress={restart} hitSlop={8} style={styles.link}>
+            <Text style={styles.linkText}>中断してやり直す</Text>
+          </Pressable>
+        </View>
+      </View>
+    );
+  }
+
+  if (stage === "result") {
+    const winnerIds = tallyWinners(
+      candidates.map((candidate) => ({
+        restaurantId: candidate.id,
+        tally: tally[candidate.id] ?? 0,
+      })),
+    );
+    const winners = candidates.filter((candidate) => winnerIds.includes(candidate.id));
+    return (
+      <ResultView
+        variant={variant}
+        candidates={candidates}
+        tally={tally}
+        winners={winners}
+        deciding={completeMutation.isPending}
+        onDecide={(restaurantId) => completeMutation.mutate(restaurantId)}
+        onRoulette={() => completeMutation.mutate(uniformPick(winners).id)}
+        onRestart={restart}
+      />
+    );
+  }
+
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>みんなで</Text>
-      <Text style={styles.body}>1台のスマホを回して、投票または順位づけで決めます。</Text>
+    <View style={styles.playContainer}>
+      <View style={styles.progressRow}>
+        <Text style={styles.progress}>
+          {participantsDone + 1}人目 / {participantCount}人
+        </Text>
+        <Text style={styles.progressSub}>{variant === "vote" ? "投票制" : "順位制"}</Text>
+      </View>
+      <Text style={styles.instruction}>
+        {variant === "vote"
+          ? "行きたい店を1つ選んでください"
+          : `行きたい順に最大${RANKING_PICK_LIMIT}店を選んでください(1位3点・2位2点・3位1点)`}
+      </Text>
+
+      <ScrollView style={styles.list} contentContainerStyle={styles.listContent}>
+        {candidates.map((candidate) => (
+          <CandidateRow
+            key={candidate.id}
+            restaurant={candidate}
+            rank={variant === "ranking" ? selection.indexOf(candidate.id) : -1}
+            selected={selection.includes(candidate.id)}
+            tally={tally[candidate.id] ?? 0}
+            tallyUnit={variant === "vote" ? "票" : "点"}
+            onPress={() => toggleSelect(candidate.id)}
+          />
+        ))}
+      </ScrollView>
+
+      <View style={styles.actions}>
+        <Button
+          label={variant === "vote" ? "投票する" : "この順で確定"}
+          onPress={confirmSelection}
+          disabled={selection.length === 0}
+        />
+        <Pressable onPress={restart} hitSlop={8} style={styles.link}>
+          <Text style={styles.linkText}>中断してやり直す</Text>
+        </Pressable>
+      </View>
     </View>
   );
 }
 
+/** 決め方(投票制/順位制)と人数の選択 (docs/specs/home-and-decision-ux.md #経路4)。 */
+function SetupView({
+  variant,
+  participantCount,
+  starting,
+  onChangeVariant,
+  onChangeParticipantCount,
+  onStart,
+  onBack,
+}: {
+  variant: TogetherVariant;
+  participantCount: number;
+  starting: boolean;
+  onChangeVariant: (variant: TogetherVariant) => void;
+  onChangeParticipantCount: (count: number) => void;
+  onStart: () => void;
+  onBack: () => void;
+}) {
+  return (
+    <View style={styles.setupContainer}>
+      <Text style={styles.sectionLabel}>決め方</Text>
+      <VariantCard
+        label="投票制"
+        description="1人1票。得票がいちばん多い店に決定します。"
+        selected={variant === "vote"}
+        onPress={() => onChangeVariant("vote")}
+      />
+      <VariantCard
+        label="順位制"
+        description="行きたい順に選び、全員の合計点が高い店に決定します。"
+        selected={variant === "ranking"}
+        onPress={() => onChangeVariant("ranking")}
+      />
+
+      <Text style={styles.sectionLabel}>人数</Text>
+      <View style={styles.stepperRow}>
+        <Pressable
+          style={[styles.stepperButton, participantCount <= MIN_PARTICIPANTS && styles.stepperDisabled]}
+          disabled={participantCount <= MIN_PARTICIPANTS}
+          onPress={() => onChangeParticipantCount(participantCount - 1)}
+        >
+          <Text style={styles.stepperButtonText}>−</Text>
+        </Pressable>
+        <Text style={styles.stepperValue}>{participantCount}人</Text>
+        <Pressable
+          style={[styles.stepperButton, participantCount >= MAX_PARTICIPANTS && styles.stepperDisabled]}
+          disabled={participantCount >= MAX_PARTICIPANTS}
+          onPress={() => onChangeParticipantCount(participantCount + 1)}
+        >
+          <Text style={styles.stepperButtonText}>＋</Text>
+        </Pressable>
+      </View>
+      <Text style={styles.body}>1台のスマホを順番に回して入力します。</Text>
+
+      <View style={styles.actions}>
+        <Button label="はじめる" onPress={onStart} disabled={starting} />
+        <Pressable onPress={onBack} hitSlop={8} style={styles.link}>
+          <Text style={styles.linkText}>条件を選び直す</Text>
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
+function VariantCard({
+  label,
+  description,
+  selected,
+  onPress,
+}: {
+  label: string;
+  description: string;
+  selected: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable style={[styles.variantCard, selected && styles.variantCardSelected]} onPress={onPress}>
+      <Text style={[styles.variantLabel, selected && styles.variantLabelSelected]}>{label}</Text>
+      <Text style={styles.variantDescription}>{description}</Text>
+    </Pressable>
+  );
+}
+
+/** 候補行。得票/得点は累積表示する (docs/specs/home-and-decision-ux.md #経路4)。 */
+function CandidateRow({
+  restaurant,
+  rank,
+  selected,
+  tally,
+  tallyUnit,
+  onPress,
+}: {
+  restaurant: Restaurant;
+  rank: number;
+  selected: boolean;
+  tally: number;
+  tallyUnit: string;
+  onPress: () => void;
+}) {
+  const meta = [restaurant.genre, restaurant.area, restaurant.priceRange]
+    .filter(Boolean)
+    .join(" / ");
+
+  return (
+    <Pressable style={[styles.candidateRow, selected && styles.candidateRowSelected]} onPress={onPress}>
+      {rank >= 0 && (
+        <View style={styles.rankBadge}>
+          <Text style={styles.rankBadgeText}>{rank + 1}</Text>
+        </View>
+      )}
+      <View style={styles.candidateBody}>
+        <Text style={styles.candidateName}>{restaurant.name}</Text>
+        {meta.length > 0 && <Text style={styles.candidateMeta}>{meta}</Text>}
+      </View>
+      {tally > 0 && (
+        <Text style={styles.tallyText}>
+          {tally}
+          {tallyUnit}
+        </Text>
+      )}
+    </Pressable>
+  );
+}
+
+/**
+ * 全員終了後の結果。tally最大の店に決定し、同点は未決事項のため
+ * ルーレット(等確率)か同点候補のタップで決着する (docs/specs/decide-flow.md #モード4)。
+ */
+function ResultView({
+  variant,
+  candidates,
+  tally,
+  winners,
+  deciding,
+  onDecide,
+  onRoulette,
+  onRestart,
+}: {
+  variant: TogetherVariant;
+  candidates: Restaurant[];
+  tally: Record<string, number>;
+  winners: Restaurant[];
+  deciding: boolean;
+  onDecide: (restaurantId: string) => void;
+  onRoulette: () => void;
+  onRestart: () => void;
+}) {
+  const tallyUnit = variant === "vote" ? "票" : "点";
+  const standings = [...candidates].sort(
+    (a, b) => (tally[b.id] ?? 0) - (tally[a.id] ?? 0),
+  );
+  const tie = winners.length > 1;
+
+  return (
+    <ScrollView style={styles.screen} contentContainerStyle={styles.resultContainer}>
+      {tie ? (
+        <>
+          <Text style={styles.title}>同点で並びました</Text>
+          <Text style={styles.body}>
+            {winners.map((w) => w.name).join("・")}が{tally[winners[0].id] ?? 0}
+            {tallyUnit}で同点です。ルーレットで決めるか、タップして選んでください。
+          </Text>
+          <Button label="ルーレットで決める" onPress={onRoulette} disabled={deciding} />
+        </>
+      ) : (
+        <>
+          <Text style={styles.eyebrow}>みんなの結果</Text>
+          <Text style={styles.winnerName}>{winners[0].name}</Text>
+          <Button label="ここにする" onPress={() => onDecide(winners[0].id)} disabled={deciding} />
+        </>
+      )}
+
+      <Text style={styles.sectionLabel}>{variant === "vote" ? "得票" : "得点"}</Text>
+      {standings.map((restaurant) => {
+        const isWinner = winners.some((w) => w.id === restaurant.id);
+        return (
+          <Pressable
+            key={restaurant.id}
+            style={[styles.candidateRow, isWinner && styles.candidateRowSelected]}
+            disabled={deciding || !(tie && isWinner)}
+            onPress={() => onDecide(restaurant.id)}
+          >
+            <View style={styles.candidateBody}>
+              <Text style={styles.candidateName}>{restaurant.name}</Text>
+            </View>
+            <Text style={styles.tallyText}>
+              {tally[restaurant.id] ?? 0}
+              {tallyUnit}
+            </Text>
+          </Pressable>
+        );
+      })}
+
+      <Pressable onPress={onRestart} hitSlop={8} style={styles.link}>
+        <Text style={styles.linkText}>最初からやり直す</Text>
+      </Pressable>
+    </ScrollView>
+  );
+}
+
 const styles = StyleSheet.create({
-  container: { flex: 1, padding: 20, gap: 12 },
-  title: { fontSize: 20, fontWeight: "700" },
-  body: { fontSize: 14, color: "#4B5563" },
+  screen: { flex: 1 },
+  centerContainer: { flex: 1, padding: 20, gap: 12, justifyContent: "center" },
+  setupContainer: { flex: 1, padding: 20, gap: 12, justifyContent: "center" },
+  playContainer: { flex: 1, padding: 20, gap: 12 },
+  resultContainer: { padding: 20, gap: 12, paddingBottom: 32 },
+  progressRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  progress: { fontSize: 13, fontWeight: "700", color: "#374151" },
+  progressSub: { fontSize: 13, color: "#6B7280" },
+  instruction: { fontSize: 14, fontWeight: "600", color: "#374151" },
+  title: { fontSize: 20, fontWeight: "800" },
+  eyebrow: { fontSize: 13, color: "#6B7280", fontWeight: "700", textAlign: "center" },
+  winnerName: { fontSize: 26, fontWeight: "800", textAlign: "center", marginBottom: 8 },
+  body: { fontSize: 13, color: "#6B7280" },
+  sectionLabel: { fontSize: 13, fontWeight: "700", color: "#374151", marginTop: 8 },
+  variantCard: {
+    backgroundColor: "#FFFFFF",
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: "#D1D5DB",
+    padding: 16,
+    gap: 4,
+  },
+  variantCardSelected: { borderColor: "#208AEF", backgroundColor: "#EBF5FE" },
+  variantLabel: { fontSize: 16, fontWeight: "700" },
+  variantLabelSelected: { color: "#1170C7" },
+  variantDescription: { fontSize: 13, color: "#6B7280" },
+  stepperRow: { flexDirection: "row", alignItems: "center", gap: 16 },
+  stepperButton: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: "#D1D5DB",
+    backgroundColor: "#FFFFFF",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  stepperDisabled: { opacity: 0.4 },
+  stepperButtonText: { fontSize: 20, fontWeight: "700", color: "#374151" },
+  stepperValue: { fontSize: 18, fontWeight: "800", minWidth: 48, textAlign: "center" },
+  list: { flex: 1 },
+  listContent: { gap: 8, paddingBottom: 8 },
+  candidateRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    backgroundColor: "#FFFFFF",
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: "#E5E7EB",
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+  },
+  candidateRowSelected: { borderColor: "#208AEF", backgroundColor: "#EBF5FE" },
+  candidateBody: { flex: 1, gap: 2 },
+  candidateName: { fontSize: 15, fontWeight: "700" },
+  candidateMeta: { fontSize: 12, color: "#6B7280" },
+  rankBadge: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: "#208AEF",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  rankBadgeText: { fontSize: 13, fontWeight: "800", color: "#FFFFFF" },
+  tallyText: { fontSize: 13, fontWeight: "700", color: "#1170C7" },
+  actions: { gap: 10 },
+  link: { alignSelf: "center", paddingVertical: 6 },
+  linkText: { fontSize: 14, fontWeight: "600", color: "#6B7280" },
 });

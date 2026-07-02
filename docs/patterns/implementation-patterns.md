@@ -174,6 +174,23 @@ src/
   確定はどれも `decisions.complete` → `decide/result` 合流（ガチャと同じ）。roulette 専用画面は
   作らず swipe 画面内で完結させる（docs/specs/decide-flow.md #モード3）。
 
+## 決定モード「みんなで」
+
+- 画面は `src/app/decide/together.tsx`。条件選択（共通フォーム）→決め方・人数の設定→
+  回し決め→結果の 4 段階をローカル state（`stage`）で切り替える。参加者進行は画面ローカルで
+  完結するため Zustand ストアは使わない（swipe のキュー/履歴とは形が合わない）。
+- 「はじめる」で `decisions.startSession("vote"|"ranking", filter, { participantCount })`
+  （候補スナップショット永続化は Repository 側）。人数は 2〜12 人のステッパー、既定 3 人。
+  候補 1 件は回さず即確定提示（docs/specs/decide-flow.md #edge-cases）。
+- 集計は画面ローカルの `tally`（Record）へ即時反映し、DB 書き込み（`castVote` /
+  `castRanking`）は後追い。投票制は 1 人 1 票、順位制は行きたい順のタップで最大
+  `RANKING_PICK_LIMIT`（=3）件を選び、加点は `rankingPoints`（3/2/1 点、v1 暫定）。
+  参加者個人の識別子は保存しない。
+- 各参加者の確定後は「次の人に渡してください」の受け渡し画面を挟み、全員終了で
+  `tallyWinners`（ドメイン純関数）で tally 最大の店を決定。同点 1 位は未決事項のため
+  v1 はルーレット（`uniformPick` の等確率）か同点候補のタップで決着する。
+  確定は `decisions.complete` → `decide/result` 合流（他モードと同じ）。
+
 ## 通知
 
 - `expo-notifications` の権限要求は初回起動を避け、適切なタイミングで（[resurfacing](../specs/resurfacing.md)）。

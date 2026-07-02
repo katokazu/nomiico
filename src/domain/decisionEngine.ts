@@ -70,3 +70,18 @@ export function rankingPoints(rank: number): number {
   const points = [3, 2, 1];
   return points[rank] ?? 0;
 }
+
+/** rankingで加点対象になる順位数(上位3件)。これを超える選択は集計に影響しない。 */
+export const RANKING_PICK_LIMIT = 3;
+
+/**
+ * vote/rankingの集計からtally最大の候補IDを返す (docs/specs/decide-flow.md #モード4)。
+ * 2件以上返れば同点。決着方法は未決事項のため、v1はルーレット/手動選択へ流す。
+ */
+export function tallyWinners(tallies: { restaurantId: string; tally: number }[]): string[] {
+  if (tallies.length === 0) {
+    return [];
+  }
+  const max = Math.max(...tallies.map((t) => t.tally));
+  return tallies.filter((t) => t.tally === max).map((t) => t.restaurantId);
+}
