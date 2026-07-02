@@ -55,6 +55,43 @@ export function fNovelty(restaurant: Restaurant): number {
   return restaurant.visited ? 1 / (restaurant.visitCount + 1) : 1;
 }
 
+/**
+ * 提案理由の生成 (docs/specs/scoring.md #提案理由の生成)。
+ * 寄与(重み×f値)の大きい順に上位3件まで、要素→メッセージのマップで自然文へ変換する。
+ * しきい値未満の要素は「理由」として弱いため出さない(該当なしなら空配列)。
+ */
+export function buildSuggestionReasons(scored: ScoredRestaurant, now: Date): string[] {
+  const { restaurant, contributions } = scored;
+  const texts: Partial<Record<keyof typeof SCORING_WEIGHTS, string>> = {};
+
+  if (contributions.desire >= 0.75) {
+    texts.desire = "行きたい度が高い候補です";
+  }
+  const ageDays = Math.floor(daysSince(restaurant.createdAt, now));
+  if (ageDays >= 30) {
+    texts.age = `保存してから${ageDays}日経っています`;
+  }
+  if (!restaurant.lastSuggestedAt) {
+    texts.unseen = "まだ提案に出ていない候補です";
+  } else if (contributions.unseen >= 0.5) {
+    texts.unseen = "しばらく提案に出ていません";
+  }
+  if (contributions.context > 0.5) {
+    texts.context = "選んだ条件に合っています";
+  }
+  if (!restaurant.visited) {
+    texts.novelty = "まだ行っていないお店です";
+  }
+
+  return (Object.keys(texts) as (keyof typeof SCORING_WEIGHTS)[])
+    .sort(
+      (a, b) =>
+        SCORING_WEIGHTS[b] * contributions[b] - SCORING_WEIGHTS[a] * contributions[a],
+    )
+    .slice(0, 3)
+    .map((key) => texts[key]!);
+}
+
 export function scoreCandidates(
   restaurants: Restaurant[],
   context: ScoringContext,

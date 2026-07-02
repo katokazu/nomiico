@@ -137,6 +137,23 @@ src/
 - 外部マップ遷移は `src/services/externalMap.ts` の `buildExternalMapUrl`（GoogleマップURLはそのまま、
   それ以外は店名+エリアの検索URL。http/https のみ）。
 
+## 決定モード「ガチャ」
+
+- 画面は `src/app/decide/gacha.tsx` の 1 ファイルで、条件選択→結果カードをローカル state（`result`）で切り替える。
+- フィルタ選択肢は保存済みデータから導出する（エリア/ジャンルは未アーカイブ店舗の distinct 値、
+  シーンは `situation` カテゴリのタグを `tagIds` として渡す。`f_context` にも効く）。
+  人数は絞り込みに使える店舗データが無いため MVP では出さない。
+- 「この条件で回す」で `decisions.startSession("gacha", filter)`（候補スナップショット永続化・
+  既存 active の cancel は Repository 側）。抽選自体は画面側でドメイン純関数
+  `scoreCandidates` → `weightedRandomPick` を実行する。「もう一回」は同一セッションのまま
+  `rerollPick`（直前候補の重みを `REROLL_DECAY_FACTOR` 倍に減衰）。DB 書き込みは無い。
+- 「ここにする」で `decisions.complete`（`last_suggested_at` 更新込み）→ `decide/result` へ遷移
+  （ホーム即決と同じ合流点）。
+- 候補ゼロ時は各フィルタを 1 つ外した場合の件数を計算して「◯◯条件を外すと 5 店」を提示し、
+  訪問済み包含 → 保存導線の順にフォールバックする（docs/specs/decide-flow.md #edge-cases）。
+- 提案理由は `src/domain/scoring.ts` の `buildSuggestionReasons`（寄与 = 重み × f 値の上位 3 件を
+  定型文へ変換。しきい値未満の要素は出さない）。
+
 ## 通知
 
 - `expo-notifications` の権限要求は初回起動を避け、適切なタイミングで（[resurfacing](../specs/resurfacing.md)）。
