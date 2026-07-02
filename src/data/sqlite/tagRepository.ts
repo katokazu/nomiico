@@ -11,11 +11,13 @@ import { newId, nowIso } from "./util";
 
 /** プリセットタグ (docs/domain-models/tag.md #Categories)。初回起動でシードする。 */
 const SYSTEM_TAG_PRESETS: { category: TagCategory; name: string }[] = [
-  { category: "situation", name: "家族" },
+  { category: "situation", name: "商談" },
   { category: "situation", name: "デート" },
-  { category: "situation", name: "接待" },
-  { category: "situation", name: "友達" },
-  { category: "situation", name: "一人" },
+  { category: "situation", name: "友人" },
+  { category: "situation", name: "家族" },
+  { category: "situation", name: "記念日" },
+  { category: "situation", name: "宴会" },
+  { category: "situation", name: "一人で" },
   { category: "atmosphere", name: "静か" },
   { category: "atmosphere", name: "カジュアル" },
   { category: "atmosphere", name: "高級" },
@@ -62,9 +64,7 @@ export class SqliteTagRepository implements TagRepository {
     if (tagIds.length === 0) {
       return;
     }
-    await this.db
-      .insert(restaurantTags)
-      .values(tagIds.map((tagId) => ({ restaurantId, tagId })));
+    await this.db.insert(restaurantTags).values(tagIds.map((tagId) => ({ restaurantId, tagId })));
   }
 
   async seedSystemTags(): Promise<void> {

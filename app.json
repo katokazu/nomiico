@@ -34,9 +34,14 @@
             "NSExtensionActivationSupportsWebURLWithMaxCount": 1,
             "NSExtensionActivationSupportsWebPageWithMaxCount": 1
           },
-          "androidIntentFilters": [
-            "text/*"
-          ]
+          "androidIntentFilters": ["text/*"]
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "登録したいお店の写真を選択するために写真へのアクセスを使います。",
+          "cameraPermission": "登録したいお店の写真を撮影するためにカメラを使います。"
         }
       ],
       [

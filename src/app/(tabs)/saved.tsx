@@ -1,6 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
+import * as ImagePicker from "expo-image-picker";
 import { router } from "expo-router";
-import { FlatList, Pressable, StyleSheet, Text, View } from "react-native";
+import { useState } from "react";
+import { Alert, FlatList, Pressable, StyleSheet, Text, View } from "react-native";
 
 import { localSqliteRepository } from "@/data/sqlite";
 import type { Restaurant } from "@/domain/models";
@@ -14,14 +16,80 @@ import { StarRating } from "@/ui/StarRating";
  * 絞り込み(エリア/ジャンル)をスワイプ・ガチャへそのまま渡す。左スワイプでarchived=1。
  */
 export default function SavedScreen() {
+  const [picking, setPicking] = useState(false);
   const { data: restaurants, isLoading } = useQuery({
     queryKey: ["restaurants", {}],
     queryFn: () => localSqliteRepository.restaurants.list({}),
   });
 
+  const openFormWithImage = (thumbnailUrl: string) => {
+    router.push({
+      pathname: "/restaurant-form",
+      params: { thumbnailUrl, sourceType: "screenshot" },
+    });
+  };
+
+  const startFromCamera = async () => {
+    const permission = await ImagePicker.requestCameraPermissionsAsync();
+    if (!permission.granted) {
+      Alert.alert("カメラを使えません", "端末の設定からカメラの利用を許可してください。");
+      return;
+    }
+
+    setPicking(true);
+    try {
+      const result = await ImagePicker.launchCameraAsync({
+        mediaTypes: ["images"],
+        quality: 0.8,
+      });
+      if (!result.canceled && result.assets[0]) {
+        openFormWithImage(result.assets[0].uri);
+      }
+    } finally {
+      setPicking(false);
+    }
+  };
+
+  const startFromLibrary = async () => {
+    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permission.granted) {
+      Alert.alert("画像を選択できません", "端末の設定から写真へのアクセスを許可してください。");
+      return;
+    }
+
+    setPicking(true);
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ["images"],
+        quality: 0.8,
+        allowsMultipleSelection: false,
+      });
+      if (!result.canceled && result.assets[0]) {
+        openFormWithImage(result.assets[0].uri);
+      }
+    } finally {
+      setPicking(false);
+    }
+  };
+
   return (
     <View style={styles.container}>
-      <Button label="＋ お店を登録" onPress={() => router.push("/restaurant-form")} />
+      <View style={styles.registration}>
+        <Text style={styles.registrationTitle}>お店を登録</Text>
+        <Button label="カメラで撮影して登録" onPress={startFromCamera} disabled={picking} />
+        <Button
+          label="保存済み画像から登録"
+          variant="secondary"
+          onPress={startFromLibrary}
+          disabled={picking}
+        />
+        <Button
+          label="シンプルに新規追加"
+          variant="secondary"
+          onPress={() => router.push("/restaurant-form")}
+          disabled={picking}
+        />
+      </View>
       {!isLoading && (restaurants?.length ?? 0) === 0 && (
         <Text style={styles.empty}>保存したお店はまだありません。</Text>
       )}
@@ -63,6 +131,8 @@ function daysAgoLabel(createdAt: string): string {
 
 const styles = StyleSheet.create({
   container: { flex: 1, padding: 20, gap: 16 },
+  registration: { gap: 10 },
+  registrationTitle: { fontSize: 16, fontWeight: "800", color: "#111827" },
   empty: { fontSize: 14, color: "#6B7280", textAlign: "center", marginTop: 40 },
   list: { gap: 10 },
   row: {

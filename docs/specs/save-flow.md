@@ -20,8 +20,12 @@
 ## エントリポイント
 
 1. **共有シート**: `expo-share-intent` で URL / テキストを受信（[ADR 0001](../adr/0001-platform-expo-react-native.md)）。
-2. **手動登録**: アプリ内の「+」から店名（必須）+ 任意 URL。
-3. **テキスト内 URL**: LINE 等から共有された本文に URL が含まれる場合、本文から URL を抽出。
+2. **カメラ撮影から登録**: アプリ内の登録入口からカメラを起動し、撮影した画像を `thumbnail_url` として登録フォームへ渡す。
+3. **保存済み画像から登録**: 端末内の画像を選択し、画像を `thumbnail_url` として登録フォームへ渡す。
+4. **シンプルな新規追加**: アプリ内の登録入口から店名（必須）+ 任意 URL のフォームを開く。
+5. **テキスト内 URL**: LINE 等から共有された本文に URL が含まれる場合、本文から URL を抽出。
+
+画像から開始する登録は、フォーム保存時に `source_type = screenshot` として作成する。画像を選んだだけでは店舗レコードを作らず、途中離脱で空の候補が残らないようにする。
 
 ## UX Flow（共有シート）
 
@@ -55,15 +59,15 @@
 
 ### source_type 判定（ホスト名ベース）
 
-| ホスト含む | source_type |
-|---|---|
-| instagram.com | instagram |
-| google.*/maps, maps.app.goo.gl, goo.gl/maps | googlemap |
-| tabelog.com | tabelog |
-| line.me, lin.ee | line |
-| 上記以外の http(s) | web |
-| URL なし手動 | manual |
-| 画像のみ共有 | screenshot |
+| ホスト含む                                  | source_type |
+| ------------------------------------------- | ----------- |
+| instagram.com                               | instagram   |
+| google.*/maps, maps.app.goo.gl, goo.gl/maps | googlemap   |
+| tabelog.com                                 | tabelog     |
+| line.me, lin.ee                             | line        |
+| 上記以外の http(s)                          | web         |
+| URL なし手動                                | manual      |
+| 画像のみ共有                                | screenshot  |
 
 ### 暫定名（OGP 取得前）
 
@@ -86,8 +90,20 @@
 ## Data Requirements
 
 - 必須: `source_type`、`name`(暫定可)、`desire_level`(既定 3)、`created_at`。
-- 任意: `source_url`/`normalized_url`/`thumbnail_url`/`genre`/`area`/`address` 等。
+- 任意: `source_url`/`normalized_url`/`thumbnail_url`/`genre`/`area`/`address`/シーンタグ 等。
 - [schema](../database/schema.md) `restaurants` に対応。
+
+### シーン
+
+登録フォームでは `situation` カテゴリのタグを複数選択できる。初期システムタグは次の 7 件:
+
+- 商談
+- デート
+- 友人
+- 家族
+- 記念日
+- 宴会
+- 一人で
 
 ## Edge Cases
 
@@ -95,6 +111,8 @@
 - **重複 URL** → 新規作成せず既存へ誘導。行きたい度の再設定のみ許可。
 - **不正/危険 URL**（非 http(s)、プライベート IP、巨大レスポンス） → fetch せず URL のみ保存。
 - **URL なし手動で名前空** → バリデーションエラー（名前必須）。
+- **カメラ/写真権限が拒否** → 店舗を作らず、端末設定から許可するよう案内する。
+- **画像選択をキャンセル** → 店舗を作らず登録入口へ戻る。
 - **複数 URL を含むテキスト** → 最初の有効 URL を採用、残りは無視（将来複数候補化）。
 - **オフライン保存** → INSERT は成功、OGP 取得は次回オンライン時にリトライ（保留フラグ）。
 

@@ -24,6 +24,11 @@ describe("SqliteTagRepository", () => {
     expect(all.every((tag) => tag.isSystem)).toBe(true);
     const names = all.map((tag) => tag.name);
     expect(new Set(names).size).toBe(names.length);
+    const situationNames = all.filter((tag) => tag.category === "situation").map((tag) => tag.name);
+    expect(situationNames).toHaveLength(7);
+    expect(situationNames).toEqual(
+      expect.arrayContaining(["商談", "デート", "友人", "家族", "記念日", "宴会", "一人で"]),
+    );
   });
 
   it("creates a user tag and attaches it to a restaurant", async () => {

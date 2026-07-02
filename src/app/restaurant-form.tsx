@@ -4,6 +4,7 @@ import { useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  Image,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -15,7 +16,7 @@ import {
 } from "react-native";
 
 import { localSqliteRepository } from "@/data/sqlite";
-import type { Restaurant } from "@/domain/models";
+import type { Restaurant, SourceType } from "@/domain/models";
 import { ValidationError, saveManual, updateManual } from "@/services/saveService";
 import { Button } from "@/ui/Button";
 import { StarRating } from "@/ui/StarRating";
@@ -28,9 +29,14 @@ import { StarRating } from "@/ui/StarRating";
  */
 
 const GENRE_PRESETS = ["焼肉", "焼鳥", "ラーメン", "カフェ", "居酒屋"];
+const SCENE_TAG_ORDER = ["商談", "デート", "友人", "家族", "記念日", "宴会", "一人で"];
 
 export default function RestaurantFormScreen() {
-  const { id } = useLocalSearchParams<{ id?: string }>();
+  const { id, thumbnailUrl, sourceType } = useLocalSearchParams<{
+    id?: string;
+    thumbnailUrl?: string;
+    sourceType?: string;
+  }>();
 
   const existingQuery = useQuery({
     queryKey: ["restaurant", id],
@@ -47,36 +53,78 @@ export default function RestaurantFormScreen() {
   }
 
   // idありでexistingが見つからない(削除済み等)場合も新規入力として続行する。
-  return <RestaurantFormBody id={id} initial={existingQuery.data ?? null} />;
+  return (
+    <RestaurantFormBody
+      id={id}
+      initial={existingQuery.data ?? null}
+      draftThumbnailUrl={thumbnailUrl}
+      draftSourceType={sourceType === "screenshot" ? "screenshot" : undefined}
+    />
+  );
 }
 
-function RestaurantFormBody({ id, initial }: { id?: string; initial: Restaurant | null }) {
+function RestaurantFormBody({
+  id,
+  initial,
+  draftThumbnailUrl,
+  draftSourceType,
+}: {
+  id?: string;
+  initial: Restaurant | null;
+  draftThumbnailUrl?: string;
+  draftSourceType?: SourceType;
+}) {
   const queryClient = useQueryClient();
 
   const [name, setName] = useState(initial?.name ?? "");
   const [sourceUrl, setSourceUrl] = useState(initial?.sourceUrl ?? "");
+  const [thumbnailUrl] = useState(initial?.thumbnailUrl ?? draftThumbnailUrl);
   const [desireLevel, setDesireLevel] = useState(initial?.desireLevel ?? 3);
   const [genre, setGenre] = useState(initial?.genre ?? "");
   const [area, setArea] = useState(initial?.area ?? "");
   const [priceRange, setPriceRange] = useState(initial?.priceRange ?? "");
+  const [selectedSceneTagIds, setSelectedSceneTagIds] = useState(
+    () => initial?.tags.filter((tag) => tag.category === "situation").map((tag) => tag.id) ?? [],
+  );
+
+  const { data: tags } = useQuery({
+    queryKey: ["tags"],
+    queryFn: () => localSqliteRepository.tags.listTags(),
+  });
+  const sceneTags = (tags ?? [])
+    .filter((tag) => tag.category === "situation")
+    .sort((a, b) => sceneOrder(a.name) - sceneOrder(b.name));
 
   const mutation = useMutation({
-    mutationFn: () => {
+    mutationFn: async () => {
       const input = {
         name,
         sourceUrl: sourceUrl.trim() || undefined,
+        sourceType: draftSourceType,
+        thumbnailUrl,
         desireLevel,
         genre,
         area,
         priceRange,
       };
-      return id
+      const restaurant = id
         ? updateManual(localSqliteRepository.restaurants, id, input)
         : saveManual(localSqliteRepository.restaurants, input);
+      const saved = await restaurant;
+      const existingNonSceneTagIds =
+        initial?.tags.filter((tag) => tag.category !== "situation").map((tag) => tag.id) ?? [];
+      await localSqliteRepository.tags.setRestaurantTags(saved.id, [
+        ...existingNonSceneTagIds,
+        ...selectedSceneTagIds,
+      ]);
+      return localSqliteRepository.restaurants.findById(saved.id);
     },
     onSuccess: (restaurant) => {
       queryClient.invalidateQueries({ queryKey: ["restaurants"] });
-      queryClient.invalidateQueries({ queryKey: ["restaurant", restaurant.id] });
+      queryClient.invalidateQueries({ queryKey: ["tags"] });
+      if (restaurant) {
+        queryClient.invalidateQueries({ queryKey: ["restaurant", restaurant.id] });
+      }
       router.back();
     },
     onError: (error) => {
@@ -96,6 +144,10 @@ function RestaurantFormBody({ id, initial }: { id?: string; initial: Restaurant 
       <ScrollView contentContainerStyle={styles.container}>
         <Text style={styles.title}>{id ? "お店を編集" : "お店を登録"}</Text>
 
+        {!!thumbnailUrl && (
+          <Image source={{ uri: thumbnailUrl }} style={styles.previewImage} resizeMode="cover" />
+        )}
+
         <View style={styles.field}>
           <Text style={styles.label}>店名</Text>
           <TextInput
@@ -106,6 +158,36 @@ function RestaurantFormBody({ id, initial }: { id?: string; initial: Restaurant 
             autoFocus={!id}
           />
         </View>
+
+        {sceneTags.length > 0 && (
+          <View style={styles.field}>
+            <Text style={styles.label}>
+              シーン <Text style={styles.optional}>複数選択可</Text>
+            </Text>
+            <View style={styles.chips}>
+              {sceneTags.map((tag) => {
+                const selected = selectedSceneTagIds.includes(tag.id);
+                return (
+                  <Pressable
+                    key={tag.id}
+                    onPress={() =>
+                      setSelectedSceneTagIds((current) =>
+                        current.includes(tag.id)
+                          ? current.filter((tagId) => tagId !== tag.id)
+                          : [...current, tag.id],
+                      )
+                    }
+                    style={[styles.chip, selected && styles.chipOn]}
+                  >
+                    <Text style={[styles.chipLabel, selected && styles.chipLabelOn]}>
+                      {tag.name}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+        )}
 
         <View style={styles.field}>
           <Text style={styles.label}>
@@ -156,7 +238,12 @@ function RestaurantFormBody({ id, initial }: { id?: string; initial: Restaurant 
           <Text style={styles.label}>
             エリア <Text style={styles.optional}>任意</Text>
           </Text>
-          <TextInput style={styles.input} value={area} onChangeText={setArea} placeholder="例: 渋谷" />
+          <TextInput
+            style={styles.input}
+            value={area}
+            onChangeText={setArea}
+            placeholder="例: 渋谷"
+          />
         </View>
 
         <View style={styles.field}>
@@ -201,6 +288,7 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     fontSize: 15,
   },
+  previewImage: { width: "100%", height: 180, borderRadius: 12, backgroundColor: "#E5E7EB" },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   chip: {
     borderWidth: 1,
@@ -214,3 +302,8 @@ const styles = StyleSheet.create({
   chipLabelOn: { color: "#FFFFFF", fontWeight: "600" },
   hint: { fontSize: 12, color: "#9CA3AF", lineHeight: 18 },
 });
+
+function sceneOrder(name: string): number {
+  const index = SCENE_TAG_ORDER.indexOf(name);
+  return index === -1 ? SCENE_TAG_ORDER.length : index;
+}

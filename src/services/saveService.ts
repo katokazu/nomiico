@@ -55,6 +55,8 @@ export async function saveFromUrl(
 export interface ManualFormInput {
   name: string;
   sourceUrl?: string;
+  sourceType?: SourceType;
+  thumbnailUrl?: string;
   desireLevel?: number;
   genre?: string;
   area?: string;
@@ -70,6 +72,8 @@ function validatedManualPatch(input: ManualFormInput) {
   return {
     name,
     sourceUrl,
+    sourceType: input.sourceType,
+    thumbnailUrl: input.thumbnailUrl?.trim() || undefined,
     desireLevel: input.desireLevel,
     genre: input.genre?.trim() || undefined,
     area: input.area?.trim() || undefined,
@@ -86,7 +90,9 @@ export async function saveManual(
   const created = await restaurantRepository.create({
     name: patch.name,
     sourceUrl: patch.sourceUrl,
-    sourceType: patch.sourceUrl ? detectSourceType(patch.sourceUrl) : "manual",
+    sourceType:
+      patch.sourceType ?? (patch.sourceUrl ? detectSourceType(patch.sourceUrl) : "manual"),
+    thumbnailUrl: patch.thumbnailUrl,
     desireLevel: patch.desireLevel,
   });
 

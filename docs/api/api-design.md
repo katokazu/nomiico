@@ -24,6 +24,7 @@ API実装はまだありません。
 - REST、RPC、GraphQL、またはフレームワークネイティブのアクションのどれにするか。
 - メタデータ抽出は同期処理にするか非同期処理にするか。
 - MVPの決定スコアリングはサーバー側とクライアント側のどちらで行うか。
+
 # Repository / Data-Access Contract
 
 MVP はサーバーを持たない（[ADR 0002](../adr/0002-local-first-with-sync-seam.md)）。したがって「API」は HTTP エンドポイントではなく、アプリ内の **Repository インターフェース**である。これがアプリ層と永続化層の唯一の境界であり、将来リモート（Supabase）を差し込む同期シームでもある。
@@ -41,16 +42,14 @@ MVP はサーバーを持たない（[ADR 0002](../adr/0002-local-first-with-syn
 ## 型（概略）
 
 ```ts
-type SourceType =
-  | 'instagram' | 'googlemap' | 'tabelog' | 'line' | 'web' | 'screenshot' | 'manual';
+type SourceType = "instagram" | "googlemap" | "tabelog" | "line" | "web" | "screenshot" | "manual";
 
 // MVP: gacha/swipe/roulette + 単一端末回し決め vote/ranking。draft/tournament は将来
-type DecisionMode =
-  | 'gacha' | 'swipe' | 'roulette' | 'vote' | 'ranking' | 'draft' | 'tournament';
-type SessionStatus = 'active' | 'completed' | 'cancelled';
-type SwipeResult = 'kept' | 'rejected' | 'pending';
-type Revisit = 'yes' | 'meh' | 'no';            // また行きたい / うーん / もういい
-type NotifPermission = 'unasked' | 'granted' | 'denied' | 'deferred';
+type DecisionMode = "gacha" | "swipe" | "roulette" | "vote" | "ranking" | "draft" | "tournament";
+type SessionStatus = "active" | "completed" | "cancelled";
+type SwipeResult = "kept" | "rejected" | "pending";
+type Revisit = "yes" | "meh" | "no"; // また行きたい / うーん / もういい
+type NotifPermission = "unasked" | "granted" | "denied" | "deferred";
 
 interface Restaurant {
   id: string;
@@ -63,15 +62,23 @@ interface Restaurant {
   nearestStation?: string;
   address?: string;
   priceRange?: string;
-  desireLevel: number;      // 1..5
+  desireLevel: number; // 1..5
   visited: boolean;
   visitCount: number;
   archived: boolean;
   tags: Tag[];
-  createdAt: string;        // UTC ISO8601
+  createdAt: string; // UTC ISO8601
   updatedAt: string;
   lastSuggestedAt?: string;
   lastVisitedAt?: string;
+}
+
+interface SaveRestaurantInput {
+  name?: string;
+  sourceUrl?: string;
+  sourceType: SourceType;
+  thumbnailUrl?: string; // カメラ/画像起点の登録ではローカル画像URI
+  desireLevel?: number; // 既定 3
 }
 
 interface CandidateFilter {
@@ -81,100 +88,100 @@ interface CandidateFilter {
   scene?: string;
   budgetMax?: number;
   tagIds?: string[];
-  includeVisited?: boolean;  // 既定 false
+  includeVisited?: boolean; // 既定 false
 }
 
 interface Visit {
   id: string;
   restaurantId: string;
-  decisionSessionId?: string;  // 決定セッションから記録した場合
-  visitedAt: string;           // UTC ISO8601
-  rating?: number;             // 1..5
+  decisionSessionId?: string; // 決定セッションから記録した場合
+  visitedAt: string; // UTC ISO8601
+  rating?: number; // 1..5
   memo?: string;
   companion?: string;
   revisit?: Revisit;
-  photoUri?: string;           // ローカル写真 URI（MVP 1 枚）
+  photoUri?: string; // ローカル写真 URI（MVP 1 枚）
   createdAt: string;
 }
 
 interface UserSettings {
   notificationsEnabled: boolean;
-  notifyTimes?: string[];      // 例 ["11:00","17:00"]
-  notifyMaxPerDay: number;     // 既定 1
-  resurfaceAfterDays: number;  // 既定 90
+  notifyTimes?: string[]; // 例 ["11:00","17:00"]
+  notifyMaxPerDay: number; // 既定 1
+  resurfaceAfterDays: number; // 既定 90
   notifPermissionStatus: NotifPermission;
 }
 ```
 
 ## RestaurantRepository
 
-| メソッド | 用途 |
-|---|---|
-| `create(input: SaveRestaurantInput): Promise<Restaurant>` | 保存（部分データ可、重複は呼出側が事前判定 or 返り値で通知） |
-| `findById(id): Promise<Restaurant \| null>` | 詳細取得 |
-| `findByNormalizedUrl(url): Promise<Restaurant \| null>` | 重複判定 |
-| `list(query: ListQuery): Promise<Restaurant[]>` | 一覧（フィルタ/並び替え/ページング） |
-| `update(id, patch): Promise<Restaurant>` | 部分更新（手動補完・行きたい度変更等） |
-| `setArchived(id, archived): Promise<void>` | アーカイブ切替 |
-| `delete(id): Promise<void>` | 物理削除（明示操作のみ） |
-| `pickCandidates(filter: CandidateFilter): Promise<Restaurant[]>` | 決定用の候補集合（archived/visited 除外既定） |
+| メソッド                                                         | 用途                                                         |
+| ---------------------------------------------------------------- | ------------------------------------------------------------ |
+| `create(input: SaveRestaurantInput): Promise<Restaurant>`        | 保存（部分データ可、重複は呼出側が事前判定 or 返り値で通知） |
+| `findById(id): Promise<Restaurant \| null>`                      | 詳細取得                                                     |
+| `findByNormalizedUrl(url): Promise<Restaurant \| null>`          | 重複判定                                                     |
+| `list(query: ListQuery): Promise<Restaurant[]>`                  | 一覧（フィルタ/並び替え/ページング）                         |
+| `update(id, patch): Promise<Restaurant>`                         | 部分更新（手動補完・行きたい度変更等）                       |
+| `setArchived(id, archived): Promise<void>`                       | アーカイブ切替                                               |
+| `delete(id): Promise<void>`                                      | 物理削除（明示操作のみ）                                     |
+| `pickCandidates(filter: CandidateFilter): Promise<Restaurant[]>` | 決定用の候補集合（archived/visited 除外既定）                |
 
 ## TagRepository
 
-| メソッド | 用途 |
-|---|---|
-| `listTags(): Promise<Tag[]>` | 全タグ（system + user） |
-| `createTag(name, category): Promise<Tag>` | ユーザータグ追加 |
-| `setRestaurantTags(restaurantId, tagIds): Promise<void>` | 付け替え |
-| `seedSystemTags(): Promise<void>` | 初回プリセット投入 |
+| メソッド                                                 | 用途                    |
+| -------------------------------------------------------- | ----------------------- |
+| `listTags(): Promise<Tag[]>`                             | 全タグ（system + user） |
+| `createTag(name, category): Promise<Tag>`                | ユーザータグ追加        |
+| `setRestaurantTags(restaurantId, tagIds): Promise<void>` | 付け替え                |
+| `seedSystemTags(): Promise<void>`                        | 初回プリセット投入      |
 
 ## VisitRepository
 
 `AddVisitInput` は `restaurantId` 必須、`rating`/`memo`/`companion`/`revisit`/`photoUri`/`decisionSessionId` は任意（星のみで成立）。
 
-| メソッド | 用途 |
-|---|---|
-| `addVisit(input: AddVisitInput): Promise<Visit>` | 訪問記録追加（restaurants.visited/visit_count/last_visited_at も更新） |
-| `listRecent(): Promise<Visit[]>` | 記録タブ用に訪問を新しい順で取得 |
-| `listByRestaurant(restaurantId): Promise<Visit[]>` | 履歴 |
-| `updateVisit(id, patch): Promise<Visit>` | 後から評価・メモ・写真・同行者を追記 |
+| メソッド                                                      | 用途                                                                                                                          |
+| ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `addVisit(input: AddVisitInput): Promise<Visit>`              | 訪問記録追加（restaurants.visited/visit_count/last_visited_at も更新）                                                        |
+| `listRecent(): Promise<Visit[]>`                              | 記録タブ用に訪問を新しい順で取得                                                                                              |
+| `listByRestaurant(restaurantId): Promise<Visit[]>`            | 履歴                                                                                                                          |
+| `updateVisit(id, patch): Promise<Visit>`                      | 後から評価・メモ・写真・同行者を追記                                                                                          |
 | `findPendingRecordPrompt(): Promise<DecisionSession \| null>` | 決定済みで未記録のセッション（記録うながしバナー用）。`visits.decision_session_id` 未参照 & `record_prompt_dismissed_at` NULL |
 
 ## SettingsRepository
 
 設定画面・通知（[home-and-decision-ux](../specs/home-and-decision-ux.md) §設定、[resurfacing](../specs/resurfacing.md)）。
 
-| メソッド | 用途 |
-|---|---|
-| `getSettings(): Promise<UserSettings>` | 取得（初回は既定値をシード） |
-| `updateSettings(patch): Promise<UserSettings>` | 通知 ON/OFF・時間帯・頻度・寝かせ日数の更新 |
+| メソッド                                                     | 用途                                            |
+| ------------------------------------------------------------ | ----------------------------------------------- |
+| `getSettings(): Promise<UserSettings>`                       | 取得（初回は既定値をシード）                    |
+| `updateSettings(patch): Promise<UserSettings>`               | 通知 ON/OFF・時間帯・頻度・寝かせ日数の更新     |
 | `setNotifPermission(status: NotifPermission): Promise<void>` | 許可シートの結果反映（granted/denied/deferred） |
 
 ## ImportRepository
 
 CSV 一括取り込み（[csv-import](../specs/csv-import.md)）。MVP 直後の初期拡張。
 
-| メソッド | 用途 |
-|---|---|
-| `parseCsv(file): Promise<ParsedRow[]>` | CSV 解析（BOM/引用対応）と列推定 |
+| メソッド                                            | 用途                                                                                   |
+| --------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `parseCsv(file): Promise<ParsedRow[]>`              | CSV 解析（BOM/引用対応）と列推定                                                       |
 | `importBatch(rows, mapping): Promise<ImportResult>` | 列マッピング適用 → 重複判定 → チャンク INSERT。`{ batchId, created, skipped, failed }` |
-| `undoBatch(batchId): Promise<void>` | バッチで新規作成した行のみ削除 |
+| `undoBatch(batchId): Promise<void>`                 | バッチで新規作成した行のみ削除                                                         |
 
 OGP 補完は同期では行わず、作成行を遅延補完キューへ積む（[save-flow](../specs/save-flow.md) の OGP 経路を再利用）。
 
 ## DecisionRepository
 
-| メソッド | 用途 |
-|---|---|
+| メソッド                                                      | 用途                                                                                         |
+| ------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
 | `startSession(mode, filter, opts?): Promise<DecisionSession>` | セッション開始（候補をスナップショット保存）。vote/ranking は `opts.participantCount` を渡す |
-| `getSession(id): Promise<DecisionSession>` | 取得 |
-| `recordSwipe(sessionId, restaurantId, result): Promise<void>` | swipe 結果記録 |
-| `keptCandidates(sessionId): Promise<Restaurant[]>` | swipe で残った最終候補集合 |
-| `castVote(sessionId, restaurantId): Promise<void>` | みんなで・投票制: 1 票を加算（候補の `tally`++） |
-| `castRanking(sessionId, ranked: string[]): Promise<void>` | みんなで・順位制: 並べた順に加点（上位 3/2/1 等）を `tally` に加算 |
-| `dismissRecordPrompt(sessionId): Promise<void>` | 記録うながしを閉じる（`record_prompt_dismissed_at` 設定） |
-| `complete(sessionId, decidedRestaurantId): Promise<void>` | 決定確定（restaurants.last_suggested_at 更新） |
-| `cancel(sessionId): Promise<void>` | 中断 |
+| `getSession(id): Promise<DecisionSession>`                    | 取得                                                                                         |
+| `recordSwipe(sessionId, restaurantId, result): Promise<void>` | swipe 結果記録                                                                               |
+| `keptCandidates(sessionId): Promise<Restaurant[]>`            | swipe で残った最終候補集合                                                                   |
+| `castVote(sessionId, restaurantId): Promise<void>`            | みんなで・投票制: 1 票を加算（候補の `tally`++）                                             |
+| `castRanking(sessionId, ranked: string[]): Promise<void>`     | みんなで・順位制: 並べた順に加点（上位 3/2/1 等）を `tally` に加算                           |
+| `dismissRecordPrompt(sessionId): Promise<void>`               | 記録うながしを閉じる（`record_prompt_dismissed_at` 設定）                                    |
+| `complete(sessionId, decidedRestaurantId): Promise<void>`     | 決定確定（restaurants.last_suggested_at 更新）                                               |
+| `cancel(sessionId): Promise<void>`                            | 中断                                                                                         |
 
 ## アプリ層サービス（Repository の上）
 

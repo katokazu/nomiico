@@ -19,30 +19,31 @@
 ## テーブル
 
 初期候補となるテーブル:
+
 ### app_user
 
 ローカル匿名ユーザー（通常 1 行）。
 
-| カラム | 型 | 制約 | 説明 |
-|---|---|---|---|
-| id | TEXT | PK | owner_id（UUID） |
-| display_name | TEXT | NULL可 | 任意の表示名 |
-| created_at | TEXT | NOT NULL | 生成日時(UTC ISO8601) |
-| remote_user_id | TEXT | NULL可 | 将来のリモート ID（昇格時にマッピング） |
+| カラム         | 型   | 制約     | 説明                                    |
+| -------------- | ---- | -------- | --------------------------------------- |
+| id             | TEXT | PK       | owner_id（UUID）                        |
+| display_name   | TEXT | NULL可   | 任意の表示名                            |
+| created_at     | TEXT | NOT NULL | 生成日時(UTC ISO8601)                   |
+| remote_user_id | TEXT | NULL可   | 将来のリモート ID（昇格時にマッピング） |
 
 ### user_settings
 
 設定画面（[home-and-decision-ux](../specs/home-and-decision-ux.md) §設定）と通知（[resurfacing](../specs/resurfacing.md)）の永続化。owner ごとに 1 行（初回起動で既定値をシード）。
 
-| カラム | 型 | 制約 | 説明 |
-|---|---|---|---|
-| owner_id | TEXT | PK, FK app_user.id | 所有者（1:1） |
-| notifications_enabled | INTEGER | NOT NULL, default 1 | 通知 ON/OFF（OS 許可とは別のアプリ内トグル） |
-| notify_times | TEXT | NULL可 | 通知する時間帯（JSON 配列, 例 `["11:00","17:00"]`） |
-| notify_max_per_day | INTEGER | NOT NULL, default 1 | 1 日あたり通知上限（[resurfacing](../specs/resurfacing.md)） |
-| resurface_after_days | INTEGER | NOT NULL, default 90 | 寝かせ再浮上のしきい日数（[resurfacing](../specs/resurfacing.md)） |
-| notif_permission_status | TEXT | NOT NULL, default `unasked` | enum: `unasked`/`granted`/`denied`/`deferred`。初回保存後シートの状態（[save-flow](../specs/save-flow.md)） |
-| updated_at | TEXT | NOT NULL | 更新日時(UTC) |
+| カラム                  | 型      | 制約                        | 説明                                                                                                        |
+| ----------------------- | ------- | --------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| owner_id                | TEXT    | PK, FK app_user.id          | 所有者（1:1）                                                                                               |
+| notifications_enabled   | INTEGER | NOT NULL, default 1         | 通知 ON/OFF（OS 許可とは別のアプリ内トグル）                                                                |
+| notify_times            | TEXT    | NULL可                      | 通知する時間帯（JSON 配列, 例 `["11:00","17:00"]`）                                                         |
+| notify_max_per_day      | INTEGER | NOT NULL, default 1         | 1 日あたり通知上限（[resurfacing](../specs/resurfacing.md)）                                                |
+| resurface_after_days    | INTEGER | NOT NULL, default 90        | 寝かせ再浮上のしきい日数（[resurfacing](../specs/resurfacing.md)）                                          |
+| notif_permission_status | TEXT    | NOT NULL, default `unasked` | enum: `unasked`/`granted`/`denied`/`deferred`。初回保存後シートの状態（[save-flow](../specs/save-flow.md)） |
+| updated_at              | TEXT    | NOT NULL                    | 更新日時(UTC)                                                                                               |
 
 - `notif_permission_status = unasked` の間は、初回保存完了後に文脈付き許可シートを出す。`deferred`（あとで）はシート再提示を抑制し、設定からはいつでもオンにできる。
 
@@ -50,30 +51,30 @@
 
 ユーザーが保存した「行きたい候補」。完全な店舗マスタではない（[restaurant model](../domain-models/restaurant.md)）。
 
-| カラム | 型 | 制約 | 説明 |
-|---|---|---|---|
-| id | TEXT | PK | UUID |
-| owner_id | TEXT | NOT NULL, FK app_user.id | 所有者 |
-| name | TEXT | NOT NULL | 店名（未取得時は仮名 or URL ホスト名で暫定） |
-| source_url | TEXT | NULL可 | 連携元 URL（手動登録時は NULL 可） |
-| source_type | TEXT | NOT NULL | enum: `instagram`/`googlemap`/`tabelog`/`line`/`web`/`screenshot`/`manual` |
-| normalized_url | TEXT | NULL可 | 重複判定用に正規化した URL |
-| thumbnail_url | TEXT | NULL可 | og:image 等 |
-| genre | TEXT | NULL可 | ジャンル |
-| area | TEXT | NULL可 | エリア（文字列） |
-| nearest_station | TEXT | NULL可 | 最寄駅 |
-| address | TEXT | NULL可 | 住所 |
-| price_range | TEXT | NULL可 | 価格帯（文字列、例 "3000円") |
-| desire_level | INTEGER | NOT NULL, default 3 | 行きたい度 1..5 |
-| visited | INTEGER | NOT NULL, default 0 | 0/1 |
-| visit_count | INTEGER | NOT NULL, default 0 | 訪問回数 |
-| archived | INTEGER | NOT NULL, default 0 | 0/1 |
-| raw_metadata | TEXT | NULL可 | OGP 生取得結果 / インポート補助情報(JSON 文字列) |
-| import_batch_id | TEXT | NULL可, FK import_batches.id ON DELETE SET NULL | CSV 取り込み元（[csv-import](../specs/csv-import.md)、Undo 用） |
-| created_at | TEXT | NOT NULL | 保存日時(UTC) |
-| updated_at | TEXT | NOT NULL | 更新日時(UTC) |
-| last_suggested_at | TEXT | NULL可 | 最後に提案した日時 |
-| last_visited_at | TEXT | NULL可 | 最終訪問日時 |
+| カラム            | 型      | 制約                                            | 説明                                                                       |
+| ----------------- | ------- | ----------------------------------------------- | -------------------------------------------------------------------------- |
+| id                | TEXT    | PK                                              | UUID                                                                       |
+| owner_id          | TEXT    | NOT NULL, FK app_user.id                        | 所有者                                                                     |
+| name              | TEXT    | NOT NULL                                        | 店名（未取得時は仮名 or URL ホスト名で暫定）                               |
+| source_url        | TEXT    | NULL可                                          | 連携元 URL（手動登録時は NULL 可）                                         |
+| source_type       | TEXT    | NOT NULL                                        | enum: `instagram`/`googlemap`/`tabelog`/`line`/`web`/`screenshot`/`manual` |
+| normalized_url    | TEXT    | NULL可                                          | 重複判定用に正規化した URL                                                 |
+| thumbnail_url     | TEXT    | NULL可                                          | og:image 等                                                                |
+| genre             | TEXT    | NULL可                                          | ジャンル                                                                   |
+| area              | TEXT    | NULL可                                          | エリア（文字列）                                                           |
+| nearest_station   | TEXT    | NULL可                                          | 最寄駅                                                                     |
+| address           | TEXT    | NULL可                                          | 住所                                                                       |
+| price_range       | TEXT    | NULL可                                          | 価格帯（文字列、例 "3000円")                                               |
+| desire_level      | INTEGER | NOT NULL, default 3                             | 行きたい度 1..5                                                            |
+| visited           | INTEGER | NOT NULL, default 0                             | 0/1                                                                        |
+| visit_count       | INTEGER | NOT NULL, default 0                             | 訪問回数                                                                   |
+| archived          | INTEGER | NOT NULL, default 0                             | 0/1                                                                        |
+| raw_metadata      | TEXT    | NULL可                                          | OGP 生取得結果 / インポート補助情報(JSON 文字列)                           |
+| import_batch_id   | TEXT    | NULL可, FK import_batches.id ON DELETE SET NULL | CSV 取り込み元（[csv-import](../specs/csv-import.md)、Undo 用）            |
+| created_at        | TEXT    | NOT NULL                                        | 保存日時(UTC)                                                              |
+| updated_at        | TEXT    | NOT NULL                                        | 更新日時(UTC)                                                              |
+| last_suggested_at | TEXT    | NULL可                                          | 最後に提案した日時                                                         |
+| last_visited_at   | TEXT    | NULL可                                          | 最終訪問日時                                                               |
 
 インデックス:
 
@@ -85,25 +86,27 @@
 
 システム定義 + ユーザー定義の混在（open question への回答）。プリセットはシードで投入し、`is_system` で区別。
 
-| カラム | 型 | 制約 | 説明 |
-|---|---|---|---|
-| id | TEXT | PK | UUID |
-| owner_id | TEXT | NOT NULL, FK | 所有者（システムタグも owner にコピー or owner_id を特別値にする。MVP では owner ごとに複製） |
-| name | TEXT | NOT NULL | タグ名 |
-| category | TEXT | NOT NULL | enum: `situation`/`atmosphere`/`feature`/`food`/`season` |
-| is_system | INTEGER | NOT NULL, default 0 | プリセットか |
-| created_at | TEXT | NOT NULL | |
+| カラム     | 型      | 制約                | 説明                                                                                          |
+| ---------- | ------- | ------------------- | --------------------------------------------------------------------------------------------- |
+| id         | TEXT    | PK                  | UUID                                                                                          |
+| owner_id   | TEXT    | NOT NULL, FK        | 所有者（システムタグも owner にコピー or owner_id を特別値にする。MVP では owner ごとに複製） |
+| name       | TEXT    | NOT NULL            | タグ名                                                                                        |
+| category   | TEXT    | NOT NULL            | enum: `situation`/`atmosphere`/`feature`/`food`/`season`                                      |
+| is_system  | INTEGER | NOT NULL, default 0 | プリセットか                                                                                  |
+| created_at | TEXT    | NOT NULL            |                                                                                               |
 
 制約: UNIQUE (owner_id, category, name)
+
+`situation` の初期システムタグは `商談` / `デート` / `友人` / `家族` / `記念日` / `宴会` / `一人で`。
 
 ### restaurant_tags
 
 多対多。
 
-| カラム | 型 | 制約 | 説明 |
-|---|---|---|---|
-| restaurant_id | TEXT | NOT NULL, FK restaurants.id ON DELETE CASCADE | |
-| tag_id | TEXT | NOT NULL, FK tags.id ON DELETE CASCADE | |
+| カラム        | 型   | 制約                                          | 説明 |
+| ------------- | ---- | --------------------------------------------- | ---- |
+| restaurant_id | TEXT | NOT NULL, FK restaurants.id ON DELETE CASCADE |      |
+| tag_id        | TEXT | NOT NULL, FK tags.id ON DELETE CASCADE        |      |
 
 PK (restaurant_id, tag_id)。インデックス `idx_restaurant_tags_tag` (tag_id)。
 
@@ -111,19 +114,19 @@ PK (restaurant_id, tag_id)。インデックス `idx_restaurant_tags_tag` (tag_i
 
 訪問記録（[visit model](../domain-models/visit.md)）。1 店舗に複数訪問。
 
-| カラム | 型 | 制約 | 説明 |
-|---|---|---|---|
-| id | TEXT | PK | UUID |
-| owner_id | TEXT | NOT NULL, FK | |
-| restaurant_id | TEXT | NOT NULL, FK restaurants.id ON DELETE CASCADE | |
-| decision_session_id | TEXT | NULL可, FK decision_sessions.id ON DELETE SET NULL | この訪問につながった決定セッション（記録うながし・決定→訪問の転換計測用） |
-| visited_at | TEXT | NOT NULL | 訪問日時(UTC) |
-| rating | INTEGER | NULL可 | 1..5 |
-| memo | TEXT | NULL可 | |
-| companion | TEXT | NULL可 | 同行者（複数は区切り文字で連結。UI はチップ表示） |
-| revisit | TEXT | NULL可 | enum: `yes`(また行きたい)/`meh`(うーん)/`no`(もういい)。記録画面の3値セグメント |
-| photo_uri | TEXT | NULL可 | ユーザー撮影/添付写真のローカル URI（思い出カードのヒーロー画像） |
-| created_at | TEXT | NOT NULL | |
+| カラム              | 型      | 制約                                               | 説明                                                                            |
+| ------------------- | ------- | -------------------------------------------------- | ------------------------------------------------------------------------------- |
+| id                  | TEXT    | PK                                                 | UUID                                                                            |
+| owner_id            | TEXT    | NOT NULL, FK                                       |                                                                                 |
+| restaurant_id       | TEXT    | NOT NULL, FK restaurants.id ON DELETE CASCADE      |                                                                                 |
+| decision_session_id | TEXT    | NULL可, FK decision_sessions.id ON DELETE SET NULL | この訪問につながった決定セッション（記録うながし・決定→訪問の転換計測用）       |
+| visited_at          | TEXT    | NOT NULL                                           | 訪問日時(UTC)                                                                   |
+| rating              | INTEGER | NULL可                                             | 1..5                                                                            |
+| memo                | TEXT    | NULL可                                             |                                                                                 |
+| companion           | TEXT    | NULL可                                             | 同行者（複数は区切り文字で連結。UI はチップ表示）                               |
+| revisit             | TEXT    | NULL可                                             | enum: `yes`(また行きたい)/`meh`(うーん)/`no`(もういい)。記録画面の3値セグメント |
+| photo_uri           | TEXT    | NULL可                                             | ユーザー撮影/添付写真のローカル URI（思い出カードのヒーロー画像）               |
+| created_at          | TEXT    | NOT NULL                                           |                                                                                 |
 
 インデックス `idx_visits_restaurant` (restaurant_id)、`idx_visits_session` (decision_session_id)。
 
@@ -134,15 +137,15 @@ PK (restaurant_id, tag_id)。インデックス `idx_restaurant_tags_tag` (tag_i
 
 CSV 一括取り込みの単位（[csv-import](../specs/csv-import.md)）。Undo（取り込み取り消し）の境界。MVP 直後の初期拡張で追加。
 
-| カラム | 型 | 制約 | 説明 |
-|---|---|---|---|
-| id | TEXT | PK | UUID |
-| owner_id | TEXT | NOT NULL, FK | |
-| source_label | TEXT | NULL可 | 取り込み元種別（例 `google_takeout`） |
-| file_name | TEXT | NULL可 | 取り込んだファイル名 |
-| created_count | INTEGER | NOT NULL, default 0 | 新規作成件数 |
-| skipped_count | INTEGER | NOT NULL, default 0 | 重複等スキップ件数 |
-| created_at | TEXT | NOT NULL | |
+| カラム        | 型      | 制約                | 説明                                  |
+| ------------- | ------- | ------------------- | ------------------------------------- |
+| id            | TEXT    | PK                  | UUID                                  |
+| owner_id      | TEXT    | NOT NULL, FK        |                                       |
+| source_label  | TEXT    | NULL可              | 取り込み元種別（例 `google_takeout`） |
+| file_name     | TEXT    | NULL可              | 取り込んだファイル名                  |
+| created_count | INTEGER | NOT NULL, default 0 | 新規作成件数                          |
+| skipped_count | INTEGER | NOT NULL, default 0 | 重複等スキップ件数                    |
+| created_at    | TEXT    | NOT NULL            |                                       |
 
 インデックス `idx_import_batches_owner` (owner_id)。Undo は `restaurants.import_batch_id = ?` の新規行を削除。
 
@@ -150,18 +153,18 @@ CSV 一括取り込みの単位（[csv-import](../specs/csv-import.md)）。Undo
 
 決定セッション（[decision-session model](../domain-models/decision-session.md)、[ADR 0005](../adr/0005-decision-engine-scope.md)）。
 
-| カラム | 型 | 制約 | 説明 |
-|---|---|---|---|
-| id | TEXT | PK | UUID |
-| owner_id | TEXT | NOT NULL, FK | |
-| mode | TEXT | NOT NULL | enum: `gacha`/`swipe`/`roulette`/`vote`/`ranking`/`draft`/`tournament`。MVP: gacha/swipe/roulette + 単一端末回し決めの vote/ranking。draft/tournament（真の複数端末同期）は将来（[ADR 0005](../adr/0005-decision-engine-scope.md)） |
-| status | TEXT | NOT NULL | enum: `active`/`completed`/`cancelled` |
-| filters | TEXT | NULL可 | 適用フィルタ(JSON: area/genre/people/scene/budget/tags) |
-| participant_count | INTEGER | NULL可 | 「みんなで」回し決めの参加人数（vote/ranking。単独モードは NULL） |
-| decided_restaurant_id | TEXT | NULL可, FK restaurants.id | 決定した店 |
-| record_prompt_dismissed_at | TEXT | NULL可 | 記録うながしバナーを閉じた/記録した日時。未記録検出から外す（[home-and-decision-ux](../specs/home-and-decision-ux.md) 記録うながし） |
-| created_at | TEXT | NOT NULL | |
-| completed_at | TEXT | NULL可 | |
+| カラム                     | 型      | 制約                      | 説明                                                                                                                                                                                                                                |
+| -------------------------- | ------- | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| id                         | TEXT    | PK                        | UUID                                                                                                                                                                                                                                |
+| owner_id                   | TEXT    | NOT NULL, FK              |                                                                                                                                                                                                                                     |
+| mode                       | TEXT    | NOT NULL                  | enum: `gacha`/`swipe`/`roulette`/`vote`/`ranking`/`draft`/`tournament`。MVP: gacha/swipe/roulette + 単一端末回し決めの vote/ranking。draft/tournament（真の複数端末同期）は将来（[ADR 0005](../adr/0005-decision-engine-scope.md)） |
+| status                     | TEXT    | NOT NULL                  | enum: `active`/`completed`/`cancelled`                                                                                                                                                                                              |
+| filters                    | TEXT    | NULL可                    | 適用フィルタ(JSON: area/genre/people/scene/budget/tags)                                                                                                                                                                             |
+| participant_count          | INTEGER | NULL可                    | 「みんなで」回し決めの参加人数（vote/ranking。単独モードは NULL）                                                                                                                                                                   |
+| decided_restaurant_id      | TEXT    | NULL可, FK restaurants.id | 決定した店                                                                                                                                                                                                                          |
+| record_prompt_dismissed_at | TEXT    | NULL可                    | 記録うながしバナーを閉じた/記録した日時。未記録検出から外す（[home-and-decision-ux](../specs/home-and-decision-ux.md) 記録うながし）                                                                                                |
+| created_at                 | TEXT    | NOT NULL                  |                                                                                                                                                                                                                                     |
+| completed_at               | TEXT    | NULL可                    |                                                                                                                                                                                                                                     |
 
 インデックス `idx_sessions_owner_status` (owner_id, status)。
 
@@ -172,15 +175,15 @@ CSV 一括取り込みの単位（[csv-import](../specs/csv-import.md)）。Undo
 
 セッション内の候補とスワイプ結果。
 
-| カラム | 型 | 制約 | 説明 |
-|---|---|---|---|
-| id | TEXT | PK | UUID |
-| session_id | TEXT | NOT NULL, FK decision_sessions.id ON DELETE CASCADE | |
-| restaurant_id | TEXT | NOT NULL, FK restaurants.id ON DELETE CASCADE | |
-| score | INTEGER | NULL可 | 「今行くべき」スコア（[scoring](../specs/scoring.md)）。gacha 抽選重み・swipe 初期並び用 |
-| rank | INTEGER | NULL可 | 最終順位（結果表示用） |
-| swipe_result | TEXT | NULL可 | enum: `kept`/`rejected`/`pending`（swipe モード用） |
-| tally | INTEGER | NOT NULL, default 0 | みんなで回し決めの集計値。vote は得票数、ranking は全員ぶんの加点合計（上位 3 件に 3/2/1 等）。[decide-flow](../specs/decide-flow.md) |
+| カラム        | 型      | 制約                                                | 説明                                                                                                                                  |
+| ------------- | ------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| id            | TEXT    | PK                                                  | UUID                                                                                                                                  |
+| session_id    | TEXT    | NOT NULL, FK decision_sessions.id ON DELETE CASCADE |                                                                                                                                       |
+| restaurant_id | TEXT    | NOT NULL, FK restaurants.id ON DELETE CASCADE       |                                                                                                                                       |
+| score         | INTEGER | NULL可                                              | 「今行くべき」スコア（[scoring](../specs/scoring.md)）。gacha 抽選重み・swipe 初期並び用                                              |
+| rank          | INTEGER | NULL可                                              | 最終順位（結果表示用）                                                                                                                |
+| swipe_result  | TEXT    | NULL可                                              | enum: `kept`/`rejected`/`pending`（swipe モード用）                                                                                   |
+| tally         | INTEGER | NOT NULL, default 0                                 | みんなで回し決めの集計値。vote は得票数、ranking は全員ぶんの加点合計（上位 3 件に 3/2/1 等）。[decide-flow](../specs/decide-flow.md) |
 
 インデックス `idx_candidates_session` (session_id)。
 

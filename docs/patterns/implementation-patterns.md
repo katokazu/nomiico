@@ -85,6 +85,9 @@ src/
 - 保存は 2 段階: ①即時 INSERT（暫定値）→ ②バックグラウンドで OGP 取得 → 後追い UPDATE（[save-flow](../specs/save-flow.md)）。
 - OGP 取得はセキュリティ制約（URL allowlist / サイズ・タイムアウト上限 / プライベート IP 拒否）を `ogp.ts` に集約（[security](../standards/security.md)）。
 - 取得失敗はエラーにせず黙って暫定値維持。
+- アプリ内登録入口は `カメラ撮影` / `保存済み画像` / `シンプル新規追加` の 3 つ。画像起点は画像 URI を
+  `restaurant-form` へ渡し、フォーム保存時に `source_type = screenshot` / `thumbnail_url` 付きで作成する。
+- 登録フォームのシーンは `situation` タグを複数選択し、保存時に `restaurant_tags` を付け替える。
 
 ## エラーハンドリング
 
@@ -165,7 +168,7 @@ src/
   3 段階で、進行中の一時状態（キュー・履歴）は `src/state/decisionSessionStore.ts`（Zustand）に持つ。
   画面ローカルは `filter` と途中終了フラグ（`ended`）のみ。
 - 「この条件でスワイプ」で `decisions.startSession("swipe", filter)`（候補は `swipe_result =
-  pending` で永続化）。提示キューはドメイン純関数 `buildSwipeQueue`（スコア降順・既定
+pending` で永続化）。提示キューはドメイン純関数 `buildSwipeQueue`（スコア降順・既定
   `SWIPE_QUEUE_LIMIT` = 10 件。初期順は未決事項のため v1 はスコア順を採用）。
 - 振り分けはストアへ即時反映し、`recordSwipe`（kept/rejected）は後追いで書く。Undo は
   ストアの履歴末尾をキュー先頭へ戻し、DB へは `pending` を書き戻す（1 手のみ）。

@@ -17,6 +17,7 @@ import { Button } from "@/ui/Button";
  */
 
 const BUDGET_OPTIONS = [2000, 3000, 5000, 10000];
+const SCENE_TAG_ORDER = ["商談", "デート", "友人", "家族", "記念日", "宴会", "一人で"];
 
 /** 候補ゼロ時に1つずつ外して件数を提案するフィルタ条件 (docs/specs/decide-flow.md #edge-cases)。 */
 type RelaxKey = "area" | "genre" | "budgetMax" | "tagIds";
@@ -66,7 +67,10 @@ export function CandidateFilterForm({
     queryFn: () => localSqliteRepository.tags.listTags(),
   });
   const sceneTags = useMemo(
-    () => (tags ?? []).filter((tag) => tag.category === "situation"),
+    () =>
+      (tags ?? [])
+        .filter((tag) => tag.category === "situation")
+        .sort((a, b) => sceneOrder(a.name) - sceneOrder(b.name)),
     [tags],
   );
 
@@ -244,6 +248,11 @@ function Chip({
 
 function distinct(values: (string | undefined)[]): string[] {
   return [...new Set(values.filter((value): value is string => !!value))];
+}
+
+function sceneOrder(name: string): number {
+  const index = SCENE_TAG_ORDER.indexOf(name);
+  return index === -1 ? SCENE_TAG_ORDER.length : index;
 }
 
 const styles = StyleSheet.create({

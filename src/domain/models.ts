@@ -11,24 +11,12 @@
  */
 
 export type SourceType =
-  | "instagram"
-  | "googlemap"
-  | "tabelog"
-  | "line"
-  | "web"
-  | "screenshot"
-  | "manual";
+  "instagram" | "googlemap" | "tabelog" | "line" | "web" | "screenshot" | "manual";
 
 // MVP: gacha/swipe/roulette + 単一端末回し決め vote/ranking。draft/tournamentは将来
 // (docs/adr/0005-decision-engine-scope.md)。
 export type DecisionMode =
-  | "gacha"
-  | "swipe"
-  | "roulette"
-  | "vote"
-  | "ranking"
-  | "draft"
-  | "tournament";
+  "gacha" | "swipe" | "roulette" | "vote" | "ranking" | "draft" | "tournament";
 
 export type SessionStatus = "active" | "completed" | "cancelled";
 export type SwipeResult = "kept" | "rejected" | "pending";
@@ -71,6 +59,7 @@ export interface SaveRestaurantInput {
   name?: string; // URLありは暫定名を生成できるため任意、手動保存は必須(呼出側で検証)
   sourceUrl?: string;
   sourceType: SourceType;
+  thumbnailUrl?: string;
   desireLevel?: number; // 既定3
 }
 

@@ -1,12 +1,7 @@
 import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 
 import type { RestaurantRepository } from "@/data/repository";
-import type {
-  CandidateFilter,
-  ListQuery,
-  Restaurant,
-  SaveRestaurantInput,
-} from "@/domain/models";
+import type { CandidateFilter, ListQuery, Restaurant, SaveRestaurantInput } from "@/domain/models";
 import { normalizeUrl } from "@/domain/urlNormalize";
 
 import type { db as Database } from "./client";
@@ -38,6 +33,7 @@ export class SqliteRestaurantRepository implements RestaurantRepository {
         sourceUrl: input.sourceUrl,
         sourceType: input.sourceType,
         normalizedUrl: safeNormalizeUrl(input.sourceUrl),
+        thumbnailUrl: input.thumbnailUrl,
         desireLevel: input.desireLevel ?? 3,
         createdAt: now,
         updatedAt: now,
