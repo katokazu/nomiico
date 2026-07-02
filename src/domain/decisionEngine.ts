@@ -46,6 +46,17 @@ export function rerollPick(
   return weightedRandomPick(decayed, rng);
 }
 
+/**
+ * swipe用の提示キュー構築 (docs/specs/decide-flow.md #モード2)。
+ * スコア順に上位limit件（初期順はスコア順/シャッフルが未決のため、v1はスコア順を採用）。
+ */
+export function buildSwipeQueue(scored: ScoredRestaurant[], limit: number): Restaurant[] {
+  return [...scored]
+    .sort((a, b) => b.score - a.score)
+    .slice(0, limit)
+    .map((item) => item.restaurant);
+}
+
 /** roulette用の等確率抽選 (docs/specs/decide-flow.md #モード3)。 */
 export function uniformPick(restaurants: Restaurant[], rng: () => number = Math.random): Restaurant {
   if (restaurants.length === 0) {

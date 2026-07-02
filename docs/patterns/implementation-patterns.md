@@ -137,22 +137,42 @@ src/
 - 外部マップ遷移は `src/services/externalMap.ts` の `buildExternalMapUrl`（GoogleマップURLはそのまま、
   それ以外は店名+エリアの検索URL。http/https のみ）。
 
+## 決定モード共通: 条件選択フォーム
+
+- `src/ui/CandidateFilterForm.tsx` をガチャ/スワイプで共用する。フィルタ選択肢は保存済み
+  データから導出（エリア/ジャンルは未アーカイブ店舗の distinct 値、シーンは `situation`
+  カテゴリのタグを `tagIds` として渡す。`f_context` にも効く）。人数は絞り込みに使える
+  店舗データが無いため MVP では出さない。
+- 候補ゼロ時は各フィルタを 1 つ外した場合の件数を計算して「◯◯条件を外すと 5 店」を提示し、
+  訪問済み包含 → 保存導線の順にフォールバックする（docs/specs/decide-flow.md #edge-cases）。
+- 送信ボタンのラベルと件数文言（`submitLabel` / `buildCountText`）だけをモード側が差し替える。
+
 ## 決定モード「ガチャ」
 
 - 画面は `src/app/decide/gacha.tsx` の 1 ファイルで、条件選択→結果カードをローカル state（`result`）で切り替える。
-- フィルタ選択肢は保存済みデータから導出する（エリア/ジャンルは未アーカイブ店舗の distinct 値、
-  シーンは `situation` カテゴリのタグを `tagIds` として渡す。`f_context` にも効く）。
-  人数は絞り込みに使える店舗データが無いため MVP では出さない。
 - 「この条件で回す」で `decisions.startSession("gacha", filter)`（候補スナップショット永続化・
   既存 active の cancel は Repository 側）。抽選自体は画面側でドメイン純関数
   `scoreCandidates` → `weightedRandomPick` を実行する。「もう一回」は同一セッションのまま
   `rerollPick`（直前候補の重みを `REROLL_DECAY_FACTOR` 倍に減衰）。DB 書き込みは無い。
 - 「ここにする」で `decisions.complete`（`last_suggested_at` 更新込み）→ `decide/result` へ遷移
   （ホーム即決と同じ合流点）。
-- 候補ゼロ時は各フィルタを 1 つ外した場合の件数を計算して「◯◯条件を外すと 5 店」を提示し、
-  訪問済み包含 → 保存導線の順にフォールバックする（docs/specs/decide-flow.md #edge-cases）。
 - 提案理由は `src/domain/scoring.ts` の `buildSuggestionReasons`（寄与 = 重み × f 値の上位 3 件を
   定型文へ変換。しきい値未満の要素は出さない）。
+
+## 決定モード「スワイプ」
+
+- 画面は `src/app/decide/swipe.tsx`。条件選択（共通フォーム）→カード振り分け→最終候補の
+  3 段階で、進行中の一時状態（キュー・履歴）は `src/state/decisionSessionStore.ts`（Zustand）に持つ。
+  画面ローカルは `filter` と途中終了フラグ（`ended`）のみ。
+- 「この条件でスワイプ」で `decisions.startSession("swipe", filter)`（候補は `swipe_result =
+  pending` で永続化）。提示キューはドメイン純関数 `buildSwipeQueue`（スコア降順・既定
+  `SWIPE_QUEUE_LIMIT` = 10 件。初期順は未決事項のため v1 はスコア順を採用）。
+- 振り分けはストアへ即時反映し、`recordSwipe`（kept/rejected）は後追いで書く。Undo は
+  ストアの履歴末尾をキュー先頭へ戻し、DB へは `pending` を書き戻す（1 手のみ）。
+- さばき終える or 「ここまでにして候補を見る」で最終候補へ。0 件=条件やり直し導線、
+  1 件=即確定提示、複数=「ルーレットで決める」（`uniformPick` の等確率）or 一覧タップで決定。
+  確定はどれも `decisions.complete` → `decide/result` 合流（ガチャと同じ）。roulette 専用画面は
+  作らず swipe 画面内で完結させる（docs/specs/decide-flow.md #モード3）。
 
 ## 通知
 
