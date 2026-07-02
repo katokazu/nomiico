@@ -80,5 +80,6 @@ DB / Repository 層（Drizzle マイグレーション、`LocalSqliteRepository`
 テキスト内 URL 抽出・手動登録編集フォーム・保存タブ一覧）は実装済み。ホーム今日の一店（日次抽選・
 スキップ即差し替え＋取り消し・記録うながしバナー・決定→外部マップの決定画面）は実装済み。
 ガチャ（条件選択・スコア重み付き抽選・もう一回・候補ゼロ時の緩和提案・提案理由文）は実装済み。
-スワイプ・みんなで・訪問記録のサービス/UI 実処理はこれから実装する。構成は
+スワイプ（条件選択フォームの共通化・スコア順キュー・kept/rejected 記録・Undo・途中終了・
+最終候補のルーレット/一覧決定）は実装済み。みんなで・訪問記録のサービス/UI 実処理はこれから実装する。構成は
 [docs/patterns/implementation-patterns.md](docs/patterns/implementation-patterns.md) を参照。

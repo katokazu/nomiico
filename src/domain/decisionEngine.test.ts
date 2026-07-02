@@ -1,4 +1,4 @@
-import { rerollPick, uniformPick, weightedRandomPick } from "./decisionEngine";
+import { buildSwipeQueue, rerollPick, uniformPick, weightedRandomPick } from "./decisionEngine";
 import type { ScoredRestaurant } from "./scoring";
 import type { Restaurant } from "./models";
 
@@ -44,6 +44,21 @@ describe("rerollPick", () => {
     const scored = [makeScored("previous", 50), makeScored("other", 50)];
     // 減衰後: previous=10, other=50 → 合計60。rng=0.2 → threshold=12 → previousを消費しきれず次へ。
     expect(rerollPick(scored, "previous", () => 0.2).restaurant.id).toBe("other");
+  });
+});
+
+describe("buildSwipeQueue", () => {
+  it("orders by score descending and truncates to the limit", () => {
+    const scored = [makeScored("mid", 50), makeScored("high", 90), makeScored("low", 10)];
+
+    const queue = buildSwipeQueue(scored, 2);
+
+    expect(queue.map((r) => r.id)).toEqual(["high", "mid"]);
+  });
+
+  it("returns all candidates when the pool is smaller than the limit", () => {
+    const scored = [makeScored("a", 10), makeScored("b", 20)];
+    expect(buildSwipeQueue(scored, 10)).toHaveLength(2);
   });
 });
 

@@ -48,6 +48,17 @@ describe("SqliteDecisionRepository", () => {
     expect(kept.map((r) => r.id)).toEqual([a.id]);
   });
 
+  it("removes a candidate from the kept set when the swipe is undone to pending", async () => {
+    const { restaurants, decisions } = await makeRepos();
+    const a = await restaurants.create({ name: "スワイプA", sourceType: "manual" });
+
+    const session = await decisions.startSession("swipe", {});
+    await decisions.recordSwipe(session.id, a.id, "kept");
+    await decisions.recordSwipe(session.id, a.id, "pending");
+
+    expect(await decisions.keptCandidates(session.id)).toHaveLength(0);
+  });
+
   it("tallies votes for みんなで・投票制", async () => {
     const { restaurants, decisions } = await makeRepos();
     const a = await restaurants.create({ name: "投票A", sourceType: "manual" });
