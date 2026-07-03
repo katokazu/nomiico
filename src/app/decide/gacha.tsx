@@ -5,7 +5,7 @@ import { Image, Pressable, StyleSheet, Text, View } from "react-native";
 
 import { localSqliteRepository } from "@/data/sqlite";
 import { rerollPick, weightedRandomPick } from "@/domain/decisionEngine";
-import type { CandidateFilter } from "@/domain/models";
+import type { CandidateFilter, Tag } from "@/domain/models";
 import { buildSuggestionReasons, scoreCandidates, type ScoredRestaurant } from "@/domain/scoring";
 import { Button } from "@/ui/Button";
 import { CandidateFilterForm } from "@/ui/CandidateFilterForm";
@@ -34,8 +34,7 @@ export default function GachaScreen() {
   });
 
   const scored = useMemo(
-    () =>
-      pool ? scoreCandidates(pool, { now: new Date(), selectedTagIds: filter.tagIds }) : [],
+    () => (pool ? scoreCandidates(pool, { now: new Date(), selectedTagIds: filter.tagIds }) : []),
     [pool, filter.tagIds],
   );
 
@@ -66,8 +65,7 @@ export default function GachaScreen() {
 
   const reroll = () =>
     setResult(
-      (current) =>
-        current && { ...current, pick: rerollPick(scored, current.pick.restaurant.id) },
+      (current) => current && { ...current, pick: rerollPick(scored, current.pick.restaurant.id) },
     );
 
   if (result) {
@@ -141,7 +139,7 @@ function ResultView({
             <View style={styles.tags}>
               {restaurant.tags.map((tag) => (
                 <Text key={tag.id} style={styles.tag}>
-                  {tag.name}
+                  {tagLabel(tag)}
                 </Text>
               ))}
             </View>
@@ -158,6 +156,10 @@ function ResultView({
       </View>
     </View>
   );
+}
+
+function tagLabel(tag: Tag): string {
+  return tag.icon ? `${tag.icon} ${tag.name}` : tag.name;
 }
 
 const styles = StyleSheet.create({

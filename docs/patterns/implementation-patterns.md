@@ -85,6 +85,12 @@ src/
 - 保存は 2 段階: ①即時 INSERT（暫定値）→ ②バックグラウンドで OGP 取得 → 後追い UPDATE（[save-flow](../specs/save-flow.md)）。
 - OGP 取得はセキュリティ制約（URL allowlist / サイズ・タイムアウト上限 / プライベート IP 拒否）を `ogp.ts` に集約（[security](../standards/security.md)）。
 - 取得失敗はエラーにせず黙って暫定値維持。
+- アプリ内登録入口は `カメラ撮影` / `保存済み画像` / `シンプル新規追加` の 3 つ。画像起点は画像 URI を
+  `restaurant-form` へ渡し、フォーム保存時に `source_type = screenshot` / `thumbnail_url` 付きで作成する。
+- 登録フォームのシーンは `situation` タグを複数選択し、保存時に `restaurant_tags` を付け替える。
+- ホームと保存タブの登録入口は `src/ui/RestaurantRegistrationActions.tsx` を共用する。
+- 登録フォームの自由タグは既存タグからの複数選択 + `custom` タグ追加で扱う。タグの `icon` は任意で、表示時は
+  `icon + name` のチップにする。
 
 ## エラーハンドリング
 
@@ -165,7 +171,7 @@ src/
   3 段階で、進行中の一時状態（キュー・履歴）は `src/state/decisionSessionStore.ts`（Zustand）に持つ。
   画面ローカルは `filter` と途中終了フラグ（`ended`）のみ。
 - 「この条件でスワイプ」で `decisions.startSession("swipe", filter)`（候補は `swipe_result =
-  pending` で永続化）。提示キューはドメイン純関数 `buildSwipeQueue`（スコア降順・既定
+pending` で永続化）。提示キューはドメイン純関数 `buildSwipeQueue`（スコア降順・既定
   `SWIPE_QUEUE_LIMIT` = 10 件。初期順は未決事項のため v1 はスコア順を採用）。
 - 振り分けはストアへ即時反映し、`recordSwipe`（kept/rejected）は後追いで書く。Undo は
   ストアの履歴末尾をキュー先頭へ戻し、DB へは `pending` を書き戻す（1 手のみ）。
@@ -190,6 +196,20 @@ src/
   `tallyWinners`（ドメイン純関数）で tally 最大の店を決定。同点 1 位は未決事項のため
   v1 はルーレット（`uniformPick` の等確率）か同点候補のタップで決着する。
   確定は `decisions.complete` → `decide/result` 合流（他モードと同じ）。
+
+## 訪問記録
+
+- 訪問記録フォームは `src/app/visit-form.tsx`。`restaurantId` を必須パラメータ、決定からの記録では
+  `sessionId` も受け取り、`visits.addVisit({ restaurantId, decisionSessionId })` で保存する。
+  星評価だけでも完了でき、同行者・メモ・再訪意向は任意。
+- `visits.addVisit` は `visits` 追加と合わせて `restaurants.visited` / `visit_count` /
+  `last_visited_at` を更新する。記録後は `["visits"]` / `["restaurants"]` /
+  `["pendingRecordPrompt"]` を invalidate する。
+- ホームの記録うながしは `visits.findPendingRecordPrompt()` で取得し、当日決定分は画面側で出さない。
+  「記録する」は `visit-form` へ遷移し、閉じる操作は `decisions.dismissRecordPrompt` を呼ぶ。
+- 記録タブは `visits.listRecent()` を使い、月別タイムラインとして表示する。店舗名などの表示情報は
+  `restaurants.findById` で補う。
+- 店舗詳細は `visits.listByRestaurant(id)` で訪問履歴を表示し、同画面から記録フォームへ遷移できる。
 
 ## 通知
 

@@ -11,35 +11,25 @@
  */
 
 export type SourceType =
-  | "instagram"
-  | "googlemap"
-  | "tabelog"
-  | "line"
-  | "web"
-  | "screenshot"
-  | "manual";
+  "instagram" | "googlemap" | "tabelog" | "line" | "web" | "screenshot" | "manual";
 
 // MVP: gacha/swipe/roulette + 単一端末回し決め vote/ranking。draft/tournamentは将来
 // (docs/adr/0005-decision-engine-scope.md)。
 export type DecisionMode =
-  | "gacha"
-  | "swipe"
-  | "roulette"
-  | "vote"
-  | "ranking"
-  | "draft"
-  | "tournament";
+  "gacha" | "swipe" | "roulette" | "vote" | "ranking" | "draft" | "tournament";
 
 export type SessionStatus = "active" | "completed" | "cancelled";
 export type SwipeResult = "kept" | "rejected" | "pending";
 export type Revisit = "yes" | "meh" | "no"; // また行きたい / うーん / もういい
 export type NotifPermission = "unasked" | "granted" | "denied" | "deferred";
-export type TagCategory = "situation" | "atmosphere" | "feature" | "food" | "season";
+export type TagCategory = "situation" | "atmosphere" | "feature" | "food" | "season" | "custom";
 
 export interface Tag {
   id: string;
   name: string;
   category: TagCategory;
+  icon?: string; // Ioniconsのアイコン名(プリセット選択)。旧データは絵文字等の自由文字列
+  color?: string; // 表示色(HEX)。プリセットパレットから選択
   isSystem: boolean;
 }
 
@@ -54,8 +44,10 @@ export interface Restaurant {
   area?: string;
   nearestStation?: string;
   address?: string;
-  priceRange?: string;
+  priceRange?: string; // 固定選択の上限値文字列(domain/priceRange.ts)。旧データは自由文字列
   desireLevel: number; // 1..5
+  favoriteLevel: number; // 0..5 (0=未評価。行った後の「お気に入り度」)
+  hallOfFame: boolean; // 殿堂入り
   visited: boolean;
   visitCount: number;
   archived: boolean;
@@ -71,6 +63,7 @@ export interface SaveRestaurantInput {
   name?: string; // URLありは暫定名を生成できるため任意、手動保存は必須(呼出側で検証)
   sourceUrl?: string;
   sourceType: SourceType;
+  thumbnailUrl?: string;
   desireLevel?: number; // 既定3
 }
 

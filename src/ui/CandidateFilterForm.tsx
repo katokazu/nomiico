@@ -5,7 +5,9 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { localSqliteRepository } from "@/data/sqlite";
 import type { CandidateFilter } from "@/domain/models";
+import { BUDGET_FILTER_OPTIONS } from "@/domain/priceRange";
 import { Button } from "@/ui/Button";
+import { TagChip } from "@/ui/TagChip";
 
 /**
  * 決定モード共通の条件選択フォーム (docs/specs/decide-flow.md #共通-候補抽出)。
@@ -16,7 +18,7 @@ import { Button } from "@/ui/Button";
  * 訪問済み包含→保存導線の順にフォールバックする (#edge-cases)。
  */
 
-const BUDGET_OPTIONS = [2000, 3000, 5000, 10000];
+const SCENE_TAG_ORDER = ["商談", "デート", "友人", "家族", "記念日", "宴会", "一人で"];
 
 /** 候補ゼロ時に1つずつ外して件数を提案するフィルタ条件 (docs/specs/decide-flow.md #edge-cases)。 */
 type RelaxKey = "area" | "genre" | "budgetMax" | "tagIds";
@@ -66,7 +68,10 @@ export function CandidateFilterForm({
     queryFn: () => localSqliteRepository.tags.listTags(),
   });
   const sceneTags = useMemo(
-    () => (tags ?? []).filter((tag) => tag.category === "situation"),
+    () =>
+      (tags ?? [])
+        .filter((tag) => tag.category === "situation")
+        .sort((a, b) => sceneOrder(a.name) - sceneOrder(b.name)),
     [tags],
   );
 
@@ -138,9 +143,9 @@ export function CandidateFilterForm({
       {sceneTags.length > 0 && (
         <FilterSection label="シーン">
           {sceneTags.map((tag) => (
-            <Chip
+            <TagChip
               key={tag.id}
-              label={tag.name}
+              tag={tag}
               selected={(filter.tagIds ?? []).includes(tag.id)}
               onPress={() => {
                 const current = filter.tagIds ?? [];
@@ -155,15 +160,15 @@ export function CandidateFilterForm({
       )}
 
       <FilterSection label="予算">
-        {BUDGET_OPTIONS.map((budget) => (
+        {BUDGET_FILTER_OPTIONS.map((option) => (
           <Chip
-            key={budget}
-            label={`〜${budget.toLocaleString()}円`}
-            selected={filter.budgetMax === budget}
+            key={option.max}
+            label={option.label}
+            selected={filter.budgetMax === option.max}
             onPress={() =>
               onChangeFilter({
                 ...filter,
-                budgetMax: filter.budgetMax === budget ? undefined : budget,
+                budgetMax: filter.budgetMax === option.max ? undefined : option.max,
               })
             }
           />
@@ -244,6 +249,11 @@ function Chip({
 
 function distinct(values: (string | undefined)[]): string[] {
   return [...new Set(values.filter((value): value is string => !!value))];
+}
+
+function sceneOrder(name: string): number {
+  const index = SCENE_TAG_ORDER.indexOf(name);
+  return index === -1 ? SCENE_TAG_ORDER.length : index;
 }
 
 const styles = StyleSheet.create({

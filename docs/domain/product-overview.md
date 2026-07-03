@@ -246,84 +246,86 @@ AI機能は将来的に有効だが、MVPでは「決める体験」の完成度
 
 ### 店舗（Restaurant）
 
-| フィールド | 型 | 説明 |
-|---|---|---|
-| id | UUID | 店ID |
-| name | string | 店名 |
-| source_url | string | 元URL |
-| source_type | enum | instagram / googlemap / tabelog / line / screenshot / manual |
-| genre | string | ジャンル |
-| area | string | エリア |
-| nearest_station | string | 最寄駅 |
-| address | string | 住所 |
-| price_range | string | 価格帯 |
-| desire_level | int | 行きたい度 |
-| visited | boolean | 訪問済み |
-| visit_count | int | 訪問回数 |
-| archived | boolean | アーカイブ済み |
-| created_at | datetime | 保存日時 |
-| last_suggested_at | datetime | 最後に提案した日時 |
-| last_visited_at | datetime | 最終訪問日時 |
+| フィールド        | 型       | 説明                                                         |
+| ----------------- | -------- | ------------------------------------------------------------ |
+| id                | UUID     | 店ID                                                         |
+| name              | string   | 店名                                                         |
+| source_url        | string   | 元URL                                                        |
+| source_type       | enum     | instagram / googlemap / tabelog / line / screenshot / manual |
+| genre             | string   | ジャンル                                                     |
+| area              | string   | エリア                                                       |
+| nearest_station   | string   | 最寄駅                                                       |
+| address           | string   | 住所                                                         |
+| price_range       | string   | 価格帯                                                       |
+| desire_level      | int      | 行きたい度                                                   |
+| visited           | boolean  | 訪問済み                                                     |
+| visit_count       | int      | 訪問回数                                                     |
+| archived          | boolean  | アーカイブ済み                                               |
+| created_at        | datetime | 保存日時                                                     |
+| last_suggested_at | datetime | 最後に提案した日時                                           |
+| last_visited_at   | datetime | 最終訪問日時                                                 |
 
 ### タグ（Tag）
 
-| フィールド | 型 | 説明 |
-|---|---|---|
-| id | UUID | タグID |
-| name | string | タグ名 |
-| category | enum | タグカテゴリ |
+| フィールド | 型     | 説明         |
+| ---------- | ------ | ------------ |
+| id         | UUID   | タグID       |
+| name       | string | タグ名       |
+| category   | enum   | タグカテゴリ |
+| icon       | string | 任意アイコン |
 
 タグカテゴリ例:
 
-- situation: 家族 / デート / 接待 / 友達 / 一人
+- situation: 商談 / デート / 友人 / 家族 / 記念日 / 宴会 / 一人で
 - atmosphere: 静か / カジュアル / 高級 / にぎやか
 - feature: 個室 / 駅近 / 禁煙 / 深夜営業
 - food: 焼鳥 / 焼肉 / 寿司 / ラーメン / イタリアン
 - season: 春 / 夏 / 秋 / 冬
+- custom: 登録フォームで自由追加したタグ
 
 ### 店舗タグ（RestaurantTag）
 
-| フィールド | 型 | 説明 |
-|---|---|---|
-| restaurant_id | UUID | 店ID |
-| tag_id | UUID | タグID |
+| フィールド    | 型   | 説明   |
+| ------------- | ---- | ------ |
+| restaurant_id | UUID | 店ID   |
+| tag_id        | UUID | タグID |
 
 ### 訪問（Visit）
 
-| フィールド | 型 | 説明 |
-|---|---|---|
-| id | UUID | 訪問ID |
-| restaurant_id | UUID | 店ID |
-| visited_at | datetime | 訪問日時 |
-| decision_session_id | UUID | 決定セッション（任意・記録うながし用） |
-| rating | int | 評価 |
-| memo | text | メモ |
-| companion | string | 同行者 |
-| revisit | enum | また行きたいか（yes / meh / no） |
-| photo_uri | string | 写真（ローカルURI・任意） |
+| フィールド          | 型       | 説明                                   |
+| ------------------- | -------- | -------------------------------------- |
+| id                  | UUID     | 訪問ID                                 |
+| restaurant_id       | UUID     | 店ID                                   |
+| visited_at          | datetime | 訪問日時                               |
+| decision_session_id | UUID     | 決定セッション（任意・記録うながし用） |
+| rating              | int      | 評価                                   |
+| memo                | text     | メモ                                   |
+| companion           | string   | 同行者                                 |
+| revisit             | enum     | また行きたいか（yes / meh / no）       |
+| photo_uri           | string   | 写真（ローカルURI・任意）              |
 
 ### 決定セッション（DecisionSession）
 
-| フィールド | 型 | 説明 |
-|---|---|---|
-| id | UUID | セッションID |
-| mode | enum | gacha / swipe / roulette / vote / ranking / draft / tournament |
-| status | enum | active / completed / cancelled |
-| participant_count | int | みんなで回し決めの人数（任意） |
-| decided_restaurant_id | UUID | 決定した店ID |
-| created_at | datetime | 作成日時 |
-| completed_at | datetime | 完了日時 |
+| フィールド            | 型       | 説明                                                           |
+| --------------------- | -------- | -------------------------------------------------------------- |
+| id                    | UUID     | セッションID                                                   |
+| mode                  | enum     | gacha / swipe / roulette / vote / ranking / draft / tournament |
+| status                | enum     | active / completed / cancelled                                 |
+| participant_count     | int      | みんなで回し決めの人数（任意）                                 |
+| decided_restaurant_id | UUID     | 決定した店ID                                                   |
+| created_at            | datetime | 作成日時                                                       |
+| completed_at          | datetime | 完了日時                                                       |
 
 ### 決定候補（DecisionCandidate）
 
-| フィールド | 型 | 説明 |
-|---|---|---|
-| id | UUID | 候補ID |
-| session_id | UUID | セッションID |
-| restaurant_id | UUID | 店ID |
-| score | int | スコア |
-| rank | int | 順位 |
-| tally | int | みんなで集計（得票数 / 順位点合計） |
+| フィールド    | 型   | 説明                                |
+| ------------- | ---- | ----------------------------------- |
+| id            | UUID | 候補ID                              |
+| session_id    | UUID | セッションID                        |
+| restaurant_id | UUID | 店ID                                |
+| score         | int  | スコア                              |
+| rank          | int  | 順位                                |
+| tally         | int  | みんなで集計（得票数 / 順位点合計） |
 
 ## 8. 「今行くべき」スコア
 

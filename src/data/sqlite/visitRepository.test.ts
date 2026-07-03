@@ -2,6 +2,7 @@ import { SqliteRestaurantRepository } from "./restaurantRepository";
 import { createTestDb, seedTestOwner, TEST_OWNER_ID } from "./testDb";
 import { SqliteVisitRepository } from "./visitRepository";
 import type { db as Database } from "./client";
+import { SqliteDecisionRepository } from "./decisionRepository";
 
 describe("SqliteVisitRepository", () => {
   async function makeRepos() {
@@ -10,6 +11,7 @@ describe("SqliteVisitRepository", () => {
     const owner = async () => TEST_OWNER_ID;
     return {
       restaurants: new SqliteRestaurantRepository(db, owner),
+      decisions: new SqliteDecisionRepository(db, new SqliteRestaurantRepository(db, owner), owner),
       visits: new SqliteVisitRepository(db, owner),
     };
   }
@@ -51,5 +53,29 @@ describe("SqliteVisitRepository", () => {
 
     const list = await visits.listByRestaurant(restaurant.id);
     expect(list).toHaveLength(2);
+  });
+
+  it("lists recent visits across restaurants", async () => {
+    const { restaurants, visits } = await makeRepos();
+    const first = await restaurants.create({ name: "古い記録", sourceType: "manual" });
+    const second = await restaurants.create({ name: "新しい記録", sourceType: "manual" });
+    await visits.addVisit({ restaurantId: first.id, visitedAt: "2026-01-01T00:00:00.000Z" });
+    await visits.addVisit({ restaurantId: second.id, visitedAt: "2026-01-05T00:00:00.000Z" });
+
+    const list = await visits.listRecent();
+    expect(list.map((visit) => visit.restaurantId)).toEqual([second.id, first.id]);
+  });
+
+  it("finds a completed decision session that has not been recorded", async () => {
+    const { restaurants, decisions, visits } = await makeRepos();
+    const restaurant = await restaurants.create({ name: "記録待ちの店", sourceType: "manual" });
+    const session = await decisions.startSession("gacha", {});
+    await decisions.complete(session.id, restaurant.id);
+
+    const pending = await visits.findPendingRecordPrompt();
+    expect(pending?.id).toBe(session.id);
+
+    await visits.addVisit({ restaurantId: restaurant.id, decisionSessionId: session.id, rating: 5 });
+    await expect(visits.findPendingRecordPrompt()).resolves.toBeNull();
   });
 });

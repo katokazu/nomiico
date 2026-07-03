@@ -4,10 +4,11 @@ import { useEffect, useMemo, useState } from "react";
 import { Image, Pressable, StyleSheet, Text, View } from "react-native";
 
 import { localSqliteRepository } from "@/data/sqlite";
-import type { Restaurant } from "@/domain/models";
+import type { Restaurant, Tag } from "@/domain/models";
 import type { ScoredRestaurant } from "@/domain/scoring";
 import { isSameLocalDay, pickTodaysOne } from "@/domain/todayPick";
 import { Button } from "@/ui/Button";
+import { RestaurantRegistrationActions } from "@/ui/RestaurantRegistrationActions";
 
 /**
  * ホーム「今日の一店」(docs/adr/0006-home-as-daily-pick.md, docs/specs/home-and-decision-ux.md #ホーム)。
@@ -37,8 +38,7 @@ export default function HomeScreen() {
 
   const result = useMemo(() => (pool ? pickTodaysOne(pool, new Date()) : undefined), [pool]);
 
-  const invalidateRestaurants = () =>
-    queryClient.invalidateQueries({ queryKey: ["restaurants"] });
+  const invalidateRestaurants = () => queryClient.invalidateQueries({ queryKey: ["restaurants"] });
 
   const skipMutation = useMutation({
     mutationFn: async (restaurant: Restaurant) => {
@@ -126,8 +126,16 @@ export default function HomeScreen() {
         <Text style={styles.modesLabel}>気分で選ぶ</Text>
         <View style={styles.modeButtons}>
           <Button label="ガチャ" variant="secondary" onPress={() => router.push("/decide/gacha")} />
-          <Button label="スワイプ" variant="secondary" onPress={() => router.push("/decide/swipe")} />
-          <Button label="みんなで" variant="secondary" onPress={() => router.push("/decide/together")} />
+          <Button
+            label="スワイプ"
+            variant="secondary"
+            onPress={() => router.push("/decide/swipe")}
+          />
+          <Button
+            label="みんなで"
+            variant="secondary"
+            onPress={() => router.push("/decide/together")}
+          />
         </View>
       </View>
 
@@ -158,7 +166,8 @@ function RecordPromptBanner() {
   });
 
   const dismissMutation = useMutation({
-    mutationFn: (sessionId: string) => localSqliteRepository.decisions.dismissRecordPrompt(sessionId),
+    mutationFn: (sessionId: string) =>
+      localSqliteRepository.decisions.dismissRecordPrompt(sessionId),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["pendingRecordPrompt"] }),
   });
 
@@ -186,8 +195,12 @@ function RecordPromptBanner() {
       </Text>
       <Pressable
         hitSlop={8}
-        // TODO(訪問記録フェーズ): 専用の記録画面(星評価中心)へ差し替える。
-        onPress={() => router.push({ pathname: "/restaurant/[id]", params: { id: restaurant.id } })}
+        onPress={() =>
+          router.push({
+            pathname: "/visit-form" as never,
+            params: { restaurantId: restaurant.id, sessionId: session.id },
+          })
+        }
       >
         <Text style={styles.bannerAction}>記録する</Text>
       </Pressable>
@@ -255,7 +268,7 @@ function HeroCard({
           <View style={styles.tags}>
             {restaurant.tags.map((tag) => (
               <Text key={tag.id} style={styles.tag}>
-                {tag.name}
+                {tagLabel(tag)}
               </Text>
             ))}
           </View>
@@ -278,9 +291,9 @@ function ColdStartCard() {
       <Text style={styles.cardTitle}>まだ保存がありません</Text>
       <Text style={styles.cardBody}>
         お店を保存すると、ここに今日行くべき一店が抽選で表示されます。
-        共有シートからのURL保存か、手動登録で始められます。
+        共有シートからのURL保存、写真、手入力で始められます。
       </Text>
-      <Button label="お店を登録" onPress={() => router.push("/restaurant-form")} />
+      <RestaurantRegistrationActions />
     </View>
   );
 }
@@ -293,7 +306,7 @@ function ExhaustedCard() {
       <Text style={styles.cardBody}>
         下の「気分で選ぶ」から決め直すか、新しいお店を保存しましょう。
       </Text>
-      <Button label="お店を登録" onPress={() => router.push("/restaurant-form")} />
+      <RestaurantRegistrationActions />
     </View>
   );
 }
@@ -315,6 +328,10 @@ function lastSuggestedLabel(iso: string): string {
   if (days === 0) return "今日";
   if (days === 1) return "昨日";
   return `${days}日前`;
+}
+
+function tagLabel(tag: Tag): string {
+  return tag.icon ? `${tag.icon} ${tag.name}` : tag.name;
 }
 
 const styles = StyleSheet.create({

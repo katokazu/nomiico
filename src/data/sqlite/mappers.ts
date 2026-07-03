@@ -37,6 +37,8 @@ export function toTag(row: TagRow): Tag {
     id: row.id,
     name: row.name,
     category: row.category as Tag["category"],
+    icon: row.icon ?? undefined,
+    color: row.color ?? undefined,
     isSystem: row.isSystem === 1,
   };
 }
@@ -55,6 +57,8 @@ export function toRestaurant(row: RestaurantRow, restaurantTagsList: Tag[]): Res
     address: row.address ?? undefined,
     priceRange: row.priceRange ?? undefined,
     desireLevel: row.desireLevel,
+    favoriteLevel: row.favoriteLevel,
+    hallOfFame: row.hallOfFame === 1,
     visited: row.visited === 1,
     visitCount: row.visitCount,
     archived: row.archived === 1,

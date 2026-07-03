@@ -1,4 +1,4 @@
-import { and, eq, isNotNull, isNull, notInArray, sql } from "drizzle-orm";
+import { and, desc, eq, isNotNull, isNull, notInArray, sql } from "drizzle-orm";
 
 import type { VisitRepository } from "@/data/repository";
 import type { AddVisitInput, DecisionSession, Visit } from "@/domain/models";
@@ -53,15 +53,27 @@ export class SqliteVisitRepository implements VisitRepository {
   }
 
   async listByRestaurant(restaurantId: string): Promise<Visit[]> {
+    const ownerId = await this.ownerId();
     const rows = await this.db
       .select()
       .from(visits)
-      .where(eq(visits.restaurantId, restaurantId))
-      .orderBy(sql`${visits.visitedAt} DESC`);
+      .where(and(eq(visits.ownerId, ownerId), eq(visits.restaurantId, restaurantId)))
+      .orderBy(desc(visits.visitedAt));
+    return rows.map(toVisit);
+  }
+
+  async listRecent(): Promise<Visit[]> {
+    const ownerId = await this.ownerId();
+    const rows = await this.db
+      .select()
+      .from(visits)
+      .where(eq(visits.ownerId, ownerId))
+      .orderBy(desc(visits.visitedAt));
     return rows.map(toVisit);
   }
 
   async updateVisit(id: string, patch: Partial<Visit>): Promise<Visit> {
+    const ownerId = await this.ownerId();
     const values: Partial<typeof visits.$inferInsert> = {};
     if (patch.rating !== undefined) values.rating = patch.rating;
     if (patch.memo !== undefined) values.memo = patch.memo;
@@ -70,9 +82,12 @@ export class SqliteVisitRepository implements VisitRepository {
     if (patch.photoUri !== undefined) values.photoUri = patch.photoUri;
     if (patch.visitedAt !== undefined) values.visitedAt = patch.visitedAt;
 
-    await this.db.update(visits).set(values).where(eq(visits.id, id));
+    await this.db.update(visits).set(values).where(and(eq(visits.id, id), eq(visits.ownerId, ownerId)));
 
-    const [row] = await this.db.select().from(visits).where(eq(visits.id, id));
+    const [row] = await this.db
+      .select()
+      .from(visits)
+      .where(and(eq(visits.id, id), eq(visits.ownerId, ownerId)));
     if (!row) {
       throw new Error(`visit not found: ${id}`);
     }
@@ -98,7 +113,8 @@ export class SqliteVisitRepository implements VisitRepository {
           isNull(decisionSessions.recordPromptDismissedAt),
           notInArray(decisionSessions.id, recordedSessionIds),
         ),
-      );
+      )
+      .orderBy(desc(decisionSessions.completedAt));
 
     if (!row) {
       return null;

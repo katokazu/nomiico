@@ -41,9 +41,10 @@ export async function saveFromUrl(
   void fetchOgp(url)
     .then((ogp) => {
       if (!ogp) return undefined;
+      // thumbnailUrlキーはNULL上書き規約があるため、取得できたときだけ渡す。
       return restaurantRepository.update(created.id, {
         name: ogp.title ?? created.name,
-        thumbnailUrl: ogp.imageUrl ?? created.thumbnailUrl,
+        ...(ogp.imageUrl ? { thumbnailUrl: ogp.imageUrl } : {}),
       });
     })
     .catch(() => undefined);
@@ -55,10 +56,15 @@ export async function saveFromUrl(
 export interface ManualFormInput {
   name: string;
   sourceUrl?: string;
+  sourceType?: SourceType;
+  thumbnailUrl?: string;
   desireLevel?: number;
+  favoriteLevel?: number;
+  hallOfFame?: boolean;
+  visited?: boolean;
   genre?: string;
   area?: string;
-  priceRange?: string;
+  priceRange?: string; // 固定選択の正準値 (src/domain/priceRange.ts)
 }
 
 function validatedManualPatch(input: ManualFormInput) {
@@ -67,10 +73,17 @@ function validatedManualPatch(input: ManualFormInput) {
     throw new ValidationError("店名を入力してください");
   }
   const sourceUrl = input.sourceUrl?.trim() || undefined;
+  // thumbnailUrl/genre/area/priceRangeは空でもキーごと渡す(undefined=クリア。
+  // RestaurantRepository.updateのNULL上書き規約)。
   return {
     name,
     sourceUrl,
+    sourceType: input.sourceType,
+    thumbnailUrl: input.thumbnailUrl?.trim() || undefined,
     desireLevel: input.desireLevel,
+    favoriteLevel: input.favoriteLevel,
+    hallOfFame: input.hallOfFame,
+    visited: input.visited,
     genre: input.genre?.trim() || undefined,
     area: input.area?.trim() || undefined,
     priceRange: input.priceRange?.trim() || undefined,
@@ -86,15 +99,27 @@ export async function saveManual(
   const created = await restaurantRepository.create({
     name: patch.name,
     sourceUrl: patch.sourceUrl,
-    sourceType: patch.sourceUrl ? detectSourceType(patch.sourceUrl) : "manual",
+    sourceType:
+      patch.sourceType ?? (patch.sourceUrl ? detectSourceType(patch.sourceUrl) : "manual"),
+    thumbnailUrl: patch.thumbnailUrl,
     desireLevel: patch.desireLevel,
   });
 
-  if (patch.genre || patch.area || patch.priceRange) {
+  const hasExtras =
+    patch.genre !== undefined ||
+    patch.area !== undefined ||
+    patch.priceRange !== undefined ||
+    patch.favoriteLevel !== undefined ||
+    patch.hallOfFame !== undefined ||
+    patch.visited !== undefined;
+  if (hasExtras) {
     return restaurantRepository.update(created.id, {
       genre: patch.genre,
       area: patch.area,
       priceRange: patch.priceRange,
+      favoriteLevel: patch.favoriteLevel,
+      hallOfFame: patch.hallOfFame,
+      visited: patch.visited,
     });
   }
   return created;

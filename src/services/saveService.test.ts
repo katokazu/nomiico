@@ -46,6 +46,18 @@ describe("saveManual", () => {
     expect(restaurant.genre).toBe("中華");
     expect(restaurant.area).toBe("渋谷");
   });
+
+  it("saves a camera or image based entry as screenshot with a thumbnail", async () => {
+    const repo = await makeRepo();
+    const restaurant = await saveManual(repo, {
+      name: "写真から登録",
+      sourceType: "screenshot",
+      thumbnailUrl: "file:///tmp/photo.jpg",
+    });
+
+    expect(restaurant.sourceType).toBe("screenshot");
+    expect(restaurant.thumbnailUrl).toBe("file:///tmp/photo.jpg");
+  });
 });
 
 describe("updateManual", () => {

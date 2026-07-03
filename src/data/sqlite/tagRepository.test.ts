@@ -1,4 +1,7 @@
+import { eq } from "drizzle-orm";
+
 import { SqliteRestaurantRepository } from "./restaurantRepository";
+import { tags as tagsTable } from "./schema";
 import { SqliteTagRepository } from "./tagRepository";
 import { createTestDb, seedTestOwner, TEST_OWNER_ID } from "./testDb";
 import type { db as Database } from "./client";
@@ -9,6 +12,7 @@ describe("SqliteTagRepository", () => {
     await seedTestOwner(db);
     const owner = async () => TEST_OWNER_ID;
     return {
+      db,
       tags: new SqliteTagRepository(db, owner),
       restaurants: new SqliteRestaurantRepository(db, owner),
     };
@@ -24,17 +28,41 @@ describe("SqliteTagRepository", () => {
     expect(all.every((tag) => tag.isSystem)).toBe(true);
     const names = all.map((tag) => tag.name);
     expect(new Set(names).size).toBe(names.length);
+    const situationNames = all.filter((tag) => tag.category === "situation").map((tag) => tag.name);
+    expect(situationNames).toHaveLength(7);
+    expect(situationNames).toEqual(
+      expect.arrayContaining(["商談", "デート", "友人", "家族", "記念日", "宴会", "一人で"]),
+    );
+    expect(all.find((tag) => tag.name === "商談")?.icon).toBe("briefcase");
+    expect(all.find((tag) => tag.name === "商談")?.color).toBe("#64748B");
+    expect(all.find((tag) => tag.name === "宴会")?.icon).toBe("beer");
   });
 
-  it("creates a user tag and attaches it to a restaurant", async () => {
+  it("migrates legacy emoji icons on system tags when re-seeded", async () => {
+    const { db, tags } = await makeRepos();
+    await tags.seedSystemTags();
+    // 旧バージョンの絵文字アイコン状態を再現してから再シードする。
+    const before = (await tags.listTags()).find((tag) => tag.name === "商談")!;
+    await db.update(tagsTable).set({ icon: "💼", color: null }).where(eq(tagsTable.id, before.id));
+
+    await tags.seedSystemTags();
+    const after = (await tags.listTags()).find((tag) => tag.name === "商談")!;
+    expect(after.id).toBe(before.id);
+    expect(after.icon).toBe("briefcase");
+    expect(after.color).toBe("#64748B");
+  });
+
+  it("creates a user tag with icon and color and attaches it to a restaurant", async () => {
     const { tags, restaurants } = await makeRepos();
-    const tag = await tags.createTag("駅近", "feature");
+    const tag = await tags.createTag("駅近", "feature", "train", "#3B82F6");
     const restaurant = await restaurants.create({ name: "タグ付けテスト", sourceType: "manual" });
 
     await tags.setRestaurantTags(restaurant.id, [tag.id]);
 
     const found = await restaurants.findById(restaurant.id);
     expect(found?.tags.map((t) => t.id)).toEqual([tag.id]);
+    expect(found?.tags[0].icon).toBe("train");
+    expect(found?.tags[0].color).toBe("#3B82F6");
   });
 
   it("replaces restaurant tags on subsequent calls", async () => {

@@ -4,7 +4,7 @@ import { FlatList, Pressable, StyleSheet, Text, View } from "react-native";
 
 import { localSqliteRepository } from "@/data/sqlite";
 import type { Restaurant } from "@/domain/models";
-import { Button } from "@/ui/Button";
+import { RestaurantRegistrationActions } from "@/ui/RestaurantRegistrationActions";
 import { StarRating } from "@/ui/StarRating";
 
 /**
@@ -21,7 +21,7 @@ export default function SavedScreen() {
 
   return (
     <View style={styles.container}>
-      <Button label="＋ お店を登録" onPress={() => router.push("/restaurant-form")} />
+      <RestaurantRegistrationActions title="お店を登録" />
       {!isLoading && (restaurants?.length ?? 0) === 0 && (
         <Text style={styles.empty}>保存したお店はまだありません。</Text>
       )}

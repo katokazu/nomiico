@@ -15,11 +15,13 @@
     "db:migrate": "drizzle-kit migrate"
   },
   "dependencies": {
+    "@expo/vector-icons": "^15.0.2",
     "@tanstack/react-query": "^5.101.2",
     "drizzle-orm": "^0.45.2",
     "expo": "~56.0.0",
     "expo-constants": "~56.0.19",
     "expo-crypto": "~56.0.4",
+    "expo-image-picker": "~56.0.19",
     "expo-linking": "~56.0.14",
     "expo-notifications": "~56.0.19",
     "expo-router": "~56.2.12",

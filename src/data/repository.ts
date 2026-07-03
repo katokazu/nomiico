@@ -43,7 +43,7 @@ export interface RestaurantRepository {
 
 export interface TagRepository {
   listTags(): Promise<Tag[]>;
-  createTag(name: string, category: TagCategory): Promise<Tag>;
+  createTag(name: string, category: TagCategory, icon?: string, color?: string): Promise<Tag>;
   setRestaurantTags(restaurantId: string, tagIds: string[]): Promise<void>;
   seedSystemTags(): Promise<void>;
 }
@@ -51,6 +51,8 @@ export interface TagRepository {
 export interface VisitRepository {
   /** restaurants.visited/visit_count/last_visited_atも合わせて更新する。 */
   addVisit(input: AddVisitInput): Promise<Visit>;
+  /** 記録タブ用。新しい訪問順に返す。 */
+  listRecent(): Promise<Visit[]>;
   listByRestaurant(restaurantId: string): Promise<Visit[]>;
   updateVisit(id: string, patch: Partial<Visit>): Promise<Visit>;
   /** 決定済みで未記録のセッション(記録うながしバナー用)。 */
