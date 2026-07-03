@@ -13,6 +13,7 @@
 - [specs/user-flows.md](specs/user-flows.md)
 - [specs/save-flow.md](specs/save-flow.md)
 - [specs/decide-flow.md](specs/decide-flow.md)
+- [specs/search-tab.md](specs/search-tab.md)
 - [specs/scoring.md](specs/scoring.md)
 - [specs/resurfacing.md](specs/resurfacing.md)
 - [specs/csv-import.md](specs/csv-import.md)

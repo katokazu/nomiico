@@ -70,6 +70,20 @@ describe("SqliteRestaurantRepository", () => {
     expect(results.map((r) => r.id)).toContain(shibuya.id);
   });
 
+  it("filters candidates to hall-of-fame only without excluding visited restaurants", async () => {
+    const repo = await makeRepo();
+    const legend = await repo.create({ name: "殿堂の店", sourceType: "manual" });
+    await repo.update(legend.id, { hallOfFame: true, visited: true });
+    const normal = await repo.create({ name: "ふつうの店", sourceType: "manual" });
+
+    const results = await repo.pickCandidates({ hallOfFame: true });
+    expect(results.map((r) => r.id)).toEqual([legend.id]);
+
+    // 殿堂入り指定なしの既定では訪問済みの殿堂店は出ない
+    const defaults = await repo.pickCandidates({});
+    expect(defaults.map((r) => r.id)).toEqual([normal.id]);
+  });
+
   it("excludes archived restaurants from decision candidates", async () => {
     const repo = await makeRepo();
     const restaurant = await repo.create({ name: "行かない店", sourceType: "manual" });
@@ -143,6 +157,33 @@ describe("SqliteRestaurantRepository", () => {
 
     const restored = await repo.update(created.id, { lastSuggestedAt: undefined });
     expect(restored.lastSuggestedAt).toBeUndefined();
+  });
+
+  it("searches by partial name including visited restaurants, newest-updated first", async () => {
+    const repo = await makeRepo();
+    const yakitori = await repo.create({ name: "炭火焼鳥 とり吉", sourceType: "manual" });
+    await repo.create({ name: "ラーメン花月", sourceType: "manual" });
+    const visitedYakitori = await repo.create({ name: "焼鳥スタンド", sourceType: "manual" });
+    await repo.update(visitedYakitori.id, { visited: true });
+
+    const results = await repo.search({ nameQuery: "焼鳥" });
+    // 更新順(desc): visitedYakitoriはupdateで新しくなっている
+    expect(results.map((r) => r.id)).toEqual([visitedYakitori.id, yakitori.id]);
+  });
+
+  it("searches with attribute conditions (genre + hall of fame)", async () => {
+    const repo = await makeRepo();
+    const hall = await repo.create({ name: "殿堂焼肉", sourceType: "manual" });
+    await repo.update(hall.id, { genre: "焼肉", hallOfFame: true, visited: true });
+    const plain = await repo.create({ name: "ふつう焼肉", sourceType: "manual" });
+    await repo.update(plain.id, { genre: "焼肉" });
+
+    expect((await repo.search({ genre: "焼肉" })).map((r) => r.id).sort()).toEqual(
+      [hall.id, plain.id].sort(),
+    );
+    expect((await repo.search({ genre: "焼肉", hallOfFameOnly: true })).map((r) => r.id)).toEqual([
+      hall.id,
+    ]);
   });
 
   it("deletes a restaurant", async () => {

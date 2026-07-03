@@ -137,6 +137,23 @@ PK (restaurant_id, tag_id)。インデックス `idx_restaurant_tags_tag` (tag_i
 - `revisit = 'no'`（もういい）は店舗のアーカイブ提案のトリガにできる（[home-and-decision-ux](../specs/home-and-decision-ux.md) 記録タブ）。実際の `archived` 更新は別操作。
 - 写真は MVP では 1 訪問 1 枚（`photo_uri`）。複数枚は将来 `visit_photos` テーブルへ切り出す（下記「未決事項」）。
 
+### saved_searches
+
+探すタブの検索履歴とお気に入り条件セット（[search-tab](../specs/search-tab.md)、[ADR 0007](../adr/0007-search-tab.md)）。
+
+| カラム       | 型   | 制約         | 説明                                                                           |
+| ------------ | ---- | ------------ | ------------------------------------------------------------------------------ |
+| id           | TEXT | PK           | UUID                                                                           |
+| owner_id     | TEXT | NOT NULL, FK |                                                                                |
+| kind         | TEXT | NOT NULL     | enum: `history`（検索履歴）/ `favorite`（お気に入り条件セット）                |
+| name         | TEXT | NULL可       | お気に入りの表示名（`favorite` のみ）                                          |
+| criteria     | TEXT | NOT NULL     | 正準化済み検索条件の JSON（`src/domain/searchCriteria.ts` の `normalizeCriteria`） |
+| criteria_key | TEXT | NOT NULL     | 履歴の重複判定用の正準キー（正準化 JSON 文字列）                               |
+| created_at   | TEXT | NOT NULL     |                                                                                |
+| updated_at   | TEXT | NOT NULL     | 履歴は同一条件の再検索で更新し、新しい順の並びを保つ                           |
+
+インデックス `idx_saved_searches_owner_kind` (owner_id, kind)。履歴は上限 10 件で古い順に削除する。
+
 ### import_batches
 
 CSV 一括取り込みの単位（[csv-import](../specs/csv-import.md)）。Undo（取り込み取り消し）の境界。MVP 直後の初期拡張で追加。

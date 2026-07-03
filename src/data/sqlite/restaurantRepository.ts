@@ -1,7 +1,13 @@
 import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 
 import type { RestaurantRepository } from "@/data/repository";
-import type { CandidateFilter, ListQuery, Restaurant, SaveRestaurantInput } from "@/domain/models";
+import type {
+  CandidateFilter,
+  ListQuery,
+  Restaurant,
+  RestaurantSearchCriteria,
+  SaveRestaurantInput,
+} from "@/domain/models";
 import { normalizeUrl } from "@/domain/urlNormalize";
 
 import type { db as Database } from "./client";
@@ -155,8 +161,12 @@ export class SqliteRestaurantRepository implements RestaurantRepository {
   async pickCandidates(filter: CandidateFilter): Promise<Restaurant[]> {
     const ownerId = await this.ownerId();
     const conditions = [eq(restaurants.ownerId, ownerId), eq(restaurants.archived, 0)];
-    if (!filter.includeVisited) {
+    // 殿堂入り指定時は訪問済み除外を適用しない(殿堂入りは訪問済みが前提のため両立しない)。
+    if (!filter.includeVisited && !filter.hallOfFame) {
       conditions.push(eq(restaurants.visited, 0));
+    }
+    if (filter.hallOfFame) {
+      conditions.push(eq(restaurants.hallOfFame, 1));
     }
     if (filter.area) {
       conditions.push(eq(restaurants.area, filter.area));
@@ -183,6 +193,47 @@ export class SqliteRestaurantRepository implements RestaurantRepository {
       .select()
       .from(restaurants)
       .where(and(...conditions));
+
+    return toRestaurantsWithTags(this.db, rows);
+  }
+
+  async search(criteria: RestaurantSearchCriteria): Promise<Restaurant[]> {
+    const ownerId = await this.ownerId();
+    const conditions = [eq(restaurants.ownerId, ownerId), eq(restaurants.archived, 0)];
+    if (criteria.nameQuery) {
+      // LIKEのワイルドカード解釈を避けつつASCIIのみ大文字小文字を無視する部分一致。
+      conditions.push(sql`instr(lower(${restaurants.name}), lower(${criteria.nameQuery})) > 0`);
+    }
+    if (criteria.area) {
+      conditions.push(eq(restaurants.area, criteria.area));
+    }
+    if (criteria.genre) {
+      conditions.push(eq(restaurants.genre, criteria.genre));
+    }
+    if (criteria.budgetMax !== undefined) {
+      // pickCandidatesと同じベストエフォート比較。未入力は除外しない。
+      conditions.push(
+        or(
+          isNull(restaurants.priceRange),
+          sql`CAST(${restaurants.priceRange} AS INTEGER) <= ${criteria.budgetMax}`,
+        )!,
+      );
+    }
+    if (criteria.tagIds && criteria.tagIds.length > 0) {
+      conditions.push(inArray(restaurants.id, await this.restaurantIdsWithAnyTag(criteria.tagIds)));
+    }
+    if (criteria.visitedOnly) {
+      conditions.push(eq(restaurants.visited, 1));
+    }
+    if (criteria.hallOfFameOnly) {
+      conditions.push(eq(restaurants.hallOfFame, 1));
+    }
+
+    const rows = await this.db
+      .select()
+      .from(restaurants)
+      .where(and(...conditions))
+      .orderBy(desc(restaurants.updatedAt));
 
     return toRestaurantsWithTags(this.db, rows);
   }

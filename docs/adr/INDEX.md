@@ -10,6 +10,7 @@ ADR（アーキテクチャ判断記録）は、繰り返し再検討すべき�
 - [0004-metadata-extraction-strategy.md](0004-metadata-extraction-strategy.md): OGP + 連携元保存 + 手動補完
 - [0005-decision-engine-scope.md](0005-decision-engine-scope.md): 決定エンジンの MVP スコープ（gacha / swipe / roulette + 単一端末回し決めの vote / ranking。2026-06-30 改訂）
 - [0006-home-as-daily-pick.md](0006-home-as-daily-pick.md): ホームをスコアリング抽選の「今日の一店」にする
+- [0007-search-tab.md](0007-search-tab.md): 「探す」タブを追加する（保存済み店舗の検索。0006の3タブ方針を一部改訂）
 
 ## テンプレート
 

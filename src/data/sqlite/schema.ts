@@ -130,6 +130,23 @@ export const restaurantTags = sqliteTable(
   ],
 );
 
+export const savedSearches = sqliteTable(
+  "saved_searches",
+  {
+    id: text("id").primaryKey(),
+    ownerId: text("owner_id")
+      .notNull()
+      .references(() => appUser.id),
+    kind: text("kind").notNull(), // history | favorite
+    name: text("name"), // favoriteのみ
+    criteria: text("criteria").notNull(), // 正準化済みJSON (src/domain/searchCriteria.ts)
+    criteriaKey: text("criteria_key").notNull(), // 履歴の重複判定用の正準キー
+    createdAt: text("created_at").notNull(),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (table) => [index("idx_saved_searches_owner_kind").on(table.ownerId, table.kind)],
+);
+
 export const decisionSessions = sqliteTable(
   "decision_sessions",
   {
