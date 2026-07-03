@@ -4,7 +4,7 @@ import { useMemo, type ReactNode } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { localSqliteRepository } from "@/data/sqlite";
-import type { CandidateFilter } from "@/domain/models";
+import type { CandidateFilter, Tag } from "@/domain/models";
 import { Button } from "@/ui/Button";
 
 /**
@@ -144,7 +144,7 @@ export function CandidateFilterForm({
           {sceneTags.map((tag) => (
             <Chip
               key={tag.id}
-              label={tag.name}
+              label={tagLabel(tag)}
               selected={(filter.tagIds ?? []).includes(tag.id)}
               onPress={() => {
                 const current = filter.tagIds ?? [];
@@ -253,6 +253,10 @@ function distinct(values: (string | undefined)[]): string[] {
 function sceneOrder(name: string): number {
   const index = SCENE_TAG_ORDER.indexOf(name);
   return index === -1 ? SCENE_TAG_ORDER.length : index;
+}
+
+function tagLabel(tag: Tag): string {
+  return tag.icon ? `${tag.icon} ${tag.name}` : tag.name;
 }
 
 const styles = StyleSheet.create({

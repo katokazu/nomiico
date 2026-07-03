@@ -37,6 +37,7 @@ export function toTag(row: TagRow): Tag {
     id: row.id,
     name: row.name,
     category: row.category as Tag["category"],
+    icon: row.icon ?? undefined,
     isSystem: row.isSystem === 1,
   };
 }

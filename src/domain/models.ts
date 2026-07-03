@@ -22,12 +22,13 @@ export type SessionStatus = "active" | "completed" | "cancelled";
 export type SwipeResult = "kept" | "rejected" | "pending";
 export type Revisit = "yes" | "meh" | "no"; // また行きたい / うーん / もういい
 export type NotifPermission = "unasked" | "granted" | "denied" | "deferred";
-export type TagCategory = "situation" | "atmosphere" | "feature" | "food" | "season";
+export type TagCategory = "situation" | "atmosphere" | "feature" | "food" | "season" | "custom";
 
 export interface Tag {
   id: string;
   name: string;
   category: TagCategory;
+  icon?: string;
   isSystem: boolean;
 }
 

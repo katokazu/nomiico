@@ -16,7 +16,7 @@ import {
 } from "react-native";
 
 import { localSqliteRepository } from "@/data/sqlite";
-import type { Restaurant, SourceType } from "@/domain/models";
+import type { Restaurant, SourceType, Tag } from "@/domain/models";
 import { ValidationError, saveManual, updateManual } from "@/services/saveService";
 import { Button } from "@/ui/Button";
 import { StarRating } from "@/ui/StarRating";
@@ -86,14 +86,37 @@ function RestaurantFormBody({
   const [selectedSceneTagIds, setSelectedSceneTagIds] = useState(
     () => initial?.tags.filter((tag) => tag.category === "situation").map((tag) => tag.id) ?? [],
   );
+  const [selectedTagIds, setSelectedTagIds] = useState(
+    () => initial?.tags.filter((tag) => tag.category !== "situation").map((tag) => tag.id) ?? [],
+  );
+  const [newTagIcon, setNewTagIcon] = useState("");
+  const [newTagName, setNewTagName] = useState("");
 
   const { data: tags } = useQuery({
     queryKey: ["tags"],
     queryFn: () => localSqliteRepository.tags.listTags(),
   });
+  const allTags = tags ?? [];
   const sceneTags = (tags ?? [])
     .filter((tag) => tag.category === "situation")
     .sort((a, b) => sceneOrder(a.name) - sceneOrder(b.name));
+  const generalTags = (tags ?? [])
+    .filter((tag) => tag.category !== "situation")
+    .sort((a, b) => a.name.localeCompare(b.name, "ja"));
+
+  const createTagMutation = useMutation({
+    mutationFn: ({ name, icon }: { name: string; icon?: string }) =>
+      localSqliteRepository.tags.createTag(name, "custom", icon),
+    onSuccess: (tag) => {
+      setSelectedTagIds((current) => uniqueIds([...current, tag.id]));
+      setNewTagName("");
+      setNewTagIcon("");
+      queryClient.invalidateQueries({ queryKey: ["tags"] });
+    },
+    onError: () => {
+      Alert.alert("タグを追加できませんでした", "同じ名前のタグがないか確認してください。");
+    },
+  });
 
   const mutation = useMutation({
     mutationFn: async () => {
@@ -111,12 +134,10 @@ function RestaurantFormBody({
         ? updateManual(localSqliteRepository.restaurants, id, input)
         : saveManual(localSqliteRepository.restaurants, input);
       const saved = await restaurant;
-      const existingNonSceneTagIds =
-        initial?.tags.filter((tag) => tag.category !== "situation").map((tag) => tag.id) ?? [];
-      await localSqliteRepository.tags.setRestaurantTags(saved.id, [
-        ...existingNonSceneTagIds,
-        ...selectedSceneTagIds,
-      ]);
+      await localSqliteRepository.tags.setRestaurantTags(
+        saved.id,
+        uniqueIds([...selectedSceneTagIds, ...selectedTagIds]),
+      );
       return localSqliteRepository.restaurants.findById(saved.id);
     },
     onSuccess: (restaurant) => {
@@ -135,6 +156,27 @@ function RestaurantFormBody({
       Alert.alert("保存に失敗しました", "しばらくしてからもう一度お試しください。");
     },
   });
+
+  const addTag = () => {
+    const name = newTagName.trim();
+    const icon = newTagIcon.trim() || undefined;
+    if (!name) {
+      Alert.alert("タグ名を入力してください");
+      return;
+    }
+    const existing = allTags.find((tag) => tag.name === name);
+    if (existing) {
+      if (existing.category === "situation") {
+        setSelectedSceneTagIds((current) => uniqueIds([...current, existing.id]));
+      } else {
+        setSelectedTagIds((current) => uniqueIds([...current, existing.id]));
+      }
+      setNewTagName("");
+      setNewTagIcon("");
+      return;
+    }
+    createTagMutation.mutate({ name, icon });
+  };
 
   return (
     <KeyboardAvoidingView
@@ -180,7 +222,7 @@ function RestaurantFormBody({
                     style={[styles.chip, selected && styles.chipOn]}
                   >
                     <Text style={[styles.chipLabel, selected && styles.chipLabelOn]}>
-                      {tag.name}
+                      {tagLabel(tag)}
                     </Text>
                   </Pressable>
                 );
@@ -188,6 +230,58 @@ function RestaurantFormBody({
             </View>
           </View>
         )}
+
+        <View style={styles.field}>
+          <Text style={styles.label}>
+            タグ <Text style={styles.optional}>任意・複数選択可</Text>
+          </Text>
+          {generalTags.length > 0 && (
+            <View style={styles.chips}>
+              {generalTags.map((tag) => {
+                const selected = selectedTagIds.includes(tag.id);
+                return (
+                  <Pressable
+                    key={tag.id}
+                    onPress={() =>
+                      setSelectedTagIds((current) =>
+                        current.includes(tag.id)
+                          ? current.filter((tagId) => tagId !== tag.id)
+                          : [...current, tag.id],
+                      )
+                    }
+                    style={[styles.chip, selected && styles.chipOn]}
+                  >
+                    <Text style={[styles.chipLabel, selected && styles.chipLabelOn]}>
+                      {tagLabel(tag)}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          )}
+          <View style={styles.tagCreator}>
+            <TextInput
+              style={[styles.input, styles.iconInput]}
+              value={newTagIcon}
+              onChangeText={setNewTagIcon}
+              placeholder="アイコン"
+              maxLength={4}
+            />
+            <TextInput
+              style={[styles.input, styles.tagNameInput]}
+              value={newTagName}
+              onChangeText={setNewTagName}
+              placeholder="例: 個室、辛い、駅近"
+            />
+            <Pressable
+              style={[styles.addTagButton, createTagMutation.isPending && styles.disabled]}
+              onPress={addTag}
+              disabled={createTagMutation.isPending}
+            >
+              <Text style={styles.addTagButtonLabel}>追加</Text>
+            </Pressable>
+          </View>
+        </View>
 
         <View style={styles.field}>
           <Text style={styles.label}>
@@ -265,7 +359,7 @@ function RestaurantFormBody({
         <Button
           label={id ? "変更を保存" : "このお店を保存"}
           onPress={() => mutation.mutate()}
-          disabled={mutation.isPending}
+          disabled={mutation.isPending || createTagMutation.isPending}
         />
       </ScrollView>
     </KeyboardAvoidingView>
@@ -290,6 +384,17 @@ const styles = StyleSheet.create({
   },
   previewImage: { width: "100%", height: 180, borderRadius: 12, backgroundColor: "#E5E7EB" },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  tagCreator: { flexDirection: "row", gap: 8, alignItems: "center" },
+  iconInput: { width: 74, textAlign: "center" },
+  tagNameInput: { flex: 1 },
+  addTagButton: {
+    backgroundColor: "#111827",
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  addTagButtonLabel: { color: "#FFFFFF", fontSize: 14, fontWeight: "700" },
+  disabled: { opacity: 0.5 },
   chip: {
     borderWidth: 1,
     borderColor: "#E5E7EB",
@@ -306,4 +411,12 @@ const styles = StyleSheet.create({
 function sceneOrder(name: string): number {
   const index = SCENE_TAG_ORDER.indexOf(name);
   return index === -1 ? SCENE_TAG_ORDER.length : index;
+}
+
+function tagLabel(tag: Tag): string {
+  return tag.icon ? `${tag.icon} ${tag.name}` : tag.name;
+}
+
+function uniqueIds(ids: string[]): string[] {
+  return [...new Set(ids)];
 }

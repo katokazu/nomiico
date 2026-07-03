@@ -88,6 +88,9 @@ src/
 - アプリ内登録入口は `カメラ撮影` / `保存済み画像` / `シンプル新規追加` の 3 つ。画像起点は画像 URI を
   `restaurant-form` へ渡し、フォーム保存時に `source_type = screenshot` / `thumbnail_url` 付きで作成する。
 - 登録フォームのシーンは `situation` タグを複数選択し、保存時に `restaurant_tags` を付け替える。
+- ホームと保存タブの登録入口は `src/ui/RestaurantRegistrationActions.tsx` を共用する。
+- 登録フォームの自由タグは既存タグからの複数選択 + `custom` タグ追加で扱う。タグの `icon` は任意で、表示時は
+  `icon + name` のチップにする。
 
 ## エラーハンドリング
 

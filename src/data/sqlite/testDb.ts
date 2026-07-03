@@ -15,14 +15,18 @@ export function createTestDb(): typeof Database {
   const sqlite = new BetterSqlite3(":memory:");
   sqlite.pragma("foreign_keys = ON");
 
-  const migrationSql = fs.readFileSync(
-    path.join(__dirname, "migrations", "0000_init.sql"),
-    "utf-8",
-  );
-  for (const statement of migrationSql.split("--> statement-breakpoint")) {
-    const trimmed = statement.trim();
-    if (trimmed) {
-      sqlite.exec(trimmed);
+  const migrationDir = path.join(__dirname, "migrations");
+  const migrationFiles = fs
+    .readdirSync(migrationDir)
+    .filter((fileName) => /^\d{4}_.+\.sql$/.test(fileName))
+    .sort();
+  for (const fileName of migrationFiles) {
+    const migrationSql = fs.readFileSync(path.join(migrationDir, fileName), "utf-8");
+    for (const statement of migrationSql.split("--> statement-breakpoint")) {
+      const trimmed = statement.trim();
+      if (trimmed) {
+        sqlite.exec(trimmed);
+      }
     }
   }
 

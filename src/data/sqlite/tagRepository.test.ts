@@ -29,17 +29,20 @@ describe("SqliteTagRepository", () => {
     expect(situationNames).toEqual(
       expect.arrayContaining(["商談", "デート", "友人", "家族", "記念日", "宴会", "一人で"]),
     );
+    expect(all.find((tag) => tag.name === "商談")?.icon).toBe("💼");
+    expect(all.find((tag) => tag.name === "宴会")?.icon).toBe("🍻");
   });
 
   it("creates a user tag and attaches it to a restaurant", async () => {
     const { tags, restaurants } = await makeRepos();
-    const tag = await tags.createTag("駅近", "feature");
+    const tag = await tags.createTag("駅近", "feature", "🚃");
     const restaurant = await restaurants.create({ name: "タグ付けテスト", sourceType: "manual" });
 
     await tags.setRestaurantTags(restaurant.id, [tag.id]);
 
     const found = await restaurants.findById(restaurant.id);
     expect(found?.tags.map((t) => t.id)).toEqual([tag.id]);
+    expect(found?.tags[0].icon).toBe("🚃");
   });
 
   it("replaces restaurant tags on subsequent calls", async () => {

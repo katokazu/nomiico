@@ -272,6 +272,7 @@ AI機能は将来的に有効だが、MVPでは「決める体験」の完成度
 | id         | UUID   | タグID       |
 | name       | string | タグ名       |
 | category   | enum   | タグカテゴリ |
+| icon       | string | 任意アイコン |
 
 タグカテゴリ例:
 
@@ -280,6 +281,7 @@ AI機能は将来的に有効だが、MVPでは「決める体験」の完成度
 - feature: 個室 / 駅近 / 禁煙 / 深夜営業
 - food: 焼鳥 / 焼肉 / 寿司 / ラーメン / イタリアン
 - season: 春 / 夏 / 秋 / 冬
+- custom: 登録フォームで自由追加したタグ
 
 ### 店舗タグ（RestaurantTag）
 

@@ -90,7 +90,7 @@
 ## Data Requirements
 
 - 必須: `source_type`、`name`(暫定可)、`desire_level`(既定 3)、`created_at`。
-- 任意: `source_url`/`normalized_url`/`thumbnail_url`/`genre`/`area`/`address`/シーンタグ 等。
+- 任意: `source_url`/`normalized_url`/`thumbnail_url`/`genre`/`area`/`address`/シーンタグ/自由タグ 等。
 - [schema](../database/schema.md) `restaurants` に対応。
 
 ### シーン
@@ -104,6 +104,12 @@
 - 記念日
 - 宴会
 - 一人で
+
+各シーンには既定アイコンを設定する。登録時のチップにはアイコンと名前を表示する。
+
+### 自由タグ
+
+登録フォームでは、既存タグから複数選択できる。さらに任意のタグ名と任意アイコンを入力して `custom` タグとして追加し、そのまま登録中の店舗に紐付けられる。タグ名のみ必須で、アイコンは空でもよい。
 
 ## Edge Cases
 

@@ -91,13 +91,14 @@
 | id         | TEXT    | PK                  | UUID                                                                                          |
 | owner_id   | TEXT    | NOT NULL, FK        | 所有者（システムタグも owner にコピー or owner_id を特別値にする。MVP では owner ごとに複製） |
 | name       | TEXT    | NOT NULL            | タグ名                                                                                        |
-| category   | TEXT    | NOT NULL            | enum: `situation`/`atmosphere`/`feature`/`food`/`season`                                      |
+| category   | TEXT    | NOT NULL            | enum: `situation`/`atmosphere`/`feature`/`food`/`season`/`custom`                             |
+| icon       | TEXT    | NULL可              | 表示用の任意アイコン（短い文字列）                                                            |
 | is_system  | INTEGER | NOT NULL, default 0 | プリセットか                                                                                  |
 | created_at | TEXT    | NOT NULL            |                                                                                               |
 
 制約: UNIQUE (owner_id, category, name)
 
-`situation` の初期システムタグは `商談` / `デート` / `友人` / `家族` / `記念日` / `宴会` / `一人で`。
+`situation` の初期システムタグは `商談` / `デート` / `友人` / `家族` / `記念日` / `宴会` / `一人で`。各シーンには既定 `icon` を持たせる。登録フォームで自由追加したタグは `custom` として保存する。
 
 ### restaurant_tags
 

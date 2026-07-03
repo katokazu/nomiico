@@ -10,14 +10,14 @@ import { restaurantTags, tags } from "./schema";
 import { newId, nowIso } from "./util";
 
 /** プリセットタグ (docs/domain-models/tag.md #Categories)。初回起動でシードする。 */
-const SYSTEM_TAG_PRESETS: { category: TagCategory; name: string }[] = [
-  { category: "situation", name: "商談" },
-  { category: "situation", name: "デート" },
-  { category: "situation", name: "友人" },
-  { category: "situation", name: "家族" },
-  { category: "situation", name: "記念日" },
-  { category: "situation", name: "宴会" },
-  { category: "situation", name: "一人で" },
+const SYSTEM_TAG_PRESETS: { category: TagCategory; name: string; icon?: string }[] = [
+  { category: "situation", name: "商談", icon: "💼" },
+  { category: "situation", name: "デート", icon: "♡" },
+  { category: "situation", name: "友人", icon: "👥" },
+  { category: "situation", name: "家族", icon: "🏠" },
+  { category: "situation", name: "記念日", icon: "🎉" },
+  { category: "situation", name: "宴会", icon: "🍻" },
+  { category: "situation", name: "一人で", icon: "☕" },
   { category: "atmosphere", name: "静か" },
   { category: "atmosphere", name: "カジュアル" },
   { category: "atmosphere", name: "高級" },
@@ -50,11 +50,11 @@ export class SqliteTagRepository implements TagRepository {
     return rows.map(toTag);
   }
 
-  async createTag(name: string, category: TagCategory): Promise<Tag> {
+  async createTag(name: string, category: TagCategory, icon?: string): Promise<Tag> {
     const ownerId = await this.ownerId();
     const [row] = await this.db
       .insert(tags)
-      .values({ id: newId(), ownerId, name, category, createdAt: nowIso() })
+      .values({ id: newId(), ownerId, name, category, icon, createdAt: nowIso() })
       .returning();
     return toTag(row);
   }
@@ -71,6 +71,8 @@ export class SqliteTagRepository implements TagRepository {
     const ownerId = await this.ownerId();
     const now = nowIso();
     for (const preset of SYSTEM_TAG_PRESETS) {
+      const conflictSet =
+        preset.icon === undefined ? { isSystem: 1 } : { icon: preset.icon, isSystem: 1 };
       await this.db
         .insert(tags)
         .values({
@@ -78,11 +80,13 @@ export class SqliteTagRepository implements TagRepository {
           ownerId,
           name: preset.name,
           category: preset.category,
+          icon: preset.icon,
           isSystem: 1,
           createdAt: now,
         })
-        .onConflictDoNothing({
+        .onConflictDoUpdate({
           target: [tags.ownerId, tags.category, tags.name],
+          set: conflictSet,
         });
     }
   }

@@ -6,7 +6,7 @@ import { Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-nati
 import { SWIPE_QUEUE_LIMIT } from "@/config/scoring";
 import { localSqliteRepository } from "@/data/sqlite";
 import { buildSwipeQueue, uniformPick } from "@/domain/decisionEngine";
-import type { CandidateFilter, Restaurant, SwipeResult } from "@/domain/models";
+import type { CandidateFilter, Restaurant, SwipeResult, Tag } from "@/domain/models";
 import { scoreCandidates } from "@/domain/scoring";
 import { useDecisionSessionStore } from "@/state/decisionSessionStore";
 import { Button } from "@/ui/Button";
@@ -108,9 +108,7 @@ export default function SwipeScreen() {
     );
   }
 
-  const kept = history
-    .filter((entry) => entry.result === "kept")
-    .map((entry) => entry.restaurant);
+  const kept = history.filter((entry) => entry.result === "kept").map((entry) => entry.restaurant);
 
   if (ended || queue.length === 0) {
     return (
@@ -146,7 +144,11 @@ export default function SwipeScreen() {
       <View style={styles.actions}>
         <View style={styles.swipeButtons}>
           <View style={styles.swipeButton}>
-            <Button label="今回は違う" variant="secondary" onPress={() => handleSwipe("rejected")} />
+            <Button
+              label="今回は違う"
+              variant="secondary"
+              onPress={() => handleSwipe("rejected")}
+            />
           </View>
           <View style={styles.swipeButton}>
             <Button label="候補にする" onPress={() => handleSwipe("kept")} />
@@ -273,7 +275,7 @@ function RestaurantCard({ restaurant }: { restaurant: Restaurant }) {
           <View style={styles.tags}>
             {restaurant.tags.map((tag) => (
               <Text key={tag.id} style={styles.tag}>
-                {tag.name}
+                {tagLabel(tag)}
               </Text>
             ))}
           </View>
@@ -281,6 +283,10 @@ function RestaurantCard({ restaurant }: { restaurant: Restaurant }) {
       </View>
     </View>
   );
+}
+
+function tagLabel(tag: Tag): string {
+  return tag.icon ? `${tag.icon} ${tag.name}` : tag.name;
 }
 
 const styles = StyleSheet.create({

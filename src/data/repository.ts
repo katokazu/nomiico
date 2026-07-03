@@ -43,7 +43,7 @@ export interface RestaurantRepository {
 
 export interface TagRepository {
   listTags(): Promise<Tag[]>;
-  createTag(name: string, category: TagCategory): Promise<Tag>;
+  createTag(name: string, category: TagCategory, icon?: string): Promise<Tag>;
   setRestaurantTags(restaurantId: string, tagIds: string[]): Promise<void>;
   seedSystemTags(): Promise<void>;
 }

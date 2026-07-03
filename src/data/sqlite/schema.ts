@@ -1,4 +1,11 @@
-import { index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import {
+  index,
+  integer,
+  primaryKey,
+  sqliteTable,
+  text,
+  uniqueIndex,
+} from "drizzle-orm/sqlite-core";
 
 /**
  * Drizzleスキーマ (docs/database/schema.md)。
@@ -95,10 +102,13 @@ export const tags = sqliteTable(
       .references(() => appUser.id),
     name: text("name").notNull(),
     category: text("category").notNull(),
+    icon: text("icon"),
     isSystem: integer("is_system").notNull().default(0),
     createdAt: text("created_at").notNull(),
   },
-  (table) => [uniqueIndex("uq_tags_owner_category_name").on(table.ownerId, table.category, table.name)],
+  (table) => [
+    uniqueIndex("uq_tags_owner_category_name").on(table.ownerId, table.category, table.name),
+  ],
 );
 
 export const restaurantTags = sqliteTable(

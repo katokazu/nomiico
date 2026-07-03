@@ -50,6 +50,15 @@ type SessionStatus = "active" | "completed" | "cancelled";
 type SwipeResult = "kept" | "rejected" | "pending";
 type Revisit = "yes" | "meh" | "no"; // また行きたい / うーん / もういい
 type NotifPermission = "unasked" | "granted" | "denied" | "deferred";
+type TagCategory = "situation" | "atmosphere" | "feature" | "food" | "season" | "custom";
+
+interface Tag {
+  id: string;
+  name: string;
+  category: TagCategory;
+  icon?: string;
+  isSystem: boolean;
+}
 
 interface Restaurant {
   id: string;
@@ -131,7 +140,7 @@ interface UserSettings {
 | メソッド                                                 | 用途                    |
 | -------------------------------------------------------- | ----------------------- |
 | `listTags(): Promise<Tag[]>`                             | 全タグ（system + user） |
-| `createTag(name, category): Promise<Tag>`                | ユーザータグ追加        |
+| `createTag(name, category, icon?): Promise<Tag>`         | ユーザータグ追加        |
 | `setRestaurantTags(restaurantId, tagIds): Promise<void>` | 付け替え                |
 | `seedSystemTags(): Promise<void>`                        | 初回プリセット投入      |
 
