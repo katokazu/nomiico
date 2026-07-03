@@ -8,6 +8,8 @@ import type {
   NotifPermission,
   ParsedRow,
   Restaurant,
+  RestaurantSearchCriteria,
+  SavedSearch,
   SaveRestaurantInput,
   StartSessionOptions,
   SwipeResult,
@@ -39,6 +41,20 @@ export interface RestaurantRepository {
   delete(id: string): Promise<void>;
   /** 決定用の候補集合(archived/visited除外が既定)。 */
   pickCandidates(filter: CandidateFilter): Promise<Restaurant[]>;
+  /** 探すタブの検索。未アーカイブ全店舗(訪問済み含む)からAND条件で絞り、更新順に返す。 */
+  search(criteria: RestaurantSearchCriteria): Promise<Restaurant[]>;
+}
+
+/** 探すタブの検索履歴/お気に入り条件 (docs/specs/search-tab.md)。 */
+export interface SavedSearchRepository {
+  /** 検索履歴。新しい順に最大件数(既定10)まで。 */
+  listHistory(): Promise<SavedSearch[]>;
+  /** 履歴に追加。空条件は無視、同一条件は時刻更新、上限超過分の古い履歴は削除する。 */
+  addHistory(criteria: RestaurantSearchCriteria): Promise<void>;
+  /** お気に入り条件セット。新しい順。 */
+  listFavorites(): Promise<SavedSearch[]>;
+  addFavorite(name: string, criteria: RestaurantSearchCriteria): Promise<SavedSearch>;
+  deleteFavorite(id: string): Promise<void>;
 }
 
 export interface TagRepository {

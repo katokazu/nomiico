@@ -9,6 +9,7 @@
 - [home-and-decision-ux.md](home-and-decision-ux.md): ホーム画面と決定UXの方針
 - [save-flow.md](save-flow.md): 保存（共有/手動/OGP/重複判定）
 - [decide-flow.md](decide-flow.md): 決定モード（gacha/swipe/roulette）
+- [search-tab.md](search-tab.md): 探すタブ（保存済み店舗の検索・履歴・お気に入り条件）
 - [scoring.md](scoring.md): 「今行くべき」スコア式
 - [resurfacing.md](resurfacing.md): 思い出す（ローカル通知）
 - [csv-import.md](csv-import.md): CSV 一括取り込み（MVP 直後の初期拡張）

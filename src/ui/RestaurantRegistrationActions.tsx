@@ -37,6 +37,7 @@ export function RestaurantRegistrationActions({ title }: RestaurantRegistrationA
       {!!title && <Text style={styles.title}>{title}</Text>}
       <Button
         label="カメラで撮影して登録"
+        variant="secondary"
         onPress={() => startFromPicker(pickImageFromCamera)}
         disabled={picking}
       />

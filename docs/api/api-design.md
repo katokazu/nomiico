@@ -134,6 +134,19 @@ interface UserSettings {
 | `setArchived(id, archived): Promise<void>`                       | アーカイブ切替                                               |
 | `delete(id): Promise<void>`                                      | 物理削除（明示操作のみ）                                     |
 | `pickCandidates(filter: CandidateFilter): Promise<Restaurant[]>` | 決定用の候補集合（archived/visited 除外既定）                |
+| `search(criteria: RestaurantSearchCriteria): Promise<Restaurant[]>` | 探すタブの検索（archived のみ除外、更新順。[search-tab](../specs/search-tab.md)） |
+
+## SavedSearchRepository
+
+探すタブの検索履歴とお気に入り条件セット（[search-tab](../specs/search-tab.md)）。
+
+| メソッド                                             | 用途                                                             |
+| ---------------------------------------------------- | ---------------------------------------------------------------- |
+| `listHistory(): Promise<SavedSearch[]>`              | 検索履歴（新しい順、最大 10 件）                                 |
+| `addHistory(criteria): Promise<void>`                | 履歴追加。空条件は無視、同一条件は時刻更新、上限超過の古い分は削除 |
+| `listFavorites(): Promise<SavedSearch[]>`            | お気に入り条件セット（新しい順）                                 |
+| `addFavorite(name, criteria): Promise<SavedSearch>`  | 名前付きで条件を保存                                             |
+| `deleteFavorite(id): Promise<void>`                  | お気に入り削除                                                   |
 
 ## TagRepository
 

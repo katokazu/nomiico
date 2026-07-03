@@ -82,6 +82,33 @@ export interface CandidateFilter {
   budgetMax?: number;
   tagIds?: string[];
   includeVisited?: boolean; // 既定false
+  hallOfFame?: boolean; // trueで殿堂入りのみ。訪問済み除外は適用しない
+}
+
+/**
+ * 探すタブの検索条件 (docs/specs/search-tab.md)。
+ * 決定モードのCandidateFilterと違い、訪問済み・殿堂入りを既定で含む全保存店舗が母集合。
+ */
+export interface RestaurantSearchCriteria {
+  nameQuery?: string; // 店名の部分一致
+  area?: string;
+  genre?: string;
+  budgetMax?: number;
+  tagIds?: string[]; // シーン等のタグ(いずれかを持つ)
+  visitedOnly?: boolean;
+  hallOfFameOnly?: boolean;
+}
+
+export type SavedSearchKind = "history" | "favorite";
+
+/** 検索履歴/お気に入り条件セット (docs/database/schema.md `saved_searches`)。 */
+export interface SavedSearch {
+  id: string;
+  kind: SavedSearchKind;
+  name?: string; // favoriteのみ
+  criteria: RestaurantSearchCriteria;
+  createdAt: string;
+  updatedAt: string; // 履歴は再利用時に更新して新しい順を保つ
 }
 
 export interface Visit {

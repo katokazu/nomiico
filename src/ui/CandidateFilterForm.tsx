@@ -21,12 +21,13 @@ import { TagChip } from "@/ui/TagChip";
 const SCENE_TAG_ORDER = ["商談", "デート", "友人", "家族", "記念日", "宴会", "一人で"];
 
 /** 候補ゼロ時に1つずつ外して件数を提案するフィルタ条件 (docs/specs/decide-flow.md #edge-cases)。 */
-type RelaxKey = "area" | "genre" | "budgetMax" | "tagIds";
+type RelaxKey = "area" | "genre" | "budgetMax" | "tagIds" | "hallOfFame";
 const RELAX_LABELS: Record<RelaxKey, string> = {
   area: "エリア",
   genre: "ジャンル",
   budgetMax: "予算",
   tagIds: "シーン",
+  hallOfFame: "殿堂入り",
 };
 
 interface RelaxSuggestion {
@@ -181,6 +182,13 @@ export function CandidateFilterForm({
           selected={!!filter.includeVisited}
           onPress={() =>
             onChangeFilter({ ...filter, includeVisited: filter.includeVisited ? undefined : true })
+          }
+        />
+        <Chip
+          label="殿堂入りのみ"
+          selected={!!filter.hallOfFame}
+          onPress={() =>
+            onChangeFilter({ ...filter, hallOfFame: filter.hallOfFame ? undefined : true })
           }
         />
       </FilterSection>

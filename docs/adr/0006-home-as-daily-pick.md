@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (2026-06-30)
+Accepted (2026-06-30)。「タブは3つを維持」の項は [ADR 0007](0007-search-tab.md) で4タブ（＋探す）へ改訂。
 
 ## Context
 

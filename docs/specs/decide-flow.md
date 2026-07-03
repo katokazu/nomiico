@@ -16,7 +16,8 @@
 全モードの起点は `pickCandidates(filter)`（[repository-contract](../api/api-design.md)）。
 
 - 既定で `archived = 1` と `visited = 1` を除外（フィルタ `includeVisited` で訪問済みも対象化可能）。
-- フィルタ条件（任意・AND）: `area` / `genre` / `people` / `scene` / `budgetMax` / `tagIds`。
+- フィルタ条件（任意・AND）: `area` / `genre` / `people` / `scene` / `budgetMax` / `tagIds` / `hallOfFame`。
+- `hallOfFame = true` は殿堂入り店のみに絞る。殿堂入りは訪問済みが前提のため、このとき訪問済み除外は適用しない。
 - 候補ゼロ時のフォールバック（後述 Edge Cases）。
 
 ## モード 1: ガチャ (gacha)
