@@ -64,8 +64,10 @@
 | area              | TEXT    | NULL可                                          | エリア（文字列）                                                           |
 | nearest_station   | TEXT    | NULL可                                          | 最寄駅                                                                     |
 | address           | TEXT    | NULL可                                          | 住所                                                                       |
-| price_range       | TEXT    | NULL可                                          | 価格帯（文字列、例 "3000円")                                               |
+| price_range       | TEXT    | NULL可                                          | 予算上限の数値文字列（固定選択、`src/domain/priceRange.ts`。旧データは自由文字列） |
 | desire_level      | INTEGER | NOT NULL, default 3                             | 行きたい度 1..5                                                            |
+| favorite_level    | INTEGER | NOT NULL, default 0                             | お気に入り度 0..5（0=未評価。行った後の評価）                              |
+| hall_of_fame      | INTEGER | NOT NULL, default 0                             | 殿堂入り 0/1                                                               |
 | visited           | INTEGER | NOT NULL, default 0                             | 0/1                                                                        |
 | visit_count       | INTEGER | NOT NULL, default 0                             | 訪問回数                                                                   |
 | archived          | INTEGER | NOT NULL, default 0                             | 0/1                                                                        |
@@ -92,13 +94,14 @@
 | owner_id   | TEXT    | NOT NULL, FK        | 所有者（システムタグも owner にコピー or owner_id を特別値にする。MVP では owner ごとに複製） |
 | name       | TEXT    | NOT NULL            | タグ名                                                                                        |
 | category   | TEXT    | NOT NULL            | enum: `situation`/`atmosphere`/`feature`/`food`/`season`/`custom`                             |
-| icon       | TEXT    | NULL可              | 表示用の任意アイコン（短い文字列）                                                            |
+| icon       | TEXT    | NULL可              | Ionicons のアイコン名（プリセット約20種から選択、`src/ui/tagIcons.ts`）。旧データは絵文字等の自由文字列（表示はテキストにフォールバック） |
+| color      | TEXT    | NULL可              | 表示色（HEX、プリセットパレットから選択）                                                     |
 | is_system  | INTEGER | NOT NULL, default 0 | プリセットか                                                                                  |
 | created_at | TEXT    | NOT NULL            |                                                                                               |
 
 制約: UNIQUE (owner_id, category, name)
 
-`situation` の初期システムタグは `商談` / `デート` / `友人` / `家族` / `記念日` / `宴会` / `一人で`。各シーンには既定 `icon` を持たせる。登録フォームで自由追加したタグは `custom` として保存する。
+`situation` の初期システムタグは `商談` / `デート` / `友人` / `家族` / `記念日` / `宴会` / `一人で`。各シーンには既定 `icon` / `color` を持たせる（再シードで既存行にも反映し、旧絵文字アイコンを移行する）。登録フォームで自由追加したタグは `custom` として保存する。
 
 ### restaurant_tags
 

@@ -5,8 +5,11 @@ import { ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { localSqliteRepository } from "@/data/sqlite";
 import type { Restaurant, Visit } from "@/domain/models";
+import { priceRangeLabel } from "@/domain/priceRange";
 import { Button } from "@/ui/Button";
 import { StarRating } from "@/ui/StarRating";
+import { TagChip } from "@/ui/TagChip";
+import { ToggleBadge } from "@/ui/ToggleBadge";
 
 /**
  * 店舗詳細 (docs/specs/home-and-decision-ux.md #店舗詳細)。
@@ -36,6 +39,24 @@ export default function RestaurantDetailScreen() {
   const desireMutation = useMutation({
     mutationFn: (desireLevel: number) =>
       localSqliteRepository.restaurants.update(id, { desireLevel }),
+    onSuccess: invalidate,
+  });
+
+  const favoriteMutation = useMutation({
+    mutationFn: (favoriteLevel: number) =>
+      localSqliteRepository.restaurants.update(id, { favoriteLevel }),
+    onSuccess: invalidate,
+  });
+
+  const hallOfFameMutation = useMutation({
+    mutationFn: () =>
+      localSqliteRepository.restaurants.update(id, { hallOfFame: !restaurant?.hallOfFame }),
+    onSuccess: invalidate,
+  });
+
+  const visitedMutation = useMutation({
+    mutationFn: () =>
+      localSqliteRepository.restaurants.update(id, { visited: !restaurant?.visited }),
     onSuccess: invalidate,
   });
 
@@ -73,7 +94,12 @@ export default function RestaurantDetailScreen() {
     );
   }
 
-  const meta = [restaurant.genre, restaurant.area, restaurant.nearestStation, restaurant.priceRange]
+  const meta = [
+    restaurant.genre,
+    restaurant.area,
+    restaurant.nearestStation,
+    priceRangeLabel(restaurant.priceRange),
+  ]
     .filter(Boolean)
     .join(" / ");
 
@@ -82,11 +108,44 @@ export default function RestaurantDetailScreen() {
       <View style={styles.header}>
         <Text style={styles.title}>{restaurant.name}</Text>
         {!!meta && <Text style={styles.meta}>{meta}</Text>}
+        {restaurant.tags.length > 0 && (
+          <View style={styles.tagRow}>
+            {restaurant.tags.map((tag) => (
+              <TagChip key={tag.id} tag={tag} size="sm" />
+            ))}
+          </View>
+        )}
         <View style={styles.ratingRow}>
           <Text style={styles.label}>行きたい度</Text>
           <StarRating
             value={restaurant.desireLevel}
             onChange={(value) => desireMutation.mutate(value)}
+          />
+        </View>
+        <View style={styles.ratingRow}>
+          <Text style={styles.label}>お気に入り度</Text>
+          <StarRating
+            value={restaurant.favoriteLevel}
+            onChange={(value) => favoriteMutation.mutate(value)}
+            allowClear
+          />
+        </View>
+        <View style={styles.badgeRow}>
+          <ToggleBadge
+            icon="trophy"
+            label="殿堂入り"
+            active={restaurant.hallOfFame}
+            activeColor="#D97706"
+            onPress={() => hallOfFameMutation.mutate()}
+            disabled={hallOfFameMutation.isPending}
+          />
+          <ToggleBadge
+            icon="checkmark-circle"
+            label="訪問済み"
+            active={restaurant.visited}
+            activeColor="#059669"
+            onPress={() => visitedMutation.mutate()}
+            disabled={visitedMutation.isPending}
           />
         </View>
       </View>
@@ -174,6 +233,8 @@ const styles = StyleSheet.create({
   header: { gap: 8 },
   title: { fontSize: 26, fontWeight: "800" },
   meta: { fontSize: 14, color: "#6B7280" },
+  tagRow: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 4 },
+  badgeRow: { flexDirection: "row", gap: 10, marginTop: 8 },
   ratingRow: { gap: 6, marginTop: 8 },
   label: { fontSize: 13, color: "#6B7280", fontWeight: "700" },
   actions: { gap: 10 },

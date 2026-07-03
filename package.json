@@ -15,6 +15,7 @@
     "db:migrate": "drizzle-kit migrate"
   },
   "dependencies": {
+    "@expo/vector-icons": "^15.0.2",
     "@tanstack/react-query": "^5.101.2",
     "drizzle-orm": "^0.45.2",
     "expo": "~56.0.0",

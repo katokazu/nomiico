@@ -4,7 +4,6 @@ import { useState } from "react";
 import {
   ActivityIndicator,
   Alert,
-  Image,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -17,15 +16,20 @@ import {
 
 import { localSqliteRepository } from "@/data/sqlite";
 import type { Restaurant, SourceType, Tag } from "@/domain/models";
+import { PRICE_RANGE_OPTIONS } from "@/domain/priceRange";
 import { ValidationError, saveManual, updateManual } from "@/services/saveService";
 import { Button } from "@/ui/Button";
+import { ImagePickerField } from "@/ui/ImagePickerField";
+import { SearchableOptionInput } from "@/ui/SearchableOptionInput";
 import { StarRating } from "@/ui/StarRating";
+import { TagChip } from "@/ui/TagChip";
+import { TagSelector, type CreateTagDraft } from "@/ui/TagSelector";
+import { ToggleBadge } from "@/ui/ToggleBadge";
 
 /**
  * 手動登録/編集の共通フォーム (docs/specs/home-and-decision-ux.md #手動登録編集フォーム)。
  * 保存タブの「＋」、保存完了画面の「詳細を追加する」、店舗詳細の「編集」から共通で開く。
- * 店名のみ必須、URL/ジャンル/エリア/予算は任意(docs/specs/save-flow.md)。
- * idクエリがあれば編集、無ければ新規登録。
+ * 店名のみ必須、他は任意(docs/specs/save-flow.md)。idクエリがあれば編集、無ければ新規登録。
  */
 
 const GENRE_PRESETS = ["焼肉", "焼鳥", "ラーメン", "カフェ", "居酒屋"];
@@ -78,8 +82,13 @@ function RestaurantFormBody({
 
   const [name, setName] = useState(initial?.name ?? "");
   const [sourceUrl, setSourceUrl] = useState(initial?.sourceUrl ?? "");
-  const [thumbnailUrl] = useState(initial?.thumbnailUrl ?? draftThumbnailUrl);
+  const [thumbnailUrl, setThumbnailUrl] = useState<string | undefined>(
+    initial?.thumbnailUrl ?? draftThumbnailUrl,
+  );
   const [desireLevel, setDesireLevel] = useState(initial?.desireLevel ?? 3);
+  const [favoriteLevel, setFavoriteLevel] = useState(initial?.favoriteLevel ?? 0);
+  const [hallOfFame, setHallOfFame] = useState(initial?.hallOfFame ?? false);
+  const [visited, setVisited] = useState(initial?.visited ?? false);
   const [genre, setGenre] = useState(initial?.genre ?? "");
   const [area, setArea] = useState(initial?.area ?? "");
   const [priceRange, setPriceRange] = useState(initial?.priceRange ?? "");
@@ -89,14 +98,11 @@ function RestaurantFormBody({
   const [selectedTagIds, setSelectedTagIds] = useState(
     () => initial?.tags.filter((tag) => tag.category !== "situation").map((tag) => tag.id) ?? [],
   );
-  const [newTagIcon, setNewTagIcon] = useState("");
-  const [newTagName, setNewTagName] = useState("");
 
   const { data: tags } = useQuery({
     queryKey: ["tags"],
     queryFn: () => localSqliteRepository.tags.listTags(),
   });
-  const allTags = tags ?? [];
   const sceneTags = (tags ?? [])
     .filter((tag) => tag.category === "situation")
     .sort((a, b) => sceneOrder(a.name) - sceneOrder(b.name));
@@ -104,19 +110,34 @@ function RestaurantFormBody({
     .filter((tag) => tag.category !== "situation")
     .sort((a, b) => a.name.localeCompare(b.name, "ja"));
 
+  // ジャンル/エリアの検索候補: 保存済み店舗のdistinct値(+ジャンルはプリセット)。
+  const { data: allRestaurants } = useQuery({
+    queryKey: ["restaurants", { includeArchived: true, includeVisited: true }],
+    queryFn: () =>
+      localSqliteRepository.restaurants.list({ includeArchived: true, includeVisited: true }),
+  });
+  const genreOptions = [
+    ...new Set([...GENRE_PRESETS, ...(allRestaurants ?? []).map((r) => r.genre ?? "")]),
+  ].filter(Boolean);
+  const areaOptions = [...new Set((allRestaurants ?? []).map((r) => r.area ?? ""))].filter(Boolean);
+
   const createTagMutation = useMutation({
-    mutationFn: ({ name, icon }: { name: string; icon?: string }) =>
-      localSqliteRepository.tags.createTag(name, "custom", icon),
+    mutationFn: (draft: CreateTagDraft) =>
+      localSqliteRepository.tags.createTag(draft.name, "custom", draft.icon, draft.color),
     onSuccess: (tag) => {
       setSelectedTagIds((current) => uniqueIds([...current, tag.id]));
-      setNewTagName("");
-      setNewTagIcon("");
       queryClient.invalidateQueries({ queryKey: ["tags"] });
     },
-    onError: () => {
-      Alert.alert("タグを追加できませんでした", "同じ名前のタグがないか確認してください。");
-    },
   });
+
+  const createTag = async (draft: CreateTagDraft): Promise<Tag | null> => {
+    try {
+      return await createTagMutation.mutateAsync(draft);
+    } catch {
+      Alert.alert("タグを追加できませんでした", "同じ名前のタグがないか確認してください。");
+      return null;
+    }
+  };
 
   const mutation = useMutation({
     mutationFn: async () => {
@@ -126,6 +147,9 @@ function RestaurantFormBody({
         sourceType: draftSourceType,
         thumbnailUrl,
         desireLevel,
+        favoriteLevel,
+        hallOfFame,
+        visited,
         genre,
         area,
         priceRange,
@@ -157,27 +181,6 @@ function RestaurantFormBody({
     },
   });
 
-  const addTag = () => {
-    const name = newTagName.trim();
-    const icon = newTagIcon.trim() || undefined;
-    if (!name) {
-      Alert.alert("タグ名を入力してください");
-      return;
-    }
-    const existing = allTags.find((tag) => tag.name === name);
-    if (existing) {
-      if (existing.category === "situation") {
-        setSelectedSceneTagIds((current) => uniqueIds([...current, existing.id]));
-      } else {
-        setSelectedTagIds((current) => uniqueIds([...current, existing.id]));
-      }
-      setNewTagName("");
-      setNewTagIcon("");
-      return;
-    }
-    createTagMutation.mutate({ name, icon });
-  };
-
   return (
     <KeyboardAvoidingView
       style={styles.flex}
@@ -186,9 +189,12 @@ function RestaurantFormBody({
       <ScrollView contentContainerStyle={styles.container}>
         <Text style={styles.title}>{id ? "お店を編集" : "お店を登録"}</Text>
 
-        {!!thumbnailUrl && (
-          <Image source={{ uri: thumbnailUrl }} style={styles.previewImage} resizeMode="cover" />
-        )}
+        <View style={styles.field}>
+          <Text style={styles.label}>
+            写真 <Text style={styles.optional}>任意</Text>
+          </Text>
+          <ImagePickerField value={thumbnailUrl} onChange={setThumbnailUrl} />
+        </View>
 
         <View style={styles.field}>
           <Text style={styles.label}>店名</Text>
@@ -207,26 +213,20 @@ function RestaurantFormBody({
               シーン <Text style={styles.optional}>複数選択可</Text>
             </Text>
             <View style={styles.chips}>
-              {sceneTags.map((tag) => {
-                const selected = selectedSceneTagIds.includes(tag.id);
-                return (
-                  <Pressable
-                    key={tag.id}
-                    onPress={() =>
-                      setSelectedSceneTagIds((current) =>
-                        current.includes(tag.id)
-                          ? current.filter((tagId) => tagId !== tag.id)
-                          : [...current, tag.id],
-                      )
-                    }
-                    style={[styles.chip, selected && styles.chipOn]}
-                  >
-                    <Text style={[styles.chipLabel, selected && styles.chipLabelOn]}>
-                      {tagLabel(tag)}
-                    </Text>
-                  </Pressable>
-                );
-              })}
+              {sceneTags.map((tag) => (
+                <TagChip
+                  key={tag.id}
+                  tag={tag}
+                  selected={selectedSceneTagIds.includes(tag.id)}
+                  onPress={() =>
+                    setSelectedSceneTagIds((current) =>
+                      current.includes(tag.id)
+                        ? current.filter((tagId) => tagId !== tag.id)
+                        : [...current, tag.id],
+                    )
+                  }
+                />
+              ))}
             </View>
           </View>
         )}
@@ -235,52 +235,19 @@ function RestaurantFormBody({
           <Text style={styles.label}>
             タグ <Text style={styles.optional}>任意・複数選択可</Text>
           </Text>
-          {generalTags.length > 0 && (
-            <View style={styles.chips}>
-              {generalTags.map((tag) => {
-                const selected = selectedTagIds.includes(tag.id);
-                return (
-                  <Pressable
-                    key={tag.id}
-                    onPress={() =>
-                      setSelectedTagIds((current) =>
-                        current.includes(tag.id)
-                          ? current.filter((tagId) => tagId !== tag.id)
-                          : [...current, tag.id],
-                      )
-                    }
-                    style={[styles.chip, selected && styles.chipOn]}
-                  >
-                    <Text style={[styles.chipLabel, selected && styles.chipLabelOn]}>
-                      {tagLabel(tag)}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-          )}
-          <View style={styles.tagCreator}>
-            <TextInput
-              style={[styles.input, styles.iconInput]}
-              value={newTagIcon}
-              onChangeText={setNewTagIcon}
-              placeholder="アイコン"
-              maxLength={4}
-            />
-            <TextInput
-              style={[styles.input, styles.tagNameInput]}
-              value={newTagName}
-              onChangeText={setNewTagName}
-              placeholder="例: 個室、辛い、駅近"
-            />
-            <Pressable
-              style={[styles.addTagButton, createTagMutation.isPending && styles.disabled]}
-              onPress={addTag}
-              disabled={createTagMutation.isPending}
-            >
-              <Text style={styles.addTagButtonLabel}>追加</Text>
-            </Pressable>
-          </View>
+          <TagSelector
+            tags={generalTags}
+            selectedIds={selectedTagIds}
+            onToggle={(tagId) =>
+              setSelectedTagIds((current) =>
+                current.includes(tagId)
+                  ? current.filter((existing) => existing !== tagId)
+                  : [...current, tagId],
+              )
+            }
+            onCreate={createTag}
+            creating={createTagMutation.isPending}
+          />
         </View>
 
         <View style={styles.field}>
@@ -305,26 +272,39 @@ function RestaurantFormBody({
 
         <View style={styles.field}>
           <Text style={styles.label}>
+            お気に入り度 <Text style={styles.optional}>行った後の評価。同じ星をタップで解除</Text>
+          </Text>
+          <StarRating value={favoriteLevel} onChange={setFavoriteLevel} allowClear />
+        </View>
+
+        <View style={styles.field}>
+          <View style={styles.toggleRow}>
+            <ToggleBadge
+              icon="trophy"
+              label="殿堂入り"
+              active={hallOfFame}
+              activeColor="#D97706"
+              onPress={() => setHallOfFame((current) => !current)}
+            />
+            <ToggleBadge
+              icon="checkmark-circle"
+              label="訪問済み"
+              active={visited}
+              activeColor="#059669"
+              onPress={() => setVisited((current) => !current)}
+            />
+          </View>
+        </View>
+
+        <View style={styles.field}>
+          <Text style={styles.label}>
             ジャンル <Text style={styles.optional}>任意</Text>
           </Text>
-          <View style={styles.chips}>
-            {GENRE_PRESETS.map((preset) => (
-              <Pressable
-                key={preset}
-                onPress={() => setGenre(genre === preset ? "" : preset)}
-                style={[styles.chip, genre === preset && styles.chipOn]}
-              >
-                <Text style={[styles.chipLabel, genre === preset && styles.chipLabelOn]}>
-                  {preset}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
-          <TextInput
-            style={styles.input}
+          <SearchableOptionInput
             value={genre}
-            onChangeText={setGenre}
-            placeholder="その他のジャンルを入力"
+            onChange={setGenre}
+            options={genreOptions}
+            placeholder="入力して検索、なければそのまま追加"
           />
         </View>
 
@@ -332,24 +312,34 @@ function RestaurantFormBody({
           <Text style={styles.label}>
             エリア <Text style={styles.optional}>任意</Text>
           </Text>
-          <TextInput
-            style={styles.input}
+          <SearchableOptionInput
             value={area}
-            onChangeText={setArea}
-            placeholder="例: 渋谷"
+            onChange={setArea}
+            options={areaOptions}
+            placeholder="入力して検索、なければそのまま追加"
           />
         </View>
 
         <View style={styles.field}>
           <Text style={styles.label}>
-            予算 <Text style={styles.optional}>任意</Text>
+            予算 <Text style={styles.optional}>任意・1人あたりの目安</Text>
           </Text>
-          <TextInput
-            style={styles.input}
-            value={priceRange}
-            onChangeText={setPriceRange}
-            placeholder="例: 3000円"
-          />
+          <View style={styles.chips}>
+            {PRICE_RANGE_OPTIONS.map((option) => {
+              const selected = priceRange === option.value;
+              return (
+                <Pressable
+                  key={option.value}
+                  onPress={() => setPriceRange(selected ? "" : option.value)}
+                  style={[styles.chip, selected && styles.chipOn]}
+                >
+                  <Text style={[styles.chipLabel, selected && styles.chipLabelOn]}>
+                    {option.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
         </View>
 
         <Text style={styles.hint}>
@@ -382,19 +372,7 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     fontSize: 15,
   },
-  previewImage: { width: "100%", height: 180, borderRadius: 12, backgroundColor: "#E5E7EB" },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  tagCreator: { flexDirection: "row", gap: 8, alignItems: "center" },
-  iconInput: { width: 74, textAlign: "center" },
-  tagNameInput: { flex: 1 },
-  addTagButton: {
-    backgroundColor: "#111827",
-    borderRadius: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-  },
-  addTagButtonLabel: { color: "#FFFFFF", fontSize: 14, fontWeight: "700" },
-  disabled: { opacity: 0.5 },
   chip: {
     borderWidth: 1,
     borderColor: "#E5E7EB",
@@ -405,16 +383,13 @@ const styles = StyleSheet.create({
   chipOn: { backgroundColor: "#208AEF", borderColor: "#208AEF" },
   chipLabel: { fontSize: 13, color: "#374151" },
   chipLabelOn: { color: "#FFFFFF", fontWeight: "600" },
+  toggleRow: { flexDirection: "row", gap: 10 },
   hint: { fontSize: 12, color: "#9CA3AF", lineHeight: 18 },
 });
 
 function sceneOrder(name: string): number {
   const index = SCENE_TAG_ORDER.indexOf(name);
   return index === -1 ? SCENE_TAG_ORDER.length : index;
-}
-
-function tagLabel(tag: Tag): string {
-  return tag.icon ? `${tag.icon} ${tag.name}` : tag.name;
 }
 
 function uniqueIds(ids: string[]): string[] {

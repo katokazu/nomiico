@@ -105,13 +105,17 @@ export class SqliteRestaurantRepository implements RestaurantRepository {
       values.sourceUrl = patch.sourceUrl;
       values.normalizedUrl = safeNormalizeUrl(patch.sourceUrl);
     }
-    if (patch.thumbnailUrl !== undefined) values.thumbnailUrl = patch.thumbnailUrl;
-    if (patch.genre !== undefined) values.genre = patch.genre;
-    if (patch.area !== undefined) values.area = patch.area;
+    // 任意メタ(画像/ジャンル/エリア/予算)はキーが渡されたら値で上書きし、undefinedならNULLへ
+    // 戻す。編集フォームで「削除/未選択に戻す」を成立させるため(lastSuggestedAtと同じ規約)。
+    if ("thumbnailUrl" in patch) values.thumbnailUrl = patch.thumbnailUrl ?? null;
+    if ("genre" in patch) values.genre = patch.genre ?? null;
+    if ("area" in patch) values.area = patch.area ?? null;
     if (patch.nearestStation !== undefined) values.nearestStation = patch.nearestStation;
     if (patch.address !== undefined) values.address = patch.address;
-    if (patch.priceRange !== undefined) values.priceRange = patch.priceRange;
+    if ("priceRange" in patch) values.priceRange = patch.priceRange ?? null;
     if (patch.desireLevel !== undefined) values.desireLevel = patch.desireLevel;
+    if (patch.favoriteLevel !== undefined) values.favoriteLevel = patch.favoriteLevel;
+    if (patch.hallOfFame !== undefined) values.hallOfFame = patch.hallOfFame ? 1 : 0;
     if (patch.visited !== undefined) values.visited = patch.visited ? 1 : 0;
     if (patch.visitCount !== undefined) values.visitCount = patch.visitCount;
     if (patch.archived !== undefined) values.archived = patch.archived ? 1 : 0;

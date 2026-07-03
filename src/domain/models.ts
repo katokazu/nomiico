@@ -28,7 +28,8 @@ export interface Tag {
   id: string;
   name: string;
   category: TagCategory;
-  icon?: string;
+  icon?: string; // Ioniconsのアイコン名(プリセット選択)。旧データは絵文字等の自由文字列
+  color?: string; // 表示色(HEX)。プリセットパレットから選択
   isSystem: boolean;
 }
 
@@ -43,8 +44,10 @@ export interface Restaurant {
   area?: string;
   nearestStation?: string;
   address?: string;
-  priceRange?: string;
+  priceRange?: string; // 固定選択の上限値文字列(domain/priceRange.ts)。旧データは自由文字列
   desireLevel: number; // 1..5
+  favoriteLevel: number; // 0..5 (0=未評価。行った後の「お気に入り度」)
+  hallOfFame: boolean; // 殿堂入り
   visited: boolean;
   visitCount: number;
   archived: boolean;

@@ -7,6 +7,8 @@ function makeRestaurant(overrides: Partial<Restaurant> = {}): Restaurant {
     name: "テスト店",
     sourceType: "manual",
     desireLevel: 3,
+    favoriteLevel: 0,
+    hallOfFame: false,
     visited: false,
     visitCount: 0,
     archived: false,

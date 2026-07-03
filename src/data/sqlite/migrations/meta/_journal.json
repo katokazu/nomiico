@@ -15,6 +15,13 @@
       "when": 1783011985072,
       "tag": "0001_tag_icon",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1783098321999,
+      "tag": "0002_rating_and_tag_color",
+      "breakpoints": true
     }
   ]
 }

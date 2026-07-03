@@ -19,6 +19,8 @@ describe("SqliteRestaurantRepository", () => {
 
     expect(created.name).toBe("焼鳥や");
     expect(created.desireLevel).toBe(3);
+    expect(created.favoriteLevel).toBe(0);
+    expect(created.hallOfFame).toBe(false);
     expect(created.archived).toBe(false);
     expect(created.visited).toBe(false);
     expect(created.tags).toEqual([]);
@@ -84,6 +86,51 @@ describe("SqliteRestaurantRepository", () => {
 
     expect(updated.desireLevel).toBe(5);
     expect(updated.genre).toBe("焼肉");
+  });
+
+  it("updates favorite level and hall of fame", async () => {
+    const repo = await makeRepo();
+    const created = await repo.create({ name: "評価テスト", sourceType: "manual" });
+    const updated = await repo.update(created.id, { favoriteLevel: 4, hallOfFame: true });
+
+    expect(updated.favoriteLevel).toBe(4);
+    expect(updated.hallOfFame).toBe(true);
+
+    const cleared = await repo.update(created.id, { favoriteLevel: 0, hallOfFame: false });
+    expect(cleared.favoriteLevel).toBe(0);
+    expect(cleared.hallOfFame).toBe(false);
+  });
+
+  it("clears optional metadata (genre/area/priceRange/thumbnailUrl) when the key is passed as undefined", async () => {
+    const repo = await makeRepo();
+    const created = await repo.create({ name: "クリアテスト", sourceType: "manual" });
+    await repo.update(created.id, {
+      genre: "焼肉",
+      area: "渋谷",
+      priceRange: "5000",
+      thumbnailUrl: "file:///photo.jpg",
+    });
+
+    const cleared = await repo.update(created.id, {
+      genre: undefined,
+      area: undefined,
+      priceRange: undefined,
+      thumbnailUrl: undefined,
+    });
+    expect(cleared.genre).toBeUndefined();
+    expect(cleared.area).toBeUndefined();
+    expect(cleared.priceRange).toBeUndefined();
+    expect(cleared.thumbnailUrl).toBeUndefined();
+  });
+
+  it("does not clear optional metadata when the key is omitted", async () => {
+    const repo = await makeRepo();
+    const created = await repo.create({ name: "保持テスト", sourceType: "manual" });
+    await repo.update(created.id, { genre: "焼肉", area: "渋谷" });
+
+    const kept = await repo.update(created.id, { desireLevel: 5 });
+    expect(kept.genre).toBe("焼肉");
+    expect(kept.area).toBe("渋谷");
   });
 
   it("clears last_suggested_at when undefined is passed explicitly (skip undo)", async () => {

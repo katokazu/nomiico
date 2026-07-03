@@ -1,0 +1,219 @@
+import { Ionicons } from "@expo/vector-icons";
+import { useMemo, useState } from "react";
+import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+
+import type { Tag } from "@/domain/models";
+import { TagChip } from "@/ui/TagChip";
+import {
+  DEFAULT_TAG_COLOR,
+  TAG_COLOR_OPTIONS,
+  TAG_ICON_OPTIONS,
+  type TagIconName,
+} from "@/ui/tagIcons";
+
+export interface CreateTagDraft {
+  name: string;
+  icon?: TagIconName;
+  color: string;
+}
+
+interface TagSelectorProps {
+  tags: Tag[];
+  selectedIds: string[];
+  onToggle: (tagId: string) => void;
+  /** 作成に成功したらTagを返す(呼出側で選択に加える)。失敗時はnull。 */
+  onCreate: (draft: CreateTagDraft) => Promise<Tag | null>;
+  creating: boolean;
+}
+
+/**
+ * 検索と追加を兼ねるタグ選択UI (docs/specs/home-and-decision-ux.md #手動登録編集フォーム)。
+ * タグが増えても検索で辿り着ける。検索に一致するタグが無ければその場で
+ * アイコン(Ioniconsプリセット)と色を選んで作成できる。選択中のタグは常に表示する。
+ */
+export function TagSelector({ tags, selectedIds, onToggle, onCreate, creating }: TagSelectorProps) {
+  const [query, setQuery] = useState("");
+  const [creatorOpen, setCreatorOpen] = useState(false);
+  const [icon, setIcon] = useState<TagIconName | undefined>(undefined);
+  const [color, setColor] = useState(DEFAULT_TAG_COLOR);
+
+  const trimmedQuery = query.trim();
+  const exactMatch = tags.some((tag) => tag.name === trimmedQuery);
+
+  // 選択中は検索に一致しなくても常に表示し、解除できるようにする。
+  const visibleTags = useMemo(() => {
+    const selected = tags.filter((tag) => selectedIds.includes(tag.id));
+    const unselectedMatched = tags.filter(
+      (tag) => !selectedIds.includes(tag.id) && (!trimmedQuery || tag.name.includes(trimmedQuery)),
+    );
+    return [...selected, ...unselectedMatched];
+  }, [tags, selectedIds, trimmedQuery]);
+
+  const resetCreator = () => {
+    setQuery("");
+    setCreatorOpen(false);
+    setIcon(undefined);
+    setColor(DEFAULT_TAG_COLOR);
+  };
+
+  const submitCreate = async () => {
+    const created = await onCreate({ name: trimmedQuery, icon, color });
+    if (created) {
+      resetCreator();
+    }
+  };
+
+  return (
+    <View style={styles.container}>
+      <TextInput
+        style={styles.input}
+        value={query}
+        onChangeText={(text) => {
+          setQuery(text);
+          setCreatorOpen(false);
+        }}
+        placeholder="タグを検索、なければ新規作成"
+      />
+
+      <View style={styles.chips}>
+        {visibleTags.map((tag) => (
+          <TagChip
+            key={tag.id}
+            tag={tag}
+            selected={selectedIds.includes(tag.id)}
+            onPress={() => onToggle(tag.id)}
+          />
+        ))}
+        {!!trimmedQuery && !exactMatch && !creatorOpen && (
+          <Pressable style={styles.createChip} onPress={() => setCreatorOpen(true)}>
+            <Ionicons name="add" size={14} color="#1170C7" />
+            <Text style={styles.createChipLabel}>「{trimmedQuery}」を作成</Text>
+          </Pressable>
+        )}
+      </View>
+
+      {!!trimmedQuery && visibleTags.length === 0 && !creatorOpen && (
+        <Text style={styles.emptyHint}>一致するタグがありません。上のボタンから作成できます。</Text>
+      )}
+
+      {creatorOpen && !!trimmedQuery && (
+        <View style={styles.creator}>
+          <Text style={styles.creatorLabel}>アイコン</Text>
+          <View style={styles.iconGrid}>
+            <Pressable
+              style={[styles.iconCell, icon === undefined && styles.iconCellOn]}
+              onPress={() => setIcon(undefined)}
+            >
+              <Text style={styles.iconNone}>なし</Text>
+            </Pressable>
+            {TAG_ICON_OPTIONS.map((name) => (
+              <Pressable
+                key={name}
+                style={[styles.iconCell, icon === name && styles.iconCellOn]}
+                onPress={() => setIcon(name)}
+              >
+                <Ionicons name={name} size={18} color={color} />
+              </Pressable>
+            ))}
+          </View>
+
+          <Text style={styles.creatorLabel}>カラー</Text>
+          <View style={styles.colorRow}>
+            {TAG_COLOR_OPTIONS.map((option) => (
+              <Pressable
+                key={option}
+                style={[
+                  styles.colorDot,
+                  { backgroundColor: option },
+                  color === option && styles.colorDotOn,
+                ]}
+                onPress={() => setColor(option)}
+              />
+            ))}
+          </View>
+
+          <View style={styles.creatorActions}>
+            <Pressable style={styles.cancelButton} onPress={resetCreator}>
+              <Text style={styles.cancelLabel}>やめる</Text>
+            </Pressable>
+            <Pressable
+              style={[styles.submitButton, creating && styles.disabled]}
+              onPress={submitCreate}
+              disabled={creating}
+            >
+              <Text style={styles.submitLabel}>「{trimmedQuery}」を追加</Text>
+            </Pressable>
+          </View>
+        </View>
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { gap: 8 },
+  input: {
+    borderWidth: 1,
+    borderColor: "#E5E7EB",
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    fontSize: 15,
+  },
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  createChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    borderWidth: 1,
+    borderColor: "#B5D8F7",
+    backgroundColor: "#EBF5FE",
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  createChipLabel: { fontSize: 13, color: "#1170C7", fontWeight: "600" },
+  emptyHint: { fontSize: 12, color: "#9CA3AF" },
+  creator: {
+    backgroundColor: "#F9FAFB",
+    borderRadius: 12,
+    padding: 12,
+    gap: 8,
+  },
+  creatorLabel: { fontSize: 12, fontWeight: "700", color: "#6B7280" },
+  iconGrid: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+  iconCell: {
+    width: 40,
+    height: 40,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: "#E5E7EB",
+    backgroundColor: "#FFFFFF",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  iconCellOn: { borderColor: "#208AEF", borderWidth: 2 },
+  iconNone: { fontSize: 10, color: "#9CA3AF" },
+  colorRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  colorDot: { width: 28, height: 28, borderRadius: 14 },
+  colorDotOn: { borderWidth: 3, borderColor: "#111827" },
+  creatorActions: { flexDirection: "row", gap: 8, marginTop: 4 },
+  cancelButton: {
+    borderWidth: 1,
+    borderColor: "#E5E7EB",
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    backgroundColor: "#FFFFFF",
+  },
+  cancelLabel: { fontSize: 13, color: "#6B7280", fontWeight: "600" },
+  submitButton: {
+    flex: 1,
+    backgroundColor: "#111827",
+    borderRadius: 10,
+    paddingVertical: 10,
+    alignItems: "center",
+  },
+  submitLabel: { color: "#FFFFFF", fontSize: 13, fontWeight: "700" },
+  disabled: { opacity: 0.5 },
+});
