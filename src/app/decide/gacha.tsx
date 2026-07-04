@@ -5,10 +5,11 @@ import { Image, Pressable, StyleSheet, Text, View } from "react-native";
 
 import { localSqliteRepository } from "@/data/sqlite";
 import { rerollPick, weightedRandomPick } from "@/domain/decisionEngine";
-import type { CandidateFilter, Tag } from "@/domain/models";
+import type { CandidateFilter } from "@/domain/models";
 import { buildSuggestionReasons, scoreCandidates, type ScoredRestaurant } from "@/domain/scoring";
 import { Button } from "@/ui/Button";
 import { CandidateFilterForm } from "@/ui/CandidateFilterForm";
+import { TagChip } from "@/ui/TagChip";
 
 /**
  * ガチャモード (docs/specs/decide-flow.md #モード1-ガチャ)。
@@ -131,7 +132,11 @@ function ResultView({
           <Image source={{ uri: restaurant.thumbnailUrl }} style={styles.cardImage} />
         )}
         <View style={styles.cardBody}>
-          <Text style={styles.cardStars}>行きたい度 {stars}</Text>
+          <Text style={styles.cardStars}>
+            行きたい度 {stars}
+            {restaurant.favoriteLevel > 0 &&
+              `　お気に入り度 ${"★".repeat(restaurant.favoriteLevel)}`}
+          </Text>
           <Text style={styles.cardName}>{restaurant.name}</Text>
           {meta.length > 0 && <Text style={styles.cardMeta}>{meta}</Text>}
           {reasons.length > 0 && (
@@ -146,9 +151,7 @@ function ResultView({
           {restaurant.tags.length > 0 && (
             <View style={styles.tags}>
               {restaurant.tags.map((tag) => (
-                <Text key={tag.id} style={styles.tag}>
-                  {tagLabel(tag)}
-                </Text>
+                <TagChip key={tag.id} tag={tag} size="sm" />
               ))}
             </View>
           )}
@@ -164,10 +167,6 @@ function ResultView({
       </View>
     </View>
   );
-}
-
-function tagLabel(tag: Tag): string {
-  return tag.icon ? `${tag.icon} ${tag.name}` : tag.name;
 }
 
 const styles = StyleSheet.create({
@@ -191,16 +190,6 @@ const styles = StyleSheet.create({
   reasons: { marginTop: 4, gap: 2 },
   reason: { fontSize: 13, color: "#374151" },
   tags: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 6 },
-  tag: {
-    fontSize: 11,
-    fontWeight: "700",
-    color: "#6B7280",
-    backgroundColor: "#F3F4F6",
-    paddingVertical: 4,
-    paddingHorizontal: 10,
-    borderRadius: 999,
-    overflow: "hidden",
-  },
   resultActions: { gap: 10 },
   backLink: { alignSelf: "center", paddingVertical: 6 },
   backLinkText: { fontSize: 14, fontWeight: "600", color: "#6B7280" },

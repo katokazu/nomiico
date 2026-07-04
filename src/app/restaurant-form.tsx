@@ -1,3 +1,4 @@
+import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
@@ -181,6 +182,27 @@ function RestaurantFormBody({
     },
   });
 
+  const deleteMutation = useMutation({
+    mutationFn: () => localSqliteRepository.restaurants.delete(id!),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["restaurants"] });
+      queryClient.invalidateQueries({ queryKey: ["visits"] });
+      queryClient.invalidateQueries({ queryKey: ["pendingRecordPrompt"] });
+      // フォーム(モーダル)と背後の店舗詳細をまとめて畳み、一覧まで戻る。
+      router.dismissAll();
+    },
+  });
+
+  const confirmDelete = () =>
+    Alert.alert(
+      "お店を削除",
+      `「${initial?.name ?? name}」を削除しますか？\n訪問記録も一緒に削除され、元に戻せません。`,
+      [
+        { text: "キャンセル", style: "cancel" },
+        { text: "削除", style: "destructive", onPress: () => deleteMutation.mutate() },
+      ],
+    );
+
   return (
     <KeyboardAvoidingView
       style={styles.flex}
@@ -351,6 +373,18 @@ function RestaurantFormBody({
           onPress={() => mutation.mutate()}
           disabled={mutation.isPending || createTagMutation.isPending}
         />
+
+        {!!id && !!initial && (
+          <Pressable
+            style={styles.deleteLink}
+            onPress={confirmDelete}
+            disabled={deleteMutation.isPending}
+            hitSlop={8}
+          >
+            <Ionicons name="trash-outline" size={16} color="#DC2626" />
+            <Text style={styles.deleteLabel}>このお店を削除</Text>
+          </Pressable>
+        )}
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -385,6 +419,14 @@ const styles = StyleSheet.create({
   chipLabelOn: { color: "#FFFFFF", fontWeight: "600" },
   toggleRow: { flexDirection: "row", gap: 10 },
   hint: { fontSize: 12, color: "#9CA3AF", lineHeight: 18 },
+  deleteLink: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    paddingVertical: 8,
+  },
+  deleteLabel: { fontSize: 14, fontWeight: "600", color: "#DC2626" },
 });
 
 function sceneOrder(name: string): number {

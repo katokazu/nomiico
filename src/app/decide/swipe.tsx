@@ -7,11 +7,13 @@ import { Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-nati
 import { SWIPE_QUEUE_LIMIT } from "@/config/scoring";
 import { localSqliteRepository } from "@/data/sqlite";
 import { buildSwipeQueue, uniformPick } from "@/domain/decisionEngine";
-import type { CandidateFilter, Restaurant, SwipeResult, Tag } from "@/domain/models";
+import type { CandidateFilter, Restaurant, SwipeResult } from "@/domain/models";
 import { scoreCandidates } from "@/domain/scoring";
 import { useDecisionSessionStore } from "@/state/decisionSessionStore";
 import { Button } from "@/ui/Button";
 import { CandidateFilterForm } from "@/ui/CandidateFilterForm";
+import { RatingBadges, StatusIcons } from "@/ui/RestaurantIndicators";
+import { TagChip } from "@/ui/TagChip";
 
 /**
  * スワイプモード (docs/specs/decide-flow.md #モード2-スワイプ)。
@@ -243,9 +245,16 @@ function FinalistsView({
             disabled={deciding}
             onPress={() => onDecide(restaurant.id)}
           >
+            {!!restaurant.thumbnailUrl && (
+              <Image source={{ uri: restaurant.thumbnailUrl }} style={styles.finalistThumb} />
+            )}
             <View style={styles.finalistBody}>
-              <Text style={styles.finalistName}>{restaurant.name}</Text>
+              <View style={styles.finalistTitleLine}>
+                <Text style={styles.finalistName}>{restaurant.name}</Text>
+                <StatusIcons restaurant={restaurant} />
+              </View>
               {meta.length > 0 && <Text style={styles.finalistMeta}>{meta}</Text>}
+              <RatingBadges restaurant={restaurant} size={12} />
             </View>
             <PreviewLink restaurantId={restaurant.id} />
           </Pressable>
@@ -276,15 +285,17 @@ function RestaurantCard({ restaurant }: { restaurant: Restaurant }) {
         <Image source={{ uri: restaurant.thumbnailUrl }} style={styles.cardImage} />
       )}
       <View style={styles.cardBody}>
-        <Text style={styles.cardStars}>行きたい度 {stars}</Text>
+        <Text style={styles.cardStars}>
+          行きたい度 {stars}
+          {restaurant.favoriteLevel > 0 &&
+            `　お気に入り度 ${"★".repeat(restaurant.favoriteLevel)}`}
+        </Text>
         <Text style={styles.cardName}>{restaurant.name}</Text>
         {meta.length > 0 && <Text style={styles.cardMeta}>{meta}</Text>}
         {restaurant.tags.length > 0 && (
           <View style={styles.tags}>
             {restaurant.tags.map((tag) => (
-              <Text key={tag.id} style={styles.tag}>
-                {tagLabel(tag)}
-              </Text>
+              <TagChip key={tag.id} tag={tag} size="sm" />
             ))}
           </View>
         )}
@@ -304,10 +315,6 @@ function PreviewLink({ restaurantId }: { restaurantId: string }) {
       <Ionicons name="information-circle-outline" size={22} color="#9CA3AF" />
     </Pressable>
   );
-}
-
-function tagLabel(tag: Tag): string {
-  return tag.icon ? `${tag.icon} ${tag.name}` : tag.name;
 }
 
 const styles = StyleSheet.create({
@@ -336,16 +343,6 @@ const styles = StyleSheet.create({
   cardName: { fontSize: 24, fontWeight: "800" },
   cardMeta: { fontSize: 13, color: "#6B7280" },
   tags: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 6 },
-  tag: {
-    fontSize: 11,
-    fontWeight: "700",
-    color: "#6B7280",
-    backgroundColor: "#F3F4F6",
-    paddingVertical: 4,
-    paddingHorizontal: 10,
-    borderRadius: 999,
-    overflow: "hidden",
-  },
   actions: { gap: 10 },
   swipeButtons: { flexDirection: "row", gap: 10 },
   swipeButton: { flex: 1 },
@@ -361,8 +358,10 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     paddingHorizontal: 16,
   },
+  finalistThumb: { width: 48, height: 48, borderRadius: 10, backgroundColor: "#E5E7EB" },
   finalistBody: { flex: 1, gap: 4 },
-  finalistName: { fontSize: 16, fontWeight: "700" },
+  finalistTitleLine: { flexDirection: "row", alignItems: "center", gap: 6 },
+  finalistName: { fontSize: 16, fontWeight: "700", flexShrink: 1 },
   finalistMeta: { fontSize: 12, color: "#6B7280" },
   rowHof: { backgroundColor: "#FEF9C3" },
 });

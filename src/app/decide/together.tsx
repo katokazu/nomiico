@@ -2,7 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
 import { useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { localSqliteRepository } from "@/data/sqlite";
 import {
@@ -15,6 +15,7 @@ import type { CandidateFilter, Restaurant } from "@/domain/models";
 import { scoreCandidates } from "@/domain/scoring";
 import { Button } from "@/ui/Button";
 import { CandidateFilterForm } from "@/ui/CandidateFilterForm";
+import { RatingBadges, StatusIcons } from "@/ui/RestaurantIndicators";
 
 /**
  * みんなで(投票制/順位制) (docs/specs/decide-flow.md #モード4みんなで回し決め)。
@@ -371,9 +372,16 @@ function CandidateRow({
           <Text style={styles.rankBadgeText}>{rank + 1}</Text>
         </View>
       )}
+      {!!restaurant.thumbnailUrl && (
+        <Image source={{ uri: restaurant.thumbnailUrl }} style={styles.candidateThumb} />
+      )}
       <View style={styles.candidateBody}>
-        <Text style={styles.candidateName}>{restaurant.name}</Text>
+        <View style={styles.candidateTitleLine}>
+          <Text style={styles.candidateName}>{restaurant.name}</Text>
+          <StatusIcons restaurant={restaurant} size={13} />
+        </View>
         {meta.length > 0 && <Text style={styles.candidateMeta}>{meta}</Text>}
+        <RatingBadges restaurant={restaurant} size={12} />
       </View>
       {tally > 0 && (
         <Text style={styles.tallyText}>
@@ -462,8 +470,15 @@ function ResultView({
             disabled={deciding || !(tie && isWinner)}
             onPress={() => onDecide(restaurant.id)}
           >
+            {!!restaurant.thumbnailUrl && (
+              <Image source={{ uri: restaurant.thumbnailUrl }} style={styles.candidateThumb} />
+            )}
             <View style={styles.candidateBody}>
-              <Text style={styles.candidateName}>{restaurant.name}</Text>
+              <View style={styles.candidateTitleLine}>
+                <Text style={styles.candidateName}>{restaurant.name}</Text>
+                <StatusIcons restaurant={restaurant} size={13} />
+              </View>
+              <RatingBadges restaurant={restaurant} size={12} />
             </View>
             <Text style={styles.tallyText}>
               {tally[restaurant.id] ?? 0}
@@ -537,8 +552,10 @@ const styles = StyleSheet.create({
   },
   candidateRowHof: { backgroundColor: "#FEF9C3" },
   candidateRowSelected: { borderColor: "#208AEF", backgroundColor: "#EBF5FE" },
+  candidateThumb: { width: 44, height: 44, borderRadius: 10, backgroundColor: "#E5E7EB" },
   candidateBody: { flex: 1, gap: 2 },
-  candidateName: { fontSize: 15, fontWeight: "700" },
+  candidateTitleLine: { flexDirection: "row", alignItems: "center", gap: 6 },
+  candidateName: { fontSize: 15, fontWeight: "700", flexShrink: 1 },
   candidateMeta: { fontSize: 12, color: "#6B7280" },
   rankBadge: {
     width: 24,
