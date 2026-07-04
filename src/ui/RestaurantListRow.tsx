@@ -1,18 +1,44 @@
-import { Ionicons } from "@expo/vector-icons";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
-import { Image, Pressable, StyleSheet, Text, View } from "react-native";
+import { Alert, Image, Pressable, StyleSheet, Text, View } from "react-native";
 
+import { localSqliteRepository } from "@/data/sqlite";
 import type { Restaurant } from "@/domain/models";
-import { StarRating } from "@/ui/StarRating";
+import { RatingBadges, StatusIcons } from "@/ui/RestaurantIndicators";
 
-/** 保存タブ/探すタブ共通の店舗一覧行。タップで店舗詳細へ。殿堂入りは薄黄色の背景。 */
+/**
+ * 保存タブ/探すタブ共通の店舗一覧行。タップで店舗詳細へ、長押しで削除確認。
+ * 殿堂入りは薄黄色の背景。
+ */
 export function RestaurantListRow({ restaurant }: { restaurant: Restaurant }) {
+  const queryClient = useQueryClient();
   const meta = [restaurant.genre, restaurant.area].filter(Boolean).join(" / ");
+
+  const deleteMutation = useMutation({
+    mutationFn: () => localSqliteRepository.restaurants.delete(restaurant.id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["restaurants"] });
+      queryClient.invalidateQueries({ queryKey: ["visits"] });
+      queryClient.invalidateQueries({ queryKey: ["pendingRecordPrompt"] });
+    },
+  });
+
+  const confirmDelete = () =>
+    Alert.alert(
+      "お店を削除",
+      `「${restaurant.name}」を削除しますか？\n訪問記録も一緒に削除され、元に戻せません。`,
+      [
+        { text: "キャンセル", style: "cancel" },
+        { text: "削除", style: "destructive", onPress: () => deleteMutation.mutate() },
+      ],
+    );
 
   return (
     <Pressable
       style={[styles.row, restaurant.hallOfFame && styles.rowHof]}
       onPress={() => router.push({ pathname: "/restaurant/[id]", params: { id: restaurant.id } })}
+      onLongPress={confirmDelete}
+      disabled={deleteMutation.isPending}
     >
       {!!restaurant.thumbnailUrl && (
         <Image source={{ uri: restaurant.thumbnailUrl }} style={styles.thumbnail} />
@@ -20,15 +46,12 @@ export function RestaurantListRow({ restaurant }: { restaurant: Restaurant }) {
       <View style={styles.rowMain}>
         <View style={styles.rowTitleLine}>
           <Text style={styles.rowTitle}>{restaurant.name}</Text>
-          {restaurant.hallOfFame && <Ionicons name="trophy" size={14} color="#D97706" />}
-          {restaurant.visited && !restaurant.hallOfFame && (
-            <Ionicons name="checkmark-circle" size={14} color="#059669" />
-          )}
+          <StatusIcons restaurant={restaurant} />
         </View>
         {meta.length > 0 && <Text style={styles.rowMeta}>{meta}</Text>}
         <Text style={styles.rowDays}>{daysAgoLabel(restaurant.createdAt)}</Text>
       </View>
-      <StarRating value={restaurant.desireLevel} size={14} />
+      <RatingBadges restaurant={restaurant} />
     </Pressable>
   );
 }

@@ -1,4 +1,3 @@
-import { Ionicons } from "@expo/vector-icons";
 import { useQuery } from "@tanstack/react-query";
 import * as Linking from "expo-linking";
 import { useLocalSearchParams } from "expo-router";
@@ -7,6 +6,7 @@ import { Image, ScrollView, StyleSheet, Text, View } from "react-native";
 import { localSqliteRepository } from "@/data/sqlite";
 import { priceRangeLabel } from "@/domain/priceRange";
 import { Button } from "@/ui/Button";
+import { StatusIcons } from "@/ui/RestaurantIndicators";
 import { StarRating } from "@/ui/StarRating";
 import { TagChip } from "@/ui/TagChip";
 
@@ -54,10 +54,7 @@ export default function RestaurantPreviewScreen() {
       <View style={styles.header}>
         <View style={styles.titleLine}>
           <Text style={styles.title}>{restaurant.name}</Text>
-          {restaurant.hallOfFame && <Ionicons name="trophy" size={18} color="#D97706" />}
-          {restaurant.visited && !restaurant.hallOfFame && (
-            <Ionicons name="checkmark-circle" size={18} color="#059669" />
-          )}
+          <StatusIcons restaurant={restaurant} size={18} />
         </View>
         {!!meta && <Text style={styles.meta}>{meta}</Text>}
         {!!restaurant.address && <Text style={styles.meta}>{restaurant.address}</Text>}
@@ -75,18 +72,28 @@ export default function RestaurantPreviewScreen() {
           <Text style={styles.label}>行きたい度</Text>
           <StarRating value={restaurant.desireLevel} size={18} />
         </View>
-        {restaurant.favoriteLevel > 0 && (
-          <View style={styles.ratingRow}>
-            <Text style={styles.label}>お気に入り度</Text>
+        <View style={styles.ratingRow}>
+          <Text style={styles.label}>お気に入り度</Text>
+          {restaurant.favoriteLevel > 0 ? (
             <StarRating value={restaurant.favoriteLevel} size={18} />
-          </View>
-        )}
-        {restaurant.visitCount > 0 && (
+          ) : (
+            <Text style={styles.valueMuted}>未評価</Text>
+          )}
+        </View>
+        <View style={styles.ratingRow}>
+          <Text style={styles.label}>訪問回数</Text>
+          <Text style={styles.value}>{restaurant.visitCount}回</Text>
+        </View>
+        {!!restaurant.lastVisitedAt && (
           <View style={styles.ratingRow}>
-            <Text style={styles.label}>訪問回数</Text>
-            <Text style={styles.value}>{restaurant.visitCount}回</Text>
+            <Text style={styles.label}>最終訪問</Text>
+            <Text style={styles.value}>{dateLabel(restaurant.lastVisitedAt)}</Text>
           </View>
         )}
+        <View style={styles.ratingRow}>
+          <Text style={styles.label}>保存日</Text>
+          <Text style={styles.value}>{dateLabel(restaurant.createdAt)}</Text>
+        </View>
       </View>
 
       {!!restaurant.sourceUrl && (
@@ -98,6 +105,11 @@ export default function RestaurantPreviewScreen() {
       )}
     </ScrollView>
   );
+}
+
+function dateLabel(iso: string): string {
+  const date = new Date(iso);
+  return `${date.getFullYear()}/${date.getMonth() + 1}/${date.getDate()}`;
 }
 
 const styles = StyleSheet.create({
@@ -114,4 +126,5 @@ const styles = StyleSheet.create({
   ratingRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   label: { fontSize: 13, color: "#6B7280", fontWeight: "700" },
   value: { fontSize: 14, fontWeight: "700", color: "#374151" },
+  valueMuted: { fontSize: 14, color: "#9CA3AF" },
 });

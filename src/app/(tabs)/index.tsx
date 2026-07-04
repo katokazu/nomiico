@@ -4,11 +4,12 @@ import { useEffect, useMemo, useState } from "react";
 import { Image, Pressable, StyleSheet, Text, View } from "react-native";
 
 import { localSqliteRepository } from "@/data/sqlite";
-import type { Restaurant, Tag } from "@/domain/models";
+import type { Restaurant } from "@/domain/models";
 import type { ScoredRestaurant } from "@/domain/scoring";
 import { isSameLocalDay, pickTodaysOne } from "@/domain/todayPick";
 import { Button } from "@/ui/Button";
 import { RestaurantRegistrationActions } from "@/ui/RestaurantRegistrationActions";
+import { TagChip } from "@/ui/TagChip";
 
 /**
  * ホーム「今日の一店」(docs/adr/0006-home-as-daily-pick.md, docs/specs/home-and-decision-ux.md #ホーム)。
@@ -230,6 +231,10 @@ function HeroCard({
   if (restaurant.genre) facts.push(["ジャンル", restaurant.genre]);
   if (areaText) facts.push(["エリア", areaText]);
   if (restaurant.priceRange) facts.push(["予算", restaurant.priceRange]);
+  facts.push([
+    "お気に入り度",
+    restaurant.favoriteLevel > 0 ? "★".repeat(restaurant.favoriteLevel) : "未評価",
+  ]);
   const savedDays = localDaysAgo(restaurant.createdAt);
   facts.push(["保存してから", savedDays === 0 ? "今日" : `${savedDays}日`]);
   facts.push([
@@ -266,9 +271,7 @@ function HeroCard({
         {restaurant.tags.length > 0 && (
           <View style={styles.tags}>
             {restaurant.tags.map((tag) => (
-              <Text key={tag.id} style={styles.tag}>
-                {tagLabel(tag)}
-              </Text>
+              <TagChip key={tag.id} tag={tag} size="sm" />
             ))}
           </View>
         )}
@@ -327,10 +330,6 @@ function lastSuggestedLabel(iso: string): string {
   if (days === 0) return "今日";
   if (days === 1) return "昨日";
   return `${days}日前`;
-}
-
-function tagLabel(tag: Tag): string {
-  return tag.icon ? `${tag.icon} ${tag.name}` : tag.name;
 }
 
 const styles = StyleSheet.create({
@@ -407,16 +406,6 @@ const styles = StyleSheet.create({
   factKey: { fontSize: 13, color: "#9CA3AF" },
   factValue: { fontSize: 14, fontWeight: "700", flexShrink: 1, textAlign: "right" },
   tags: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 2 },
-  tag: {
-    fontSize: 11,
-    fontWeight: "700",
-    color: "#6B7280",
-    backgroundColor: "#F3F4F6",
-    paddingVertical: 4,
-    paddingHorizontal: 10,
-    borderRadius: 999,
-    overflow: "hidden",
-  },
   cta: { flexDirection: "row", gap: 8, marginTop: 4 },
   ctaMain: { flex: 1 },
   card: { backgroundColor: "#F3F4F6", borderRadius: 16, padding: 20, gap: 12 },
