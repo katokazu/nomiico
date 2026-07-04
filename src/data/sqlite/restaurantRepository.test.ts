@@ -1,3 +1,4 @@
+import { SqliteDecisionRepository } from "./decisionRepository";
 import { SqliteRestaurantRepository } from "./restaurantRepository";
 import { createTestDb, seedTestOwner, TEST_OWNER_ID } from "./testDb";
 import type { db as Database } from "./client";
@@ -200,5 +201,24 @@ describe("SqliteRestaurantRepository", () => {
     await repo.delete(created.id);
 
     expect(await repo.findById(created.id)).toBeNull();
+  });
+
+  it("deletes a restaurant that was decided in a session (FK reference cleared)", async () => {
+    const db: typeof Database = createTestDb();
+    await seedTestOwner(db);
+    const owner = async () => TEST_OWNER_ID;
+    const repo = new SqliteRestaurantRepository(db, owner);
+    const decisions = new SqliteDecisionRepository(db, repo, owner);
+
+    const created = await repo.create({ name: "決定済み削除テスト", sourceType: "manual" });
+    const session = await decisions.startSession("gacha", {});
+    await decisions.complete(session.id, created.id);
+
+    await repo.delete(created.id);
+
+    expect(await repo.findById(created.id)).toBeNull();
+    // セッションは決定履歴として残り、参照だけ外れている。
+    const after = await decisions.getSession(session.id);
+    expect(after.decidedRestaurantId).toBeUndefined();
   });
 });

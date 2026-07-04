@@ -82,6 +82,7 @@ function RestaurantFormBody({
   const queryClient = useQueryClient();
 
   const [name, setName] = useState(initial?.name ?? "");
+  const [address, setAddress] = useState(initial?.address ?? "");
   const [sourceUrl, setSourceUrl] = useState(initial?.sourceUrl ?? "");
   const [thumbnailUrl, setThumbnailUrl] = useState<string | undefined>(
     initial?.thumbnailUrl ?? draftThumbnailUrl,
@@ -153,6 +154,7 @@ function RestaurantFormBody({
         visited,
         genre,
         area,
+        address,
         priceRange,
       };
       const restaurant = id
@@ -190,6 +192,9 @@ function RestaurantFormBody({
       queryClient.invalidateQueries({ queryKey: ["pendingRecordPrompt"] });
       // フォーム(モーダル)と背後の店舗詳細をまとめて畳み、一覧まで戻る。
       router.dismissAll();
+    },
+    onError: () => {
+      Alert.alert("削除に失敗しました", "しばらくしてからもう一度お試しください。");
     },
   });
 
@@ -229,46 +234,15 @@ function RestaurantFormBody({
           />
         </View>
 
-        {sceneTags.length > 0 && (
-          <View style={styles.field}>
-            <Text style={styles.label}>
-              シーン <Text style={styles.optional}>複数選択可</Text>
-            </Text>
-            <View style={styles.chips}>
-              {sceneTags.map((tag) => (
-                <TagChip
-                  key={tag.id}
-                  tag={tag}
-                  selected={selectedSceneTagIds.includes(tag.id)}
-                  onPress={() =>
-                    setSelectedSceneTagIds((current) =>
-                      current.includes(tag.id)
-                        ? current.filter((tagId) => tagId !== tag.id)
-                        : [...current, tag.id],
-                    )
-                  }
-                />
-              ))}
-            </View>
-          </View>
-        )}
-
         <View style={styles.field}>
           <Text style={styles.label}>
-            タグ <Text style={styles.optional}>任意・複数選択可</Text>
+            住所 <Text style={styles.optional}>任意</Text>
           </Text>
-          <TagSelector
-            tags={generalTags}
-            selectedIds={selectedTagIds}
-            onToggle={(tagId) =>
-              setSelectedTagIds((current) =>
-                current.includes(tagId)
-                  ? current.filter((existing) => existing !== tagId)
-                  : [...current, tagId],
-              )
-            }
-            onCreate={createTag}
-            creating={createTagMutation.isPending}
+          <TextInput
+            style={styles.input}
+            value={address}
+            onChangeText={setAddress}
+            placeholder="例: 東京都新宿区西新宿1-2-3"
           />
         </View>
 
@@ -296,7 +270,7 @@ function RestaurantFormBody({
           <Text style={styles.label}>
             お気に入り度 <Text style={styles.optional}>行った後の評価。同じ星をタップで解除</Text>
           </Text>
-          <StarRating value={favoriteLevel} onChange={setFavoriteLevel} allowClear />
+          <StarRating value={favoriteLevel} onChange={setFavoriteLevel} allowClear symbol="heart" />
         </View>
 
         <View style={styles.field}>
@@ -362,6 +336,49 @@ function RestaurantFormBody({
               );
             })}
           </View>
+        </View>
+
+        {sceneTags.length > 0 && (
+          <View style={styles.field}>
+            <Text style={styles.label}>
+              シーン <Text style={styles.optional}>複数選択可</Text>
+            </Text>
+            <View style={styles.chips}>
+              {sceneTags.map((tag) => (
+                <TagChip
+                  key={tag.id}
+                  tag={tag}
+                  selected={selectedSceneTagIds.includes(tag.id)}
+                  onPress={() =>
+                    setSelectedSceneTagIds((current) =>
+                      current.includes(tag.id)
+                        ? current.filter((tagId) => tagId !== tag.id)
+                        : [...current, tag.id],
+                    )
+                  }
+                />
+              ))}
+            </View>
+          </View>
+        )}
+
+        <View style={styles.field}>
+          <Text style={styles.label}>
+            タグ <Text style={styles.optional}>任意・複数選択可</Text>
+          </Text>
+          <TagSelector
+            tags={generalTags}
+            selectedIds={selectedTagIds}
+            onToggle={(tagId) =>
+              setSelectedTagIds((current) =>
+                current.includes(tagId)
+                  ? current.filter((existing) => existing !== tagId)
+                  : [...current, tagId],
+              )
+            }
+            onCreate={createTag}
+            creating={createTagMutation.isPending}
+          />
         </View>
 
         <Text style={styles.hint}>
