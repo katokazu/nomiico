@@ -45,6 +45,7 @@ export interface Restaurant {
   nearestStation?: string;
   address?: string;
   priceRange?: string; // 固定選択の上限値文字列(domain/priceRange.ts)。旧データは自由文字列
+  memo?: string; // 店舗メモ(訪問記録のメモとは別。行く前に見返す自由記述)
   desireLevel: number; // 1..5
   favoriteLevel: number; // 0..5 (0=未評価。行った後の「お気に入り度」)
   hallOfFame: boolean; // 殿堂入り

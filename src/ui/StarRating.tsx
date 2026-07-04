@@ -1,4 +1,5 @@
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import { Pressable, StyleSheet, View } from "react-native";
 
 interface StarRatingProps {
   value: number; // 0..5。0は未評価の入力状態で使う
@@ -8,9 +9,11 @@ interface StarRatingProps {
   symbol?: "star" | "heart"; // 行きたい度=star、お気に入り度=heart
 }
 
+// 文字グリフ(★/♥)はフォントによって塗りつぶし/白抜きで字幅・字高が変わるため、
+// 大きさが一定なIoniconsで描画する。常に5個並べ、値の分だけ塗りつぶす。
 const SYMBOLS = {
-  star: { on: "★", off: "☆", onColor: "#F59E0B", offColor: "#D1D5DB" },
-  heart: { on: "♥", off: "♡", onColor: "#EF4444", offColor: "#D1D5DB" },
+  star: { on: "star", off: "star-outline", onColor: "#F59E0B", offColor: "#D1D5DB" },
+  heart: { on: "heart", off: "heart-outline", onColor: "#EF4444", offColor: "#D1D5DB" },
 } as const;
 
 /** 行きたい度(★)/お気に入り度(♥)の表示/変更 (docs/specs/save-flow.md #保存完了画面, #手動登録編集フォーム)。 */
@@ -25,14 +28,11 @@ export function StarRating({
   const glyphs = SYMBOLS[symbol];
 
   const glyph = (step: number) => (
-    <Text
-      style={{
-        fontSize: size,
-        color: step <= value ? glyphs.onColor : glyphs.offColor,
-      }}
-    >
-      {step <= value ? glyphs.on : glyphs.off}
-    </Text>
+    <Ionicons
+      name={step <= value ? glyphs.on : glyphs.off}
+      size={size}
+      color={step <= value ? glyphs.onColor : glyphs.offColor}
+    />
   );
 
   return (

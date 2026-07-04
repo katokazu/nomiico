@@ -69,6 +69,7 @@ export const restaurants = sqliteTable(
     nearestStation: text("nearest_station"),
     address: text("address"),
     priceRange: text("price_range"),
+    memo: text("memo"), // 店舗メモ(訪問記録のメモとは別。行く前に見返す自由記述)
     desireLevel: integer("desire_level").notNull().default(3),
     favoriteLevel: integer("favorite_level").notNull().default(0),
     hallOfFame: integer("hall_of_fame").notNull().default(0),

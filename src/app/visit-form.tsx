@@ -16,6 +16,7 @@ import {
 import { localSqliteRepository } from "@/data/sqlite";
 import type { Revisit, Visit } from "@/domain/models";
 import { Button } from "@/ui/Button";
+import { DatePickerField } from "@/ui/DatePickerField";
 import { StarRating } from "@/ui/StarRating";
 
 /**
@@ -106,7 +107,7 @@ function VisitFormBody({
       router.back();
     },
     onError: () => {
-      Alert.alert("記録できませんでした", "日付を YYYY-MM-DD 形式で入力してください。");
+      Alert.alert("記録できませんでした", "しばらくしてからもう一度お試しください。");
     },
   });
 
@@ -124,13 +125,11 @@ function VisitFormBody({
 
         <View style={styles.field}>
           <Text style={styles.label}>行った日</Text>
-          <TextInput
-            style={styles.input}
+          {/* 未来日の訪問記録は作れない(今日まで)。 */}
+          <DatePickerField
             value={visitedDate}
-            onChangeText={setVisitedDate}
-            placeholder="YYYY-MM-DD"
-            autoCapitalize="none"
-            keyboardType="numbers-and-punctuation"
+            onChange={setVisitedDate}
+            maxDate={formatLocalDate(new Date())}
           />
         </View>
 

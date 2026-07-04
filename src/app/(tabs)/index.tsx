@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Image, Pressable, StyleSheet, Text, View } from "react-native";
 
 import { localSqliteRepository } from "@/data/sqlite";
@@ -9,6 +9,7 @@ import type { ScoredRestaurant } from "@/domain/scoring";
 import { isSameLocalDay, pickTodaysOne } from "@/domain/todayPick";
 import { Button } from "@/ui/Button";
 import { RestaurantRegistrationActions } from "@/ui/RestaurantRegistrationActions";
+import { StarRating } from "@/ui/StarRating";
 import { TagChip } from "@/ui/TagChip";
 
 /**
@@ -224,16 +225,19 @@ function HeroCard({
   onSkip: () => void;
 }) {
   const restaurant = pick.restaurant;
-  const stars = "★".repeat(restaurant.desireLevel) + "☆".repeat(5 - restaurant.desireLevel);
   const areaText = [restaurant.area, restaurant.nearestStation].filter(Boolean).join(" / ");
 
-  const facts: [string, string][] = [];
+  const facts: [string, ReactNode][] = [];
   if (restaurant.genre) facts.push(["ジャンル", restaurant.genre]);
   if (areaText) facts.push(["エリア", areaText]);
   if (restaurant.priceRange) facts.push(["予算", restaurant.priceRange]);
   facts.push([
     "お気に入り度",
-    restaurant.favoriteLevel > 0 ? "★".repeat(restaurant.favoriteLevel) : "未評価",
+    restaurant.favoriteLevel > 0 ? (
+      <StarRating value={restaurant.favoriteLevel} size={14} symbol="heart" />
+    ) : (
+      "未評価"
+    ),
   ]);
   const savedDays = localDaysAgo(restaurant.createdAt);
   facts.push(["保存してから", savedDays === 0 ? "今日" : `${savedDays}日`]);
@@ -242,13 +246,24 @@ function HeroCard({
     restaurant.lastSuggestedAt ? lastSuggestedLabel(restaurant.lastSuggestedAt) : "まだなし",
   ]);
 
+  const desireBadge = (
+    <View style={styles.heroBadge}>
+      <Text style={styles.heroBadgeLabel}>行きたい度</Text>
+      <StarRating value={restaurant.desireLevel} size={13} />
+    </View>
+  );
+
   return (
-    <View style={[styles.hero, restaurant.hallOfFame && styles.heroHof]}>
+    // カードタップで店舗詳細へ。CTA(ここにする/スキップ)は子のPressableが先に受ける。
+    <Pressable
+      style={[styles.hero, restaurant.hallOfFame && styles.heroHof]}
+      onPress={() => router.push({ pathname: "/restaurant/[id]", params: { id: restaurant.id } })}
+    >
       {restaurant.thumbnailUrl ? (
         <View>
           <Image source={{ uri: restaurant.thumbnailUrl }} style={styles.heroImage} />
           <View style={styles.heroOverlay}>
-            <Text style={styles.heroBadge}>行きたい度 {stars}</Text>
+            {desireBadge}
             <Text style={styles.heroName}>{restaurant.name}</Text>
           </View>
         </View>
@@ -256,7 +271,7 @@ function HeroCard({
         // OGP画像が無い店は店名+ジャンルのカラーヘッダーで成立させる
         // (docs/specs/home-and-decision-ux.md #エッジケース)。
         <View style={styles.heroFallback}>
-          <Text style={styles.heroBadge}>行きたい度 {stars}</Text>
+          {desireBadge}
           <Text style={styles.heroName}>{restaurant.name}</Text>
           {!!restaurant.genre && <Text style={styles.heroGenre}>{restaurant.genre}</Text>}
         </View>
@@ -265,7 +280,7 @@ function HeroCard({
         {facts.map(([key, value]) => (
           <View key={key} style={styles.factRow}>
             <Text style={styles.factKey}>{key}</Text>
-            <Text style={styles.factValue}>{value}</Text>
+            {typeof value === "string" ? <Text style={styles.factValue}>{value}</Text> : value}
           </View>
         ))}
         {restaurant.tags.length > 0 && (
@@ -282,7 +297,7 @@ function HeroCard({
           <Button label="スキップ" variant="secondary" onPress={onSkip} />
         </View>
       </View>
-    </View>
+    </Pressable>
   );
 }
 
@@ -389,9 +404,9 @@ const styles = StyleSheet.create({
   },
   heroBadge: {
     alignSelf: "flex-start",
-    fontSize: 12,
-    fontWeight: "700",
-    color: "#FDE68A",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
     backgroundColor: "rgba(0,0,0,0.35)",
     paddingVertical: 4,
     paddingHorizontal: 10,
@@ -399,6 +414,7 @@ const styles = StyleSheet.create({
     overflow: "hidden",
     marginBottom: 6,
   },
+  heroBadgeLabel: { fontSize: 12, fontWeight: "700", color: "#FDE68A" },
   heroName: { fontSize: 24, fontWeight: "800", color: "#FFFFFF" },
   heroGenre: { fontSize: 13, color: "rgba(255,255,255,0.85)" },
   heroBody: { padding: 16, gap: 10 },

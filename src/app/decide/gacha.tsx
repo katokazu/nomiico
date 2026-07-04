@@ -9,6 +9,7 @@ import type { CandidateFilter } from "@/domain/models";
 import { buildSuggestionReasons, scoreCandidates, type ScoredRestaurant } from "@/domain/scoring";
 import { Button } from "@/ui/Button";
 import { CandidateFilterForm } from "@/ui/CandidateFilterForm";
+import { RatingSummaryRows } from "@/ui/RestaurantIndicators";
 import { TagChip } from "@/ui/TagChip";
 
 /**
@@ -114,7 +115,6 @@ function ResultView({
   onBack: () => void;
 }) {
   const restaurant = pick.restaurant;
-  const stars = "★".repeat(restaurant.desireLevel) + "☆".repeat(5 - restaurant.desireLevel);
   const meta = [restaurant.genre, restaurant.area, restaurant.nearestStation, restaurant.priceRange]
     .filter(Boolean)
     .join(" / ");
@@ -132,11 +132,7 @@ function ResultView({
           <Image source={{ uri: restaurant.thumbnailUrl }} style={styles.cardImage} />
         )}
         <View style={styles.cardBody}>
-          <Text style={styles.cardStars}>
-            行きたい度 {stars}
-            {restaurant.favoriteLevel > 0 &&
-              `　お気に入り度 ${"★".repeat(restaurant.favoriteLevel)}`}
-          </Text>
+          <RatingSummaryRows restaurant={restaurant} />
           <Text style={styles.cardName}>{restaurant.name}</Text>
           {meta.length > 0 && <Text style={styles.cardMeta}>{meta}</Text>}
           {reasons.length > 0 && (
@@ -184,7 +180,6 @@ const styles = StyleSheet.create({
   cardHof: { backgroundColor: "#FEF9C3" },
   cardImage: { height: 150, width: "100%" },
   cardBody: { padding: 18, gap: 8 },
-  cardStars: { fontSize: 12, fontWeight: "700", color: "#B45309" },
   cardName: { fontSize: 24, fontWeight: "800" },
   cardMeta: { fontSize: 13, color: "#6B7280" },
   reasons: { marginTop: 4, gap: 2 },

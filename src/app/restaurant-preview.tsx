@@ -67,6 +67,12 @@ export default function RestaurantPreviewScreen() {
         )}
       </View>
 
+      {!!restaurant.memo && (
+        <View style={styles.memoBox}>
+          <Text style={styles.memoText}>{restaurant.memo}</Text>
+        </View>
+      )}
+
       <View style={styles.ratings}>
         <View style={styles.ratingRow}>
           <Text style={styles.label}>行きたい度</Text>
@@ -122,6 +128,8 @@ const styles = StyleSheet.create({
   title: { fontSize: 24, fontWeight: "800", flexShrink: 1 },
   meta: { fontSize: 14, color: "#6B7280" },
   tagRow: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 4 },
+  memoBox: { backgroundColor: "#F9FAFB", borderRadius: 12, padding: 14 },
+  memoText: { fontSize: 14, color: "#374151", lineHeight: 20 },
   ratings: { gap: 10 },
   ratingRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   label: { fontSize: 13, color: "#6B7280", fontWeight: "700" },
