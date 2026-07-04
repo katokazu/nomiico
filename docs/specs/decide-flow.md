@@ -15,8 +15,8 @@
 
 全モードの起点は `pickCandidates(filter)`（[repository-contract](../api/api-design.md)）。
 
-- 既定で `archived = 1` と `visited = 1` を除外（フィルタ `includeVisited` で訪問済みも対象化可能）。
-- フィルタ条件（任意・AND）: `area` / `genre` / `people` / `scene` / `budgetMax` / `tagIds` / `hallOfFame`。
+- 既定で `archived = 1` を除外。訪問済みは既定で含み、フィルタ `excludeVisited` で除外できる。
+- フィルタ条件（任意・AND）: `area` / `genre` / `people` / `scene` / `budgetMax` / `tagIds` / `excludeVisited` / `hallOfFame`。
 - `hallOfFame = true` は殿堂入り店のみに絞る。殿堂入りは訪問済みが前提のため、このとき訪問済み除外は適用しない。
 - 候補ゼロ時のフォールバック（後述 Edge Cases）。
 
@@ -102,9 +102,8 @@
 
 ## Edge Cases
 
-- **候補ゼロ**: フィルタを段階的に緩める提案（「ジャンル条件を外すと 5 件」）。それでもゼロなら保存導線へ。
+- **候補ゼロ**: フィルタ（訪問済み除外を含む）を段階的に緩める提案（「ジャンル条件を外すと 5 件」）。それでもゼロなら保存導線へ。
 - **候補 1 件**: 抽選せず即提示。
-- **全候補が訪問済み**: 「訪問済みも含める？」を提示。
 - **アプリ再起動でセッション中断**: `active` セッションを復帰提示。
 
 ## Open Questions

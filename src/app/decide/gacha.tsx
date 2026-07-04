@@ -93,7 +93,10 @@ export default function GachaScreen() {
   );
 }
 
-/** 抽選結果カード。表示はアプリ内データ+寄与上位要素の理由文のみ (docs/specs/scoring.md #提案理由の生成)。 */
+/**
+ * 抽選結果カード。表示はアプリ内データ+寄与上位要素の理由文のみ (docs/specs/scoring.md #提案理由の生成)。
+ * カードのタップで表示専用の店舗プレビューを開ける。
+ */
 function ResultView({
   pick,
   canReroll,
@@ -118,7 +121,12 @@ function ResultView({
 
   return (
     <View style={styles.resultContainer}>
-      <View style={styles.card}>
+      <Pressable
+        style={[styles.card, restaurant.hallOfFame && styles.cardHof]}
+        onPress={() =>
+          router.push({ pathname: "/restaurant-preview" as never, params: { id: restaurant.id } })
+        }
+      >
         {restaurant.thumbnailUrl && (
           <Image source={{ uri: restaurant.thumbnailUrl }} style={styles.cardImage} />
         )}
@@ -145,7 +153,7 @@ function ResultView({
             </View>
           )}
         </View>
-      </View>
+      </Pressable>
 
       <View style={styles.resultActions}>
         <Button label="ここにする" onPress={onDecide} disabled={deciding} />
@@ -174,6 +182,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 8 },
     elevation: 4,
   },
+  cardHof: { backgroundColor: "#FEF9C3" },
   cardImage: { height: 150, width: "100%" },
   cardBody: { padding: 18, gap: 8 },
   cardStars: { fontSize: 12, fontWeight: "700", color: "#B45309" },

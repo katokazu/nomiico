@@ -67,9 +67,7 @@ export default function RestaurantDetailScreen() {
 
   const decideMutation = useMutation({
     mutationFn: async (current: Restaurant) => {
-      const session = await localSqliteRepository.decisions.startSession("gacha", {
-        includeVisited: true,
-      });
+      const session = await localSqliteRepository.decisions.startSession("gacha", {});
       await localSqliteRepository.decisions.complete(session.id, current.id);
       return session.id;
     },

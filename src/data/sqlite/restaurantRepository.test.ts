@@ -79,9 +79,17 @@ describe("SqliteRestaurantRepository", () => {
     const results = await repo.pickCandidates({ hallOfFame: true });
     expect(results.map((r) => r.id)).toEqual([legend.id]);
 
-    // 殿堂入り指定なしの既定では訪問済みの殿堂店は出ない
+    // 既定では訪問済みも含む
     const defaults = await repo.pickCandidates({});
-    expect(defaults.map((r) => r.id)).toEqual([normal.id]);
+    expect(defaults.map((r) => r.id).sort()).toEqual([legend.id, normal.id].sort());
+
+    // excludeVisited指定時のみ訪問済みを除外する
+    const unvisitedOnly = await repo.pickCandidates({ excludeVisited: true });
+    expect(unvisitedOnly.map((r) => r.id)).toEqual([normal.id]);
+
+    // 殿堂入り指定時は訪問済み除外を適用しない(両立しないため)
+    const hofWithExclude = await repo.pickCandidates({ hallOfFame: true, excludeVisited: true });
+    expect(hofWithExclude.map((r) => r.id)).toEqual([legend.id]);
   });
 
   it("excludes archived restaurants from decision candidates", async () => {

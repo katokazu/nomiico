@@ -1,0 +1,117 @@
+import { Ionicons } from "@expo/vector-icons";
+import { useQuery } from "@tanstack/react-query";
+import * as Linking from "expo-linking";
+import { useLocalSearchParams } from "expo-router";
+import { Image, ScrollView, StyleSheet, Text, View } from "react-native";
+
+import { localSqliteRepository } from "@/data/sqlite";
+import { priceRangeLabel } from "@/domain/priceRange";
+import { Button } from "@/ui/Button";
+import { StarRating } from "@/ui/StarRating";
+import { TagChip } from "@/ui/TagChip";
+
+/**
+ * 店舗プレビュー(表示専用)。決定モードの候補・結果アイテムのタップ先。
+ * 編集・記録・アーカイブ等の操作は持たず、決めるために見返すだけの画面
+ * (編集は保存タブ→店舗詳細から)。
+ */
+export default function RestaurantPreviewScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+
+  const { data: restaurant, isLoading } = useQuery({
+    queryKey: ["restaurants", id],
+    queryFn: () => localSqliteRepository.restaurants.findById(id),
+    enabled: !!id,
+  });
+
+  if (isLoading) {
+    return <View style={styles.empty} />;
+  }
+
+  if (!restaurant) {
+    return (
+      <View style={styles.empty}>
+        <Text style={styles.emptyText}>お店が見つかりませんでした。</Text>
+      </View>
+    );
+  }
+
+  const meta = [
+    restaurant.genre,
+    restaurant.area,
+    restaurant.nearestStation,
+    priceRangeLabel(restaurant.priceRange),
+  ]
+    .filter(Boolean)
+    .join(" / ");
+
+  return (
+    <ScrollView contentContainerStyle={styles.container}>
+      {!!restaurant.thumbnailUrl && (
+        <Image source={{ uri: restaurant.thumbnailUrl }} style={styles.image} />
+      )}
+
+      <View style={styles.header}>
+        <View style={styles.titleLine}>
+          <Text style={styles.title}>{restaurant.name}</Text>
+          {restaurant.hallOfFame && <Ionicons name="trophy" size={18} color="#D97706" />}
+          {restaurant.visited && !restaurant.hallOfFame && (
+            <Ionicons name="checkmark-circle" size={18} color="#059669" />
+          )}
+        </View>
+        {!!meta && <Text style={styles.meta}>{meta}</Text>}
+        {!!restaurant.address && <Text style={styles.meta}>{restaurant.address}</Text>}
+        {restaurant.tags.length > 0 && (
+          <View style={styles.tagRow}>
+            {restaurant.tags.map((tag) => (
+              <TagChip key={tag.id} tag={tag} size="sm" />
+            ))}
+          </View>
+        )}
+      </View>
+
+      <View style={styles.ratings}>
+        <View style={styles.ratingRow}>
+          <Text style={styles.label}>行きたい度</Text>
+          <StarRating value={restaurant.desireLevel} size={18} />
+        </View>
+        {restaurant.favoriteLevel > 0 && (
+          <View style={styles.ratingRow}>
+            <Text style={styles.label}>お気に入り度</Text>
+            <StarRating value={restaurant.favoriteLevel} size={18} />
+          </View>
+        )}
+        {restaurant.visitCount > 0 && (
+          <View style={styles.ratingRow}>
+            <Text style={styles.label}>訪問回数</Text>
+            <Text style={styles.value}>{restaurant.visitCount}回</Text>
+          </View>
+        )}
+      </View>
+
+      {!!restaurant.sourceUrl && (
+        <Button
+          label="連携元を開く"
+          variant="secondary"
+          onPress={() => Linking.openURL(restaurant.sourceUrl!)}
+        />
+      )}
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { padding: 20, gap: 16 },
+  empty: { flex: 1, padding: 20, justifyContent: "center" },
+  emptyText: { fontSize: 14, color: "#6B7280", textAlign: "center" },
+  image: { width: "100%", height: 180, borderRadius: 16, backgroundColor: "#E5E7EB" },
+  header: { gap: 6 },
+  titleLine: { flexDirection: "row", alignItems: "center", gap: 8 },
+  title: { fontSize: 24, fontWeight: "800", flexShrink: 1 },
+  meta: { fontSize: 14, color: "#6B7280" },
+  tagRow: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 4 },
+  ratings: { gap: 10 },
+  ratingRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  label: { fontSize: 13, color: "#6B7280", fontWeight: "700" },
+  value: { fontSize: 14, fontWeight: "700", color: "#374151" },
+});

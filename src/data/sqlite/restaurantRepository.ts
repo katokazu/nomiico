@@ -161,8 +161,9 @@ export class SqliteRestaurantRepository implements RestaurantRepository {
   async pickCandidates(filter: CandidateFilter): Promise<Restaurant[]> {
     const ownerId = await this.ownerId();
     const conditions = [eq(restaurants.ownerId, ownerId), eq(restaurants.archived, 0)];
-    // 殿堂入り指定時は訪問済み除外を適用しない(殿堂入りは訪問済みが前提のため両立しない)。
-    if (!filter.includeVisited && !filter.hallOfFame) {
+    // 訪問済みは既定で含み、excludeVisited指定時のみ除外する。殿堂入り指定時は
+    // 除外を適用しない(殿堂入りは訪問済みが前提のため両立しない)。
+    if (filter.excludeVisited && !filter.hallOfFame) {
       conditions.push(eq(restaurants.visited, 0));
     }
     if (filter.hallOfFame) {

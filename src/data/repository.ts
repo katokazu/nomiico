@@ -39,7 +39,7 @@ export interface RestaurantRepository {
   update(id: string, patch: Partial<Restaurant>): Promise<Restaurant>;
   setArchived(id: string, archived: boolean): Promise<void>;
   delete(id: string): Promise<void>;
-  /** 決定用の候補集合(archived/visited除外が既定)。 */
+  /** 決定用の候補集合。archived除外が既定。訪問済みは既定で含み、excludeVisitedで除外。 */
   pickCandidates(filter: CandidateFilter): Promise<Restaurant[]>;
   /** 探すタブの検索。未アーカイブ全店舗(訪問済み含む)からAND条件で絞り、更新順に返す。 */
   search(criteria: RestaurantSearchCriteria): Promise<Restaurant[]>;
@@ -67,9 +67,11 @@ export interface TagRepository {
 export interface VisitRepository {
   /** restaurants.visited/visit_count/last_visited_atも合わせて更新する。 */
   addVisit(input: AddVisitInput): Promise<Visit>;
+  findById(id: string): Promise<Visit | null>;
   /** 記録タブ用。新しい訪問順に返す。 */
   listRecent(): Promise<Visit[]>;
   listByRestaurant(restaurantId: string): Promise<Visit[]>;
+  /** 任意項目はキーが渡されたら上書きし、undefinedはNULLへ戻す(記録編集でのクリア用)。 */
   updateVisit(id: string, patch: Partial<Visit>): Promise<Visit>;
   /** 決定済みで未記録のセッション(記録うながしバナー用)。 */
   findPendingRecordPrompt(): Promise<DecisionSession | null>;

@@ -82,7 +82,9 @@ DB / Repository 層（Drizzle マイグレーション、`LocalSqliteRepository`
 ガチャ（条件選択・スコア重み付き抽選・もう一回・候補ゼロ時の緩和提案・提案理由文）は実装済み。
 スワイプ（条件選択フォームの共通化・スコア順キュー・kept/rejected 記録・Undo・途中終了・
 最終候補のルーレット/一覧決定）は実装済み。みんなで（投票制/順位制・人数設定・スマホ回しの受け渡し・
-tally 集計・同点時のルーレット/手動決着）は実装済み。決定モード共通フィルタに殿堂入り条件あり。
+tally 集計・同点時のルーレット/手動決着）は実装済み。決定モード共通フィルタに殿堂入り・
+訪問済み除外（excludeVisited、既定は訪問済みも含む）条件あり。決定モードの候補/結果アイテムからは
+表示専用の店舗プレビュー（restaurant-preview）を開ける。殿堂入り店舗は一覧/カードで薄黄色背景。
 探すタブ（店名検索・詳細検索ダイアログ・検索履歴・お気に入り条件セット、docs/specs/search-tab.md）は
-実装済み。訪問記録のサービス/UI 実処理はこれから実装する。構成は
+実装済み。訪問記録（visit-form での新規記録・記録タブからの編集）は実装済み。構成は
 [docs/patterns/implementation-patterns.md](docs/patterns/implementation-patterns.md) を参照。

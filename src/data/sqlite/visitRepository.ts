@@ -52,6 +52,15 @@ export class SqliteVisitRepository implements VisitRepository {
     return toVisit(row);
   }
 
+  async findById(id: string): Promise<Visit | null> {
+    const ownerId = await this.ownerId();
+    const [row] = await this.db
+      .select()
+      .from(visits)
+      .where(and(eq(visits.id, id), eq(visits.ownerId, ownerId)));
+    return row ? toVisit(row) : null;
+  }
+
   async listByRestaurant(restaurantId: string): Promise<Visit[]> {
     const ownerId = await this.ownerId();
     const rows = await this.db
@@ -74,12 +83,14 @@ export class SqliteVisitRepository implements VisitRepository {
 
   async updateVisit(id: string, patch: Partial<Visit>): Promise<Visit> {
     const ownerId = await this.ownerId();
+    // 任意項目はキーが渡されたら値で上書きし、undefinedならNULLへ戻す
+    // (restaurantRepository.updateのthumbnailUrl等と同じ規約。記録編集のクリア用)。
     const values: Partial<typeof visits.$inferInsert> = {};
-    if (patch.rating !== undefined) values.rating = patch.rating;
-    if (patch.memo !== undefined) values.memo = patch.memo;
-    if (patch.companion !== undefined) values.companion = patch.companion;
-    if (patch.revisit !== undefined) values.revisit = patch.revisit;
-    if (patch.photoUri !== undefined) values.photoUri = patch.photoUri;
+    if ("rating" in patch) values.rating = patch.rating ?? null;
+    if ("memo" in patch) values.memo = patch.memo ?? null;
+    if ("companion" in patch) values.companion = patch.companion ?? null;
+    if ("revisit" in patch) values.revisit = patch.revisit ?? null;
+    if ("photoUri" in patch) values.photoUri = patch.photoUri ?? null;
     if (patch.visitedAt !== undefined) values.visitedAt = patch.visitedAt;
 
     await this.db.update(visits).set(values).where(and(eq(visits.id, id), eq(visits.ownerId, ownerId)));
