@@ -62,6 +62,10 @@ function RootLayoutNav() {
         />
         <Stack.Screen name="restaurant/[id]" options={{ headerShown: true, title: "店舗詳細" }} />
         <Stack.Screen
+          name="restaurant-preview"
+          options={{ headerShown: true, title: "店舗詳細", presentation: "modal" }}
+        />
+        <Stack.Screen
           name="visit-form"
           options={{ headerShown: true, title: "訪問記録", presentation: "modal" }}
         />

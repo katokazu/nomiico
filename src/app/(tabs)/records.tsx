@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { router } from "expo-router";
-import { FlatList, Pressable, StyleSheet, Text, View } from "react-native";
+import { FlatList, Image, Pressable, StyleSheet, Text, View } from "react-native";
 
 import { localSqliteRepository } from "@/data/sqlite";
 import type { Restaurant, Visit } from "@/domain/models";
@@ -79,15 +79,18 @@ async function loadTimelineRows(): Promise<TimelineRow[]> {
   return rows;
 }
 
+/** タップでその記録の編集画面(visit-form)へ。店舗詳細へは飛ばさない。 */
 function VisitCard({ visit, restaurant }: { visit: Visit; restaurant: Restaurant | null }) {
+  const imageUri = visit.photoUri ?? restaurant?.thumbnailUrl;
   return (
     <Pressable
       style={styles.card}
       onPress={() =>
-        router.push({ pathname: "/restaurant/[id]", params: { id: visit.restaurantId } })
+        router.push({ pathname: "/visit-form" as never, params: { visitId: visit.id } })
       }
     >
       <View style={styles.cardHeader}>
+        {!!imageUri && <Image source={{ uri: imageUri }} style={styles.thumbnail} />}
         <View style={styles.cardTitleBlock}>
           <Text style={styles.date}>{dateLabel(visit.visitedAt)}</Text>
           <Text style={styles.name}>{restaurant?.name ?? "削除されたお店"}</Text>
@@ -131,6 +134,7 @@ const styles = StyleSheet.create({
   month: { fontSize: 13, color: "#6B7280", fontWeight: "800", marginTop: 8 },
   card: { backgroundColor: "#F9FAFB", borderRadius: 12, padding: 14, gap: 8 },
   cardHeader: { flexDirection: "row", justifyContent: "space-between", gap: 12 },
+  thumbnail: { width: 56, height: 56, borderRadius: 10, backgroundColor: "#E5E7EB" },
   cardTitleBlock: { flex: 1, gap: 3 },
   date: { fontSize: 12, color: "#9CA3AF", fontWeight: "700" },
   name: { fontSize: 17, fontWeight: "800" },

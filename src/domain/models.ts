@@ -81,7 +81,7 @@ export interface CandidateFilter {
   scene?: string;
   budgetMax?: number;
   tagIds?: string[];
-  includeVisited?: boolean; // 既定false
+  excludeVisited?: boolean; // trueで訪問済みを除外。既定はすべて含む
   hallOfFame?: boolean; // trueで殿堂入りのみ。訪問済み除外は適用しない
 }
 

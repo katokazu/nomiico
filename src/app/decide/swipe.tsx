@@ -1,3 +1,4 @@
+import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
 import { useState } from "react";
@@ -238,12 +239,15 @@ function FinalistsView({
         return (
           <Pressable
             key={restaurant.id}
-            style={styles.finalistRow}
+            style={[styles.finalistRow, restaurant.hallOfFame && styles.rowHof]}
             disabled={deciding}
             onPress={() => onDecide(restaurant.id)}
           >
-            <Text style={styles.finalistName}>{restaurant.name}</Text>
-            {meta.length > 0 && <Text style={styles.finalistMeta}>{meta}</Text>}
+            <View style={styles.finalistBody}>
+              <Text style={styles.finalistName}>{restaurant.name}</Text>
+              {meta.length > 0 && <Text style={styles.finalistMeta}>{meta}</Text>}
+            </View>
+            <PreviewLink restaurantId={restaurant.id} />
           </Pressable>
         );
       })}
@@ -256,6 +260,7 @@ function FinalistsView({
   );
 }
 
+/** カードのタップで表示専用の店舗プレビューを開く。振り分けは下のボタンで行う。 */
 function RestaurantCard({ restaurant }: { restaurant: Restaurant }) {
   const stars = "★".repeat(restaurant.desireLevel) + "☆".repeat(5 - restaurant.desireLevel);
   const meta = [restaurant.genre, restaurant.area, restaurant.nearestStation, restaurant.priceRange]
@@ -263,7 +268,10 @@ function RestaurantCard({ restaurant }: { restaurant: Restaurant }) {
     .join(" / ");
 
   return (
-    <View style={styles.card}>
+    <Pressable
+      style={[styles.card, restaurant.hallOfFame && styles.rowHof]}
+      onPress={() => openPreview(restaurant.id)}
+    >
       {restaurant.thumbnailUrl && (
         <Image source={{ uri: restaurant.thumbnailUrl }} style={styles.cardImage} />
       )}
@@ -281,7 +289,20 @@ function RestaurantCard({ restaurant }: { restaurant: Restaurant }) {
           </View>
         )}
       </View>
-    </View>
+    </Pressable>
+  );
+}
+
+function openPreview(restaurantId: string) {
+  router.push({ pathname: "/restaurant-preview" as never, params: { id: restaurantId } });
+}
+
+/** 行タップの決定と分離した、店舗プレビューを開くアイコンボタン。 */
+function PreviewLink({ restaurantId }: { restaurantId: string }) {
+  return (
+    <Pressable onPress={() => openPreview(restaurantId)} hitSlop={10}>
+      <Ionicons name="information-circle-outline" size={22} color="#9CA3AF" />
+    </Pressable>
   );
 }
 
@@ -332,12 +353,16 @@ const styles = StyleSheet.create({
   link: { alignSelf: "center", paddingVertical: 6 },
   linkText: { fontSize: 14, fontWeight: "600", color: "#6B7280" },
   finalistRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
     backgroundColor: "#FFFFFF",
     borderRadius: 14,
     paddingVertical: 14,
     paddingHorizontal: 16,
-    gap: 4,
   },
+  finalistBody: { flex: 1, gap: 4 },
   finalistName: { fontSize: 16, fontWeight: "700" },
   finalistMeta: { fontSize: 12, color: "#6B7280" },
+  rowHof: { backgroundColor: "#FEF9C3" },
 });

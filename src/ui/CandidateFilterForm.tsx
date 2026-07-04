@@ -14,20 +14,21 @@ import { TagChip } from "@/ui/TagChip";
  *
  * 条件はすべて任意。エリア/ジャンルは未アーカイブ店舗のdistinct値、シーンはsituation
  * カテゴリのタグをtagIdsとして渡す。人数は絞り込みに使える店舗データが無いためMVPでは出さない。
- * 候補ゼロ時は各条件を1つ外した場合の件数を計算して緩和を提案し、
- * 訪問済み包含→保存導線の順にフォールバックする (#edge-cases)。
+ * 訪問済みは既定で含み、「訪問済みは除く」で除外できる。候補ゼロ時は各条件を1つ外した
+ * 場合の件数を計算して緩和を提案し、保存導線へフォールバックする (#edge-cases)。
  */
 
 const SCENE_TAG_ORDER = ["商談", "デート", "友人", "家族", "記念日", "宴会", "一人で"];
 
 /** 候補ゼロ時に1つずつ外して件数を提案するフィルタ条件 (docs/specs/decide-flow.md #edge-cases)。 */
-type RelaxKey = "area" | "genre" | "budgetMax" | "tagIds" | "hallOfFame";
+type RelaxKey = "area" | "genre" | "budgetMax" | "tagIds" | "hallOfFame" | "excludeVisited";
 const RELAX_LABELS: Record<RelaxKey, string> = {
   area: "エリア",
   genre: "ジャンル",
   budgetMax: "予算",
   tagIds: "シーン",
   hallOfFame: "殿堂入り",
+  excludeVisited: "訪問済み除外",
 };
 
 interface RelaxSuggestion {
@@ -55,8 +56,8 @@ export function CandidateFilterForm({
 }: CandidateFilterFormProps) {
   // フィルタ選択肢の導出元(未アーカイブ全体)。エリア/ジャンルは保存済みデータのdistinct値。
   const { data: allPool } = useQuery({
-    queryKey: ["restaurants", "candidates", { includeVisited: true }],
-    queryFn: () => localSqliteRepository.restaurants.pickCandidates({ includeVisited: true }),
+    queryKey: ["restaurants", "candidates", {}],
+    queryFn: () => localSqliteRepository.restaurants.pickCandidates({}),
   });
 
   const { data: pool, isLoading } = useQuery({
@@ -79,7 +80,7 @@ export function CandidateFilterForm({
   const areas = useMemo(() => distinct((allPool ?? []).map((r) => r.area)), [allPool]);
   const genres = useMemo(() => distinct((allPool ?? []).map((r) => r.genre)), [allPool]);
 
-  // 候補ゼロ時: 各条件を1つ外した場合と訪問済み包含の件数を計算して緩和を提案する。
+  // 候補ゼロ時: 各条件(訪問済み除外を含む)を1つ外した場合の件数を計算して緩和を提案する。
   const { data: relaxSuggestions } = useQuery({
     queryKey: ["restaurants", "candidates", filter, "relax"],
     enabled: pool?.length === 0,
@@ -94,13 +95,6 @@ export function CandidateFilterForm({
         const count = (await localSqliteRepository.restaurants.pickCandidates(nextFilter)).length;
         if (count > 0) {
           suggestions.push({ label: `${RELAX_LABELS[key]}条件を外す`, count, nextFilter });
-        }
-      }
-      if (!filter.includeVisited) {
-        const nextFilter = { ...filter, includeVisited: true };
-        const count = (await localSqliteRepository.restaurants.pickCandidates(nextFilter)).length;
-        if (count > 0) {
-          suggestions.push({ label: "訪問済みも含める", count, nextFilter });
         }
       }
       return suggestions;
@@ -178,10 +172,10 @@ export function CandidateFilterForm({
 
       <FilterSection label="その他">
         <Chip
-          label="訪問済みも含める"
-          selected={!!filter.includeVisited}
+          label="訪問済みは除く"
+          selected={!!filter.excludeVisited}
           onPress={() =>
-            onChangeFilter({ ...filter, includeVisited: filter.includeVisited ? undefined : true })
+            onChangeFilter({ ...filter, excludeVisited: filter.excludeVisited ? undefined : true })
           }
         />
         <Chip

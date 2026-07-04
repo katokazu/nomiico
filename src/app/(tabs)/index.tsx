@@ -33,7 +33,8 @@ export default function HomeScreen() {
 
   const { data: pool, isLoading } = useQuery({
     queryKey: ["restaurants", "today-pool"],
-    queryFn: () => localSqliteRepository.restaurants.pickCandidates({ includeVisited: true }),
+    // 条件なし=訪問済みも含む全未アーカイブ店舗 (f_noveltyで減点)。
+    queryFn: () => localSqliteRepository.restaurants.pickCandidates({}),
   });
 
   const result = useMemo(() => (pool ? pickTodaysOne(pool, new Date()) : undefined), [pool]);
@@ -74,9 +75,7 @@ export default function HomeScreen() {
     mutationFn: async (restaurant: Restaurant) => {
       // 今日の一店の即決もDecisionSessionとして記録する
       // (docs/specs/home-and-decision-ux.md #機能要件)。抽選ロジックが同型のgachaを使う。
-      const session = await localSqliteRepository.decisions.startSession("gacha", {
-        includeVisited: true,
-      });
+      const session = await localSqliteRepository.decisions.startSession("gacha", {});
       await localSqliteRepository.decisions.complete(session.id, restaurant.id);
       return session.id;
     },
@@ -239,7 +238,7 @@ function HeroCard({
   ]);
 
   return (
-    <View style={styles.hero}>
+    <View style={[styles.hero, restaurant.hallOfFame && styles.heroHof]}>
       {restaurant.thumbnailUrl ? (
         <View>
           <Image source={{ uri: restaurant.thumbnailUrl }} style={styles.heroImage} />
@@ -371,6 +370,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 8 },
     elevation: 4,
   },
+  heroHof: { backgroundColor: "#FEF9C3" },
   heroImage: { height: 150, width: "100%" },
   heroOverlay: {
     position: "absolute",

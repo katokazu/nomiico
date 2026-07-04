@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import * as Linking from "expo-linking";
 import { router, useLocalSearchParams } from "expo-router";
-import { StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { localSqliteRepository } from "@/data/sqlite";
 import { buildExternalMapUrl } from "@/services/externalMap";
@@ -34,9 +34,17 @@ export default function DecideResultScreen() {
 
   return (
     <View style={styles.container}>
-      <Text style={styles.eyebrow}>今日はここ</Text>
-      <Text style={styles.title}>{restaurant.name}</Text>
-      {meta.length > 0 && <Text style={styles.meta}>{meta}</Text>}
+      <Pressable
+        style={styles.summary}
+        onPress={() =>
+          router.push({ pathname: "/restaurant-preview" as never, params: { id: restaurant.id } })
+        }
+      >
+        <Text style={styles.eyebrow}>今日はここ</Text>
+        <Text style={styles.title}>{restaurant.name}</Text>
+        {meta.length > 0 && <Text style={styles.meta}>{meta}</Text>}
+        <Text style={styles.previewHint}>タップして店舗詳細を見る</Text>
+      </Pressable>
       <View style={styles.actions}>
         <Button
           label="Googleマップで開く"
@@ -52,7 +60,8 @@ export default function DecideResultScreen() {
             })
           }
         />
-        <Button label="ホームに戻る" variant="secondary" onPress={() => router.back()} />
+        {/* スタックを畳んでホーム(タブ)まで戻る。router.back()だと直前画面に戻ってしまう。 */}
+        <Button label="ホームに戻る" variant="secondary" onPress={() => router.dismissTo("/")} />
       </View>
       <Text style={styles.hint}>行ったかどうかは、次にアプリを開いたときに聞きます。</Text>
     </View>
@@ -61,9 +70,11 @@ export default function DecideResultScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, padding: 20, gap: 8, justifyContent: "center" },
+  summary: { gap: 8 },
   eyebrow: { fontSize: 13, color: "#6B7280", fontWeight: "700", textAlign: "center" },
   title: { fontSize: 26, fontWeight: "800", textAlign: "center" },
   meta: { fontSize: 14, color: "#6B7280", textAlign: "center" },
+  previewHint: { fontSize: 12, color: "#9CA3AF", textAlign: "center" },
   actions: { gap: 10, marginTop: 24 },
   hint: { fontSize: 12, color: "#9CA3AF", textAlign: "center", marginTop: 16 },
 });

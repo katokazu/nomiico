@@ -1,3 +1,4 @@
+import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
 import { useState } from "react";
@@ -333,7 +334,10 @@ function VariantCard({
   );
 }
 
-/** 候補行。得票/得点は累積表示する (docs/specs/home-and-decision-ux.md #経路4)。 */
+/**
+ * 候補行。得票/得点は累積表示する (docs/specs/home-and-decision-ux.md #経路4)。
+ * 行タップは選択なので、店舗プレビューは右端のアイコンから開く。
+ */
 function CandidateRow({
   restaurant,
   rank,
@@ -354,7 +358,14 @@ function CandidateRow({
     .join(" / ");
 
   return (
-    <Pressable style={[styles.candidateRow, selected && styles.candidateRowSelected]} onPress={onPress}>
+    <Pressable
+      style={[
+        styles.candidateRow,
+        restaurant.hallOfFame && styles.candidateRowHof,
+        selected && styles.candidateRowSelected,
+      ]}
+      onPress={onPress}
+    >
       {rank >= 0 && (
         <View style={styles.rankBadge}>
           <Text style={styles.rankBadgeText}>{rank + 1}</Text>
@@ -370,6 +381,21 @@ function CandidateRow({
           {tallyUnit}
         </Text>
       )}
+      <PreviewLink restaurantId={restaurant.id} />
+    </Pressable>
+  );
+}
+
+/** 行タップの選択/決定と分離した、店舗プレビューを開くアイコンボタン。 */
+function PreviewLink({ restaurantId }: { restaurantId: string }) {
+  return (
+    <Pressable
+      onPress={() =>
+        router.push({ pathname: "/restaurant-preview" as never, params: { id: restaurantId } })
+      }
+      hitSlop={10}
+    >
+      <Ionicons name="information-circle-outline" size={22} color="#9CA3AF" />
     </Pressable>
   );
 }
@@ -428,7 +454,11 @@ function ResultView({
         return (
           <Pressable
             key={restaurant.id}
-            style={[styles.candidateRow, isWinner && styles.candidateRowSelected]}
+            style={[
+              styles.candidateRow,
+              restaurant.hallOfFame && styles.candidateRowHof,
+              isWinner && styles.candidateRowSelected,
+            ]}
             disabled={deciding || !(tie && isWinner)}
             onPress={() => onDecide(restaurant.id)}
           >
@@ -439,6 +469,7 @@ function ResultView({
               {tally[restaurant.id] ?? 0}
               {tallyUnit}
             </Text>
+            <PreviewLink restaurantId={restaurant.id} />
           </Pressable>
         );
       })}
@@ -504,6 +535,7 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     paddingHorizontal: 14,
   },
+  candidateRowHof: { backgroundColor: "#FEF9C3" },
   candidateRowSelected: { borderColor: "#208AEF", backgroundColor: "#EBF5FE" },
   candidateBody: { flex: 1, gap: 2 },
   candidateName: { fontSize: 15, fontWeight: "700" },

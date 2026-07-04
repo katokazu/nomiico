@@ -14,26 +14,61 @@ import {
 } from "react-native";
 
 import { localSqliteRepository } from "@/data/sqlite";
-import type { Revisit } from "@/domain/models";
+import type { Revisit, Visit } from "@/domain/models";
 import { Button } from "@/ui/Button";
 import { StarRating } from "@/ui/StarRating";
 
 /**
  * 訪問記録フォーム (docs/specs/home-and-decision-ux.md #記録うながし, #記録タブ思い出)。
  * 星評価だけでも完了でき、メモ・同行者・再訪意向は任意で残せる。
+ * visitIdクエリがあれば既存記録の編集(記録タブのアイテムタップから)、無ければ新規記録。
  */
 export default function VisitFormScreen() {
-  const { restaurantId, sessionId } = useLocalSearchParams<{
+  const { restaurantId, sessionId, visitId } = useLocalSearchParams<{
     restaurantId?: string;
     sessionId?: string;
+    visitId?: string;
   }>();
+
+  const existingQuery = useQuery({
+    queryKey: ["visits", "detail", visitId],
+    queryFn: () => localSqliteRepository.visits.findById(visitId!),
+    enabled: !!visitId,
+  });
+
+  if (visitId && existingQuery.isLoading) {
+    return <View style={styles.flex} />;
+  }
+
+  const existing = existingQuery.data ?? null;
+  return (
+    <VisitFormBody
+      key={existing?.id ?? "new"}
+      restaurantId={existing?.restaurantId ?? restaurantId}
+      sessionId={sessionId}
+      existing={existing}
+    />
+  );
+}
+
+function VisitFormBody({
+  restaurantId,
+  sessionId,
+  existing,
+}: {
+  restaurantId?: string;
+  sessionId?: string;
+  existing: Visit | null;
+}) {
   const queryClient = useQueryClient();
 
-  const [visitedDate, setVisitedDate] = useState(formatLocalDate(new Date()));
-  const [rating, setRating] = useState<number | undefined>(undefined);
-  const [revisit, setRevisit] = useState<Revisit | undefined>(undefined);
-  const [companion, setCompanion] = useState("");
-  const [memo, setMemo] = useState("");
+  const [visitedDate, setVisitedDate] = useState(
+    existing ? formatLocalDate(new Date(existing.visitedAt)) : formatLocalDate(new Date()),
+  );
+  const [rating, setRating] = useState<number | undefined>(existing?.rating);
+  const [revisit, setRevisit] = useState<Revisit | undefined>(existing?.revisit);
+  const [companion, setCompanion] = useState(existing?.companion ?? "");
+  const [memo, setMemo] = useState(existing?.memo ?? "");
 
   const { data: restaurant } = useQuery({
     queryKey: ["restaurants", restaurantId],
@@ -43,17 +78,25 @@ export default function VisitFormScreen() {
 
   const mutation = useMutation({
     mutationFn: async () => {
+      const visitedAt = parseLocalDate(visitedDate).toISOString();
+      const optional = {
+        rating,
+        revisit,
+        companion: companion.trim() || undefined,
+        memo: memo.trim() || undefined,
+      };
+      if (existing) {
+        // 任意項目はキーごと渡す(undefined=クリア。updateVisitのNULL上書き規約)。
+        return localSqliteRepository.visits.updateVisit(existing.id, { visitedAt, ...optional });
+      }
       if (!restaurantId) {
         throw new Error("restaurant id is required");
       }
       return localSqliteRepository.visits.addVisit({
         restaurantId,
         decisionSessionId: sessionId,
-        visitedAt: parseLocalDate(visitedDate).toISOString(),
-        rating,
-        revisit,
-        companion: companion.trim() || undefined,
-        memo: memo.trim() || undefined,
+        visitedAt,
+        ...optional,
       });
     },
     onSuccess: () => {
@@ -74,7 +117,7 @@ export default function VisitFormScreen() {
     >
       <ScrollView contentContainerStyle={styles.container}>
         <View style={styles.header}>
-          <Text style={styles.eyebrow}>行った記録</Text>
+          <Text style={styles.eyebrow}>{existing ? "記録を編集" : "行った記録"}</Text>
           <Text style={styles.title}>{restaurant?.name ?? "お店"}</Text>
           {!!restaurant?.area && <Text style={styles.meta}>{restaurant.area}</Text>}
         </View>
@@ -140,9 +183,9 @@ export default function VisitFormScreen() {
         </View>
 
         <Button
-          label="記録する"
+          label={existing ? "保存する" : "記録する"}
           onPress={() => mutation.mutate()}
-          disabled={mutation.isPending || !restaurantId}
+          disabled={mutation.isPending || (!existing && !restaurantId)}
         />
       </ScrollView>
     </KeyboardAvoidingView>
