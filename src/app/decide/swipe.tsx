@@ -12,7 +12,7 @@ import { scoreCandidates } from "@/domain/scoring";
 import { useDecisionSessionStore } from "@/state/decisionSessionStore";
 import { Button } from "@/ui/Button";
 import { CandidateFilterForm } from "@/ui/CandidateFilterForm";
-import { RatingBadges, StatusIcons } from "@/ui/RestaurantIndicators";
+import { RatingBadges, RatingSummaryRows, StatusIcons } from "@/ui/RestaurantIndicators";
 import { TagChip } from "@/ui/TagChip";
 
 /**
@@ -271,7 +271,6 @@ function FinalistsView({
 
 /** カードのタップで表示専用の店舗プレビューを開く。振り分けは下のボタンで行う。 */
 function RestaurantCard({ restaurant }: { restaurant: Restaurant }) {
-  const stars = "★".repeat(restaurant.desireLevel) + "☆".repeat(5 - restaurant.desireLevel);
   const meta = [restaurant.genre, restaurant.area, restaurant.nearestStation, restaurant.priceRange]
     .filter(Boolean)
     .join(" / ");
@@ -285,11 +284,7 @@ function RestaurantCard({ restaurant }: { restaurant: Restaurant }) {
         <Image source={{ uri: restaurant.thumbnailUrl }} style={styles.cardImage} />
       )}
       <View style={styles.cardBody}>
-        <Text style={styles.cardStars}>
-          行きたい度 {stars}
-          {restaurant.favoriteLevel > 0 &&
-            `　お気に入り度 ${"★".repeat(restaurant.favoriteLevel)}`}
-        </Text>
+        <RatingSummaryRows restaurant={restaurant} />
         <Text style={styles.cardName}>{restaurant.name}</Text>
         {meta.length > 0 && <Text style={styles.cardMeta}>{meta}</Text>}
         {restaurant.tags.length > 0 && (
@@ -339,7 +334,6 @@ const styles = StyleSheet.create({
   },
   cardImage: { height: 150, width: "100%" },
   cardBody: { padding: 18, gap: 8 },
-  cardStars: { fontSize: 12, fontWeight: "700", color: "#B45309" },
   cardName: { fontSize: 24, fontWeight: "800" },
   cardMeta: { fontSize: 13, color: "#6B7280" },
   tags: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 6 },

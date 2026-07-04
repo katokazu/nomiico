@@ -124,7 +124,7 @@ describe("SqliteRestaurantRepository", () => {
     expect(cleared.hallOfFame).toBe(false);
   });
 
-  it("clears optional metadata (genre/area/priceRange/thumbnailUrl) when the key is passed as undefined", async () => {
+  it("clears optional metadata (genre/area/priceRange/thumbnailUrl/memo) when the key is passed as undefined", async () => {
     const repo = await makeRepo();
     const created = await repo.create({ name: "クリアテスト", sourceType: "manual" });
     await repo.update(created.id, {
@@ -132,6 +132,7 @@ describe("SqliteRestaurantRepository", () => {
       area: "渋谷",
       priceRange: "5000",
       thumbnailUrl: "file:///photo.jpg",
+      memo: "タンが名物",
     });
 
     const cleared = await repo.update(created.id, {
@@ -139,11 +140,24 @@ describe("SqliteRestaurantRepository", () => {
       area: undefined,
       priceRange: undefined,
       thumbnailUrl: undefined,
+      memo: undefined,
     });
     expect(cleared.genre).toBeUndefined();
     expect(cleared.area).toBeUndefined();
     expect(cleared.priceRange).toBeUndefined();
     expect(cleared.thumbnailUrl).toBeUndefined();
+    expect(cleared.memo).toBeUndefined();
+  });
+
+  it("updates and keeps restaurant memo", async () => {
+    const repo = await makeRepo();
+    const created = await repo.create({ name: "メモテスト", sourceType: "manual" });
+    const updated = await repo.update(created.id, { memo: "予約は電話のみ" });
+    expect(updated.memo).toBe("予約は電話のみ");
+
+    // memoキーを渡さない更新では保持される
+    const kept = await repo.update(created.id, { desireLevel: 4 });
+    expect(kept.memo).toBe("予約は電話のみ");
   });
 
   it("does not clear optional metadata when the key is omitted", async () => {

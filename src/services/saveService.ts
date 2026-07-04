@@ -66,6 +66,7 @@ export interface ManualFormInput {
   area?: string;
   address?: string;
   priceRange?: string; // 固定選択の正準値 (src/domain/priceRange.ts)
+  memo?: string; // 店舗メモ(行く前に見返す自由記述)
 }
 
 function validatedManualPatch(input: ManualFormInput) {
@@ -89,6 +90,7 @@ function validatedManualPatch(input: ManualFormInput) {
     area: input.area?.trim() || undefined,
     address: input.address?.trim() || undefined,
     priceRange: input.priceRange?.trim() || undefined,
+    memo: input.memo?.trim() || undefined,
   };
 }
 
@@ -112,6 +114,7 @@ export async function saveManual(
     patch.area !== undefined ||
     patch.address !== undefined ||
     patch.priceRange !== undefined ||
+    patch.memo !== undefined ||
     patch.favoriteLevel !== undefined ||
     patch.hallOfFame !== undefined ||
     patch.visited !== undefined;
@@ -121,6 +124,7 @@ export async function saveManual(
       area: patch.area,
       address: patch.address,
       priceRange: patch.priceRange,
+      memo: patch.memo,
       favoriteLevel: patch.favoriteLevel,
       hallOfFame: patch.hallOfFame,
       visited: patch.visited,

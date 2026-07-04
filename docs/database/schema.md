@@ -65,6 +65,7 @@
 | nearest_station   | TEXT    | NULL可                                          | 最寄駅                                                                     |
 | address           | TEXT    | NULL可                                          | 住所                                                                       |
 | price_range       | TEXT    | NULL可                                          | 予算上限の数値文字列（固定選択、`src/domain/priceRange.ts`。旧データは自由文字列） |
+| memo              | TEXT    | NULL可                                          | 店舗メモ（行く前に見返す自由記述。訪問記録の memo とは別）                 |
 | desire_level      | INTEGER | NOT NULL, default 3                             | 行きたい度 1..5                                                            |
 | favorite_level    | INTEGER | NOT NULL, default 0                             | お気に入り度 0..5（0=未評価。行った後の評価）                              |
 | hall_of_fame      | INTEGER | NOT NULL, default 0                             | 殿堂入り 0/1                                                               |

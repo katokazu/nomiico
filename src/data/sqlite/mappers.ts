@@ -56,6 +56,7 @@ export function toRestaurant(row: RestaurantRow, restaurantTagsList: Tag[]): Res
     nearestStation: row.nearestStation ?? undefined,
     address: row.address ?? undefined,
     priceRange: row.priceRange ?? undefined,
+    memo: row.memo ?? undefined,
     desireLevel: row.desireLevel,
     favoriteLevel: row.favoriteLevel,
     hallOfFame: row.hallOfFame === 1,

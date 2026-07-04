@@ -1,0 +1,51 @@
+import { Pressable, StyleSheet, Text, View } from "react-native";
+
+import type { Visit } from "@/domain/models";
+import { StarRating } from "@/ui/StarRating";
+
+/**
+ * 訪問記録1件のカード表示。店舗詳細(直近数件)と訪問履歴一覧で共用する。
+ * onPressを渡すとタップ可能になる(訪問履歴一覧からの編集導線)。
+ */
+export function VisitCard({ visit, onPress }: { visit: Visit; onPress?: () => void }) {
+  const body = (
+    <>
+      <View style={styles.header}>
+        <Text style={styles.date}>{dateLabel(visit.visitedAt)}</Text>
+        {visit.rating !== undefined && <StarRating value={visit.rating} size={15} />}
+      </View>
+      {!!visit.companion && <Text style={styles.meta}>一緒に: {visit.companion}</Text>}
+      {!!visit.memo && <Text style={styles.memo}>{visit.memo}</Text>}
+      {!!visit.revisit && <Text style={styles.meta}>{revisitLabel(visit.revisit)}</Text>}
+    </>
+  );
+
+  if (!onPress) {
+    return <View style={styles.card}>{body}</View>;
+  }
+  return (
+    <Pressable style={({ pressed }) => [styles.card, pressed && styles.pressed]} onPress={onPress}>
+      {body}
+    </Pressable>
+  );
+}
+
+function dateLabel(iso: string): string {
+  const date = new Date(iso);
+  return `${date.getFullYear()}/${date.getMonth() + 1}/${date.getDate()}`;
+}
+
+function revisitLabel(revisit: Visit["revisit"]): string {
+  if (revisit === "yes") return "また行きたい";
+  if (revisit === "meh") return "うーん";
+  return "もういい";
+}
+
+const styles = StyleSheet.create({
+  card: { backgroundColor: "#F9FAFB", borderRadius: 12, padding: 14, gap: 6 },
+  pressed: { backgroundColor: "#F3F4F6" },
+  header: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  date: { fontSize: 14, color: "#374151", fontWeight: "800" },
+  meta: { fontSize: 13, color: "#6B7280" },
+  memo: { fontSize: 14, color: "#374151", lineHeight: 20 },
+});

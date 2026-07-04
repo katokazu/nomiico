@@ -91,6 +91,7 @@ function RestaurantFormBody({
   const [favoriteLevel, setFavoriteLevel] = useState(initial?.favoriteLevel ?? 0);
   const [hallOfFame, setHallOfFame] = useState(initial?.hallOfFame ?? false);
   const [visited, setVisited] = useState(initial?.visited ?? false);
+  const [memo, setMemo] = useState(initial?.memo ?? "");
   const [genre, setGenre] = useState(initial?.genre ?? "");
   const [area, setArea] = useState(initial?.area ?? "");
   const [priceRange, setPriceRange] = useState(initial?.priceRange ?? "");
@@ -156,6 +157,7 @@ function RestaurantFormBody({
         area,
         address,
         priceRange,
+        memo,
       };
       const restaurant = id
         ? updateManual(localSqliteRepository.restaurants, id, input)
@@ -364,6 +366,19 @@ function RestaurantFormBody({
 
         <View style={styles.field}>
           <Text style={styles.label}>
+            メモ <Text style={styles.optional}>任意</Text>
+          </Text>
+          <TextInput
+            style={[styles.input, styles.memo]}
+            value={memo}
+            onChangeText={setMemo}
+            placeholder="おすすめメニュー、誰に教えてもらったかなど"
+            multiline
+          />
+        </View>
+
+        <View style={styles.field}>
+          <Text style={styles.label}>
             タグ <Text style={styles.optional}>任意・複数選択可</Text>
           </Text>
           <TagSelector
@@ -423,6 +438,7 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     fontSize: 15,
   },
+  memo: { minHeight: 88, textAlignVertical: "top" },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   chip: {
     borderWidth: 1,

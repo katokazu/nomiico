@@ -1,27 +1,34 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Linking from "expo-linking";
-import { router, useLocalSearchParams } from "expo-router";
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Stack, router, useLocalSearchParams } from "expo-router";
+import { useState } from "react";
+import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { localSqliteRepository } from "@/data/sqlite";
-import type { Restaurant, Visit } from "@/domain/models";
+import type { Restaurant } from "@/domain/models";
 import { priceRangeLabel } from "@/domain/priceRange";
 import { Button } from "@/ui/Button";
 import { StarRating } from "@/ui/StarRating";
 import { TagChip } from "@/ui/TagChip";
-import { ToggleBadge } from "@/ui/ToggleBadge";
+import { VisitCard } from "@/ui/VisitCard";
 
 /**
  * 店舗詳細 (docs/specs/home-and-decision-ux.md #店舗詳細)。
- * 全データを見返し、行きたい度変更・訪問記録・訪問履歴確認をここで行える。
- * 店名・住所・連携元URLは基本情報としてヘッダーにまとめ、タグは付加情報として後方に置く。
+ * 全データを見返す画面。評価(行きたい度/お気に入り度)や殿堂入り/訪問済みは
+ * 表示専用で、変更は編集フォームに集約する。
+ * 訪問履歴は直近数件のみ表示し、全件は訪問履歴画面(restaurant-visits)へ。
  * 主アクション(ここにする/記録)は下部固定バー、管理系(編集/アーカイブ/削除)は
- * タグと誤認しないよう、最下部の「管理」セクションに行ボタンで並べる。
+ * 最下部の「管理」セクションとヘッダーの「…」メニューの両方から行える。
  */
+
+/** 店舗詳細に表示する訪問履歴の件数。それ以上は「すべて見る」で全件画面へ。 */
+const RECENT_VISITS_LIMIT = 3;
+
 export default function RestaurantDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const queryClient = useQueryClient();
+  const [menuVisible, setMenuVisible] = useState(false);
 
   const { data: restaurant, isLoading } = useQuery({
     queryKey: ["restaurants", id],
@@ -39,30 +46,6 @@ export default function RestaurantDetailScreen() {
     queryClient.invalidateQueries({ queryKey: ["restaurants"] });
     queryClient.invalidateQueries({ queryKey: ["visits"] });
   };
-
-  const desireMutation = useMutation({
-    mutationFn: (desireLevel: number) =>
-      localSqliteRepository.restaurants.update(id, { desireLevel }),
-    onSuccess: invalidate,
-  });
-
-  const favoriteMutation = useMutation({
-    mutationFn: (favoriteLevel: number) =>
-      localSqliteRepository.restaurants.update(id, { favoriteLevel }),
-    onSuccess: invalidate,
-  });
-
-  const hallOfFameMutation = useMutation({
-    mutationFn: () =>
-      localSqliteRepository.restaurants.update(id, { hallOfFame: !restaurant?.hallOfFame }),
-    onSuccess: invalidate,
-  });
-
-  const visitedMutation = useMutation({
-    mutationFn: () =>
-      localSqliteRepository.restaurants.update(id, { visited: !restaurant?.visited }),
-    onSuccess: invalidate,
-  });
 
   const archiveMutation = useMutation({
     mutationFn: () => localSqliteRepository.restaurants.setArchived(id, !restaurant?.archived),
@@ -121,6 +104,9 @@ export default function RestaurantDetailScreen() {
       ],
     );
 
+  const openEdit = () =>
+    router.push({ pathname: "/restaurant-form", params: { id: restaurant.id } });
+
   const meta = [
     restaurant.genre,
     restaurant.area,
@@ -130,8 +116,30 @@ export default function RestaurantDetailScreen() {
     .filter(Boolean)
     .join(" / ");
 
+  const recentVisits = (visits ?? []).slice(0, RECENT_VISITS_LIMIT);
+  const hiddenVisitCount = (visits?.length ?? 0) - recentVisits.length;
+
   return (
     <View style={styles.screen}>
+      {/* ヘッダー右の「…」から編集/アーカイブ/削除に届くようにする(管理セクションと二重導線)。 */}
+      <Stack.Screen
+        options={{
+          headerRight: () => (
+            <Pressable onPress={() => setMenuVisible(true)} hitSlop={10}>
+              <Ionicons name="ellipsis-horizontal" size={22} color="#374151" />
+            </Pressable>
+          ),
+        }}
+      />
+      <HeaderMenu
+        visible={menuVisible}
+        archived={restaurant.archived}
+        onClose={() => setMenuVisible(false)}
+        onEdit={openEdit}
+        onArchive={() => archiveMutation.mutate()}
+        onDelete={confirmDelete}
+      />
+
       <ScrollView contentContainerStyle={styles.container}>
         {/* 基本情報: 店名・住所・連携元URLをまとめて置く。 */}
         <View style={styles.header}>
@@ -157,41 +165,45 @@ export default function RestaurantDetailScreen() {
             </Pressable>
           )}
 
+          {/* 評価・状態は表示専用。変更は編集フォームから (docs/specs/home-and-decision-ux.md)。 */}
           <View style={styles.ratingRow}>
             <Text style={styles.label}>行きたい度</Text>
-            <StarRating
-              value={restaurant.desireLevel}
-              onChange={(value) => desireMutation.mutate(value)}
-            />
+            <StarRating value={restaurant.desireLevel} size={18} />
           </View>
           <View style={styles.ratingRow}>
             <Text style={styles.label}>お気に入り度</Text>
-            <StarRating
-              value={restaurant.favoriteLevel}
-              onChange={(value) => favoriteMutation.mutate(value)}
-              allowClear
-              symbol="heart"
-            />
+            {restaurant.favoriteLevel > 0 ? (
+              <StarRating value={restaurant.favoriteLevel} size={18} symbol="heart" />
+            ) : (
+              <Text style={styles.valueMuted}>未評価</Text>
+            )}
           </View>
-          <View style={styles.badgeRow}>
-            <ToggleBadge
-              icon="trophy"
-              label="殿堂入り"
-              active={restaurant.hallOfFame}
-              activeColor="#D97706"
-              onPress={() => hallOfFameMutation.mutate()}
-              disabled={hallOfFameMutation.isPending}
-            />
-            <ToggleBadge
-              icon="checkmark-circle"
-              label="訪問済み"
-              active={restaurant.visited}
-              activeColor="#059669"
-              onPress={() => visitedMutation.mutate()}
-              disabled={visitedMutation.isPending}
-            />
-          </View>
+          {(restaurant.hallOfFame || restaurant.visited) && (
+            <View style={styles.badgeRow}>
+              {restaurant.hallOfFame && (
+                <View style={[styles.statusBadge, styles.statusBadgeHof]}>
+                  <Ionicons name="trophy" size={14} color="#D97706" />
+                  <Text style={[styles.statusBadgeLabel, { color: "#B45309" }]}>殿堂入り</Text>
+                </View>
+              )}
+              {restaurant.visited && (
+                <View style={[styles.statusBadge, styles.statusBadgeVisited]}>
+                  <Ionicons name="checkmark-circle" size={14} color="#059669" />
+                  <Text style={[styles.statusBadgeLabel, { color: "#047857" }]}>訪問済み</Text>
+                </View>
+              )}
+            </View>
+          )}
         </View>
+
+        {!!restaurant.memo && (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>メモ</Text>
+            <View style={styles.memoBox}>
+              <Text style={styles.memoText}>{restaurant.memo}</Text>
+            </View>
+          </View>
+        )}
 
         {/* タグは付加情報なので基本情報・評価より後ろに置く。 */}
         {restaurant.tags.length > 0 && (
@@ -207,10 +219,25 @@ export default function RestaurantDetailScreen() {
 
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>訪問履歴</Text>
-          {(visits?.length ?? 0) === 0 ? (
+          {recentVisits.length === 0 ? (
             <Text style={styles.body}>まだ訪問記録はありません。</Text>
           ) : (
-            visits!.map((visit) => <VisitRow key={visit.id} visit={visit} />)
+            recentVisits.map((visit) => <VisitCard key={visit.id} visit={visit} />)
+          )}
+          {hiddenVisitCount > 0 && (
+            <Pressable
+              style={styles.moreLink}
+              hitSlop={4}
+              onPress={() =>
+                router.push({
+                  pathname: "/restaurant-visits" as never,
+                  params: { restaurantId: restaurant.id },
+                })
+              }
+            >
+              <Text style={styles.moreLinkText}>すべて見る（{visits!.length}件）</Text>
+              <Ionicons name="chevron-forward" size={14} color="#1170C7" />
+            </Pressable>
           )}
         </View>
 
@@ -218,13 +245,7 @@ export default function RestaurantDetailScreen() {
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>管理</Text>
           <View style={styles.manageList}>
-            <ManageRow
-              icon="create-outline"
-              label="お店の情報を編集"
-              onPress={() =>
-                router.push({ pathname: "/restaurant-form", params: { id: restaurant.id } })
-              }
-            />
+            <ManageRow icon="create-outline" label="お店の情報を編集" onPress={openEdit} />
             <ManageRow
               icon={restaurant.archived ? "arrow-undo-outline" : "archive-outline"}
               label={restaurant.archived ? "アーカイブから戻す" : "アーカイブする"}
@@ -269,6 +290,57 @@ export default function RestaurantDetailScreen() {
   );
 }
 
+/** ヘッダー「…」のドロップダウンメニュー。管理セクションと同じ操作を上からも届かせる。 */
+function HeaderMenu({
+  visible,
+  archived,
+  onClose,
+  onEdit,
+  onArchive,
+  onDelete,
+}: {
+  visible: boolean;
+  archived: boolean;
+  onClose: () => void;
+  onEdit: () => void;
+  onArchive: () => void;
+  onDelete: () => void;
+}) {
+  const item = (
+    icon: React.ComponentProps<typeof Ionicons>["name"],
+    label: string,
+    onPress: () => void,
+    color = "#374151",
+  ) => (
+    <Pressable
+      style={({ pressed }) => [styles.menuItem, pressed && styles.menuItemPressed]}
+      onPress={() => {
+        onClose();
+        onPress();
+      }}
+    >
+      <Ionicons name={icon} size={18} color={color} />
+      <Text style={[styles.menuItemLabel, { color }]}>{label}</Text>
+    </Pressable>
+  );
+
+  return (
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+      <Pressable style={styles.menuBackdrop} onPress={onClose}>
+        <View style={styles.menu}>
+          {item("create-outline", "お店の情報を編集", onEdit)}
+          {item(
+            archived ? "arrow-undo-outline" : "archive-outline",
+            archived ? "アーカイブから戻す" : "アーカイブする",
+            onArchive,
+          )}
+          {item("trash-outline", "このお店を削除", onDelete, "#DC2626")}
+        </View>
+      </Pressable>
+    </Modal>
+  );
+}
+
 /** 管理セクションの行ボタン。アイコン+ラベル+シェブロンでタップ可能な操作だと分かる形にする。 */
 function ManageRow({
   icon,
@@ -303,31 +375,6 @@ function ManageRow({
   );
 }
 
-function VisitRow({ visit }: { visit: Visit }) {
-  return (
-    <View style={styles.visitRow}>
-      <View style={styles.visitHeader}>
-        <Text style={styles.visitDate}>{dateLabel(visit.visitedAt)}</Text>
-        {visit.rating !== undefined && <StarRating value={visit.rating} size={15} />}
-      </View>
-      {!!visit.companion && <Text style={styles.visitMeta}>一緒に: {visit.companion}</Text>}
-      {!!visit.memo && <Text style={styles.visitMemo}>{visit.memo}</Text>}
-      {!!visit.revisit && <Text style={styles.visitMeta}>{revisitLabel(visit.revisit)}</Text>}
-    </View>
-  );
-}
-
-function dateLabel(iso: string): string {
-  const date = new Date(iso);
-  return `${date.getFullYear()}/${date.getMonth() + 1}/${date.getDate()}`;
-}
-
-function revisitLabel(revisit: Visit["revisit"]): string {
-  if (revisit === "yes") return "また行きたい";
-  if (revisit === "meh") return "うーん";
-  return "もういい";
-}
-
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: "#FFFFFF" },
   container: { padding: 20, gap: 20, paddingBottom: 24 },
@@ -341,11 +388,33 @@ const styles = StyleSheet.create({
   linkText: { fontSize: 14, color: "#1170C7", flexShrink: 1 },
   tagRow: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   badgeRow: { flexDirection: "row", gap: 10, marginTop: 8 },
+  statusBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    borderRadius: 999,
+    paddingVertical: 5,
+    paddingHorizontal: 12,
+  },
+  statusBadgeHof: { backgroundColor: "#FEF3C7" },
+  statusBadgeVisited: { backgroundColor: "#D1FAE5" },
+  statusBadgeLabel: { fontSize: 13, fontWeight: "700" },
   ratingRow: { gap: 6, marginTop: 8 },
   label: { fontSize: 13, color: "#6B7280", fontWeight: "700" },
+  valueMuted: { fontSize: 14, color: "#9CA3AF" },
   section: { gap: 10 },
   sectionTitle: { fontSize: 18, fontWeight: "800" },
   body: { fontSize: 14, color: "#4B5563", lineHeight: 21 },
+  memoBox: { backgroundColor: "#F9FAFB", borderRadius: 12, padding: 14 },
+  memoText: { fontSize: 14, color: "#374151", lineHeight: 20 },
+  moreLink: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 4,
+    paddingVertical: 6,
+  },
+  moreLinkText: { fontSize: 14, fontWeight: "600", color: "#1170C7" },
   manageList: {
     borderWidth: 1,
     borderColor: "#E5E7EB",
@@ -364,11 +433,33 @@ const styles = StyleSheet.create({
   manageRowPressed: { backgroundColor: "#F9FAFB" },
   manageRowDisabled: { opacity: 0.5 },
   manageLabel: { flex: 1, fontSize: 15, fontWeight: "600" },
-  visitRow: { backgroundColor: "#F9FAFB", borderRadius: 12, padding: 14, gap: 6 },
-  visitHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  visitDate: { fontSize: 14, color: "#374151", fontWeight: "800" },
-  visitMeta: { fontSize: 13, color: "#6B7280" },
-  visitMemo: { fontSize: 14, color: "#374151", lineHeight: 20 },
+  menuBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.2)",
+    alignItems: "flex-end",
+    paddingTop: 56,
+    paddingRight: 12,
+  },
+  menu: {
+    backgroundColor: "#FFFFFF",
+    borderRadius: 12,
+    paddingVertical: 4,
+    minWidth: 220,
+    shadowColor: "#000000",
+    shadowOpacity: 0.15,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 6,
+  },
+  menuItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+  },
+  menuItemPressed: { backgroundColor: "#F9FAFB" },
+  menuItemLabel: { fontSize: 15, fontWeight: "600" },
   bottomBar: {
     flexDirection: "row",
     gap: 10,

@@ -69,6 +69,10 @@ function RootLayoutNav() {
           name="visit-form"
           options={{ headerShown: true, title: "訪問記録", presentation: "modal" }}
         />
+        <Stack.Screen
+          name="restaurant-visits"
+          options={{ headerShown: true, title: "訪問履歴" }}
+        />
         <Stack.Screen name="decide/gacha" options={{ headerShown: true, title: "ガチャ" }} />
         <Stack.Screen name="decide/swipe" options={{ headerShown: true, title: "スワイプ" }} />
         <Stack.Screen name="decide/together" options={{ headerShown: true, title: "みんなで" }} />
