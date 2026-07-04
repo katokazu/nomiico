@@ -190,6 +190,7 @@ CSV 一括取り込みの単位（[csv-import](../specs/csv-import.md)）。Undo
 インデックス `idx_sessions_owner_status` (owner_id, status)。
 
 - **記録うながし**の検出: `status = completed` かつ `decided_restaurant_id` 有り かつ `record_prompt_dismissed_at` が NULL かつ当該セッションを参照する `visits` が無いもの。`visits.decision_session_id` で結ぶ。
+- `decided_restaurant_id` の FK は ON DELETE 指定なし（NO ACTION）。店舗の物理削除時は Repository の `delete` が先に参照を NULL へ外す（セッション自体は決定履歴として残す）。
 - 回し決め（vote/ranking）は単一端末・同期不要のため MVP 対象。参加者個人の識別子は持たず、集計のみ保持する（[decision-session model](../domain-models/decision-session.md)）。
 
 ### decision_candidates

@@ -18,7 +18,7 @@ describe("SqliteTagRepository", () => {
     };
   }
 
-  it("seeds system tag presets and is idempotent", async () => {
+  it("seeds only situation (scene) presets and is idempotent", async () => {
     const { tags } = await makeRepos();
     await tags.seedSystemTags();
     await tags.seedSystemTags();
@@ -26,16 +26,35 @@ describe("SqliteTagRepository", () => {
     const all = await tags.listTags();
     expect(all.length).toBeGreaterThan(0);
     expect(all.every((tag) => tag.isSystem)).toBe(true);
+    // 汎用タグ(雰囲気/特徴/料理/季節)のプリセットは廃止済み。シーンのみシードする。
+    expect(all.every((tag) => tag.category === "situation")).toBe(true);
     const names = all.map((tag) => tag.name);
     expect(new Set(names).size).toBe(names.length);
-    const situationNames = all.filter((tag) => tag.category === "situation").map((tag) => tag.name);
-    expect(situationNames).toHaveLength(7);
-    expect(situationNames).toEqual(
+    expect(names).toHaveLength(7);
+    expect(names).toEqual(
       expect.arrayContaining(["商談", "デート", "友人", "家族", "記念日", "宴会", "一人で"]),
     );
     expect(all.find((tag) => tag.name === "商談")?.icon).toBe("briefcase");
     expect(all.find((tag) => tag.name === "商談")?.color).toBe("#64748B");
     expect(all.find((tag) => tag.name === "宴会")?.icon).toBe("beer");
+  });
+
+  it("removes obsolete non-situation system presets unless they are in use", async () => {
+    const { db, tags, restaurants } = await makeRepos();
+    // 旧バージョンのシード状態を再現する。
+    const now = new Date().toISOString();
+    await db.insert(tagsTable).values([
+      { id: "obsolete-unused", ownerId: TEST_OWNER_ID, name: "静か", category: "atmosphere", isSystem: 1, createdAt: now },
+      { id: "obsolete-used", ownerId: TEST_OWNER_ID, name: "個室", category: "feature", isSystem: 1, createdAt: now },
+    ]);
+    const restaurant = await restaurants.create({ name: "掃除テスト", sourceType: "manual" });
+    await tags.setRestaurantTags(restaurant.id, ["obsolete-used"]);
+
+    await tags.seedSystemTags();
+
+    const names = (await tags.listTags()).map((tag) => tag.name);
+    expect(names).not.toContain("静か");
+    expect(names).toContain("個室"); // 使用中はユーザーデータとして残す
   });
 
   it("migrates legacy emoji icons on system tags when re-seeded", async () => {

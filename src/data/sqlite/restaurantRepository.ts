@@ -12,7 +12,7 @@ import { normalizeUrl } from "@/domain/urlNormalize";
 
 import type { db as Database } from "./client";
 import { getOwnerId, type OwnerIdProvider } from "./ownerId";
-import { restaurantTags, restaurants } from "./schema";
+import { decisionSessions, restaurantTags, restaurants } from "./schema";
 import { toRestaurant, toRestaurantsWithTags, toRestaurantWithTags } from "./mappers";
 import { newId, nowIso } from "./util";
 
@@ -111,13 +111,13 @@ export class SqliteRestaurantRepository implements RestaurantRepository {
       values.sourceUrl = patch.sourceUrl;
       values.normalizedUrl = safeNormalizeUrl(patch.sourceUrl);
     }
-    // 任意メタ(画像/ジャンル/エリア/予算)はキーが渡されたら値で上書きし、undefinedならNULLへ
+    // 任意メタ(画像/ジャンル/エリア/住所/予算)はキーが渡されたら値で上書きし、undefinedならNULLへ
     // 戻す。編集フォームで「削除/未選択に戻す」を成立させるため(lastSuggestedAtと同じ規約)。
     if ("thumbnailUrl" in patch) values.thumbnailUrl = patch.thumbnailUrl ?? null;
     if ("genre" in patch) values.genre = patch.genre ?? null;
     if ("area" in patch) values.area = patch.area ?? null;
     if (patch.nearestStation !== undefined) values.nearestStation = patch.nearestStation;
-    if (patch.address !== undefined) values.address = patch.address;
+    if ("address" in patch) values.address = patch.address ?? null;
     if ("priceRange" in patch) values.priceRange = patch.priceRange ?? null;
     if (patch.desireLevel !== undefined) values.desireLevel = patch.desireLevel;
     if (patch.favoriteLevel !== undefined) values.favoriteLevel = patch.favoriteLevel;
@@ -153,6 +153,17 @@ export class SqliteRestaurantRepository implements RestaurantRepository {
 
   async delete(id: string): Promise<void> {
     const ownerId = await this.ownerId();
+    // decision_sessions.decided_restaurant_idはON DELETE指定なし(NO ACTION)のため、
+    // 先に参照を外さないとFK制約で削除が失敗する。セッション自体は決定履歴として残す。
+    await this.db
+      .update(decisionSessions)
+      .set({ decidedRestaurantId: null })
+      .where(
+        and(
+          eq(decisionSessions.ownerId, ownerId),
+          eq(decisionSessions.decidedRestaurantId, id),
+        ),
+      );
     await this.db
       .delete(restaurants)
       .where(and(eq(restaurants.id, id), eq(restaurants.ownerId, ownerId)));

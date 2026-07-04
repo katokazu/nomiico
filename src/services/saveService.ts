@@ -64,6 +64,7 @@ export interface ManualFormInput {
   visited?: boolean;
   genre?: string;
   area?: string;
+  address?: string;
   priceRange?: string; // 固定選択の正準値 (src/domain/priceRange.ts)
 }
 
@@ -73,7 +74,7 @@ function validatedManualPatch(input: ManualFormInput) {
     throw new ValidationError("店名を入力してください");
   }
   const sourceUrl = input.sourceUrl?.trim() || undefined;
-  // thumbnailUrl/genre/area/priceRangeは空でもキーごと渡す(undefined=クリア。
+  // thumbnailUrl/genre/area/address/priceRangeは空でもキーごと渡す(undefined=クリア。
   // RestaurantRepository.updateのNULL上書き規約)。
   return {
     name,
@@ -86,6 +87,7 @@ function validatedManualPatch(input: ManualFormInput) {
     visited: input.visited,
     genre: input.genre?.trim() || undefined,
     area: input.area?.trim() || undefined,
+    address: input.address?.trim() || undefined,
     priceRange: input.priceRange?.trim() || undefined,
   };
 }
@@ -108,6 +110,7 @@ export async function saveManual(
   const hasExtras =
     patch.genre !== undefined ||
     patch.area !== undefined ||
+    patch.address !== undefined ||
     patch.priceRange !== undefined ||
     patch.favoriteLevel !== undefined ||
     patch.hallOfFame !== undefined ||
@@ -116,6 +119,7 @@ export async function saveManual(
     return restaurantRepository.update(created.id, {
       genre: patch.genre,
       area: patch.area,
+      address: patch.address,
       priceRange: patch.priceRange,
       favoriteLevel: patch.favoriteLevel,
       hallOfFame: patch.hallOfFame,

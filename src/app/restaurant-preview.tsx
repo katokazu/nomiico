@@ -75,7 +75,7 @@ export default function RestaurantPreviewScreen() {
         <View style={styles.ratingRow}>
           <Text style={styles.label}>お気に入り度</Text>
           {restaurant.favoriteLevel > 0 ? (
-            <StarRating value={restaurant.favoriteLevel} size={18} />
+            <StarRating value={restaurant.favoriteLevel} size={18} symbol="heart" />
           ) : (
             <Text style={styles.valueMuted}>未評価</Text>
           )}

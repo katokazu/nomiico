@@ -26,6 +26,9 @@ interface TagSelectorProps {
   creating: boolean;
 }
 
+/** 未選択タグの同時表示上限。タグが増えても画面を占有しないよう、残りは検索で辿り着く。 */
+const MAX_UNSELECTED_VISIBLE = 10;
+
 /**
  * 検索と追加を兼ねるタグ選択UI (docs/specs/home-and-decision-ux.md #手動登録編集フォーム)。
  * タグが増えても検索で辿り着ける。検索に一致するタグが無ければその場で
@@ -41,12 +44,17 @@ export function TagSelector({ tags, selectedIds, onToggle, onCreate, creating }:
   const exactMatch = tags.some((tag) => tag.name === trimmedQuery);
 
   // 選択中は検索に一致しなくても常に表示し、解除できるようにする。
-  const visibleTags = useMemo(() => {
+  // 未選択は最大MAX_UNSELECTED_VISIBLE件まで表示し、あふれた分は件数だけ知らせる。
+  const { visibleTags, hiddenCount } = useMemo(() => {
     const selected = tags.filter((tag) => selectedIds.includes(tag.id));
     const unselectedMatched = tags.filter(
       (tag) => !selectedIds.includes(tag.id) && (!trimmedQuery || tag.name.includes(trimmedQuery)),
     );
-    return [...selected, ...unselectedMatched];
+    const limited = unselectedMatched.slice(0, MAX_UNSELECTED_VISIBLE);
+    return {
+      visibleTags: [...selected, ...limited],
+      hiddenCount: unselectedMatched.length - limited.length,
+    };
   }, [tags, selectedIds, trimmedQuery]);
 
   const resetCreator = () => {
@@ -91,6 +99,10 @@ export function TagSelector({ tags, selectedIds, onToggle, onCreate, creating }:
           </Pressable>
         )}
       </View>
+
+      {hiddenCount > 0 && (
+        <Text style={styles.emptyHint}>他{hiddenCount}件のタグは検索で絞り込むと表示されます。</Text>
+      )}
 
       {!!trimmedQuery && visibleTags.length === 0 && !creatorOpen && (
         <Text style={styles.emptyHint}>一致するタグがありません。上のボタンから作成できます。</Text>

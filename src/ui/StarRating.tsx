@@ -5,27 +5,49 @@ interface StarRatingProps {
   onChange?: (value: number) => void; // 省略時は表示のみ
   size?: number;
   allowClear?: boolean; // trueなら現在値をもう一度タップで0(未評価)へ戻せる
+  symbol?: "star" | "heart"; // 行きたい度=star、お気に入り度=heart
 }
 
-/** 行きたい度/お気に入り度(1..5)の表示/変更 (docs/specs/save-flow.md #保存完了画面, #手動登録編集フォーム)。 */
-export function StarRating({ value, onChange, size = 24, allowClear = false }: StarRatingProps) {
-  const stars = [1, 2, 3, 4, 5];
+const SYMBOLS = {
+  star: { on: "★", off: "☆", onColor: "#F59E0B", offColor: "#D1D5DB" },
+  heart: { on: "♥", off: "♡", onColor: "#EF4444", offColor: "#D1D5DB" },
+} as const;
+
+/** 行きたい度(★)/お気に入り度(♥)の表示/変更 (docs/specs/save-flow.md #保存完了画面, #手動登録編集フォーム)。 */
+export function StarRating({
+  value,
+  onChange,
+  size = 24,
+  allowClear = false,
+  symbol = "star",
+}: StarRatingProps) {
+  const steps = [1, 2, 3, 4, 5];
+  const glyphs = SYMBOLS[symbol];
+
+  const glyph = (step: number) => (
+    <Text
+      style={{
+        fontSize: size,
+        color: step <= value ? glyphs.onColor : glyphs.offColor,
+      }}
+    >
+      {step <= value ? glyphs.on : glyphs.off}
+    </Text>
+  );
 
   return (
     <View style={styles.row}>
-      {stars.map((star) =>
+      {steps.map((step) =>
         onChange ? (
           <Pressable
-            key={star}
-            onPress={() => onChange(allowClear && star === value ? 0 : star)}
+            key={step}
+            onPress={() => onChange(allowClear && step === value ? 0 : step)}
             hitSlop={4}
           >
-            <Text style={{ fontSize: size }}>{star <= value ? "★" : "☆"}</Text>
+            {glyph(step)}
           </Pressable>
         ) : (
-          <Text key={star} style={{ fontSize: size }}>
-            {star <= value ? "★" : "☆"}
-          </Text>
+          <View key={step}>{glyph(step)}</View>
         ),
       )}
     </View>
