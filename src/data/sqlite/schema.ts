@@ -33,6 +33,7 @@ export const userSettings = sqliteTable("user_settings", {
   notifyMaxPerDay: integer("notify_max_per_day").notNull().default(1),
   resurfaceAfterDays: integer("resurface_after_days").notNull().default(90),
   notifPermissionStatus: text("notif_permission_status").notNull().default("unasked"),
+  presetsSeededAt: text("presets_seeded_at"),
   updatedAt: text("updated_at").notNull(),
 });
 
