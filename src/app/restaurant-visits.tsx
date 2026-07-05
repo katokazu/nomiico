@@ -4,6 +4,7 @@ import { ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { localSqliteRepository } from "@/data/sqlite";
 import { VisitCard } from "@/ui/VisitCard";
+import { themedStyles } from "@/ui/theme";
 
 /**
  * 訪問履歴の全件一覧。店舗詳細は直近数件のみなので、それ以上はここで見る。
@@ -43,9 +44,11 @@ export default function RestaurantVisitsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { padding: 20, gap: 12, paddingBottom: 32 },
-  header: { gap: 2, marginBottom: 4 },
-  title: { fontSize: 20, fontWeight: "800" },
-  count: { fontSize: 13, color: "#6B7280" },
-});
+const styles = themedStyles((c) =>
+  StyleSheet.create({
+    container: { padding: 20, gap: 12, paddingBottom: 32 },
+    header: { gap: 2, marginBottom: 4 },
+    title: { fontSize: 20, fontWeight: "800", color: c.ink },
+    count: { fontSize: 13, color: c.sub },
+  }),
+);

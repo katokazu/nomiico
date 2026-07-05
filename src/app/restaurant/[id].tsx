@@ -5,7 +5,7 @@ import { Stack, router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
-import { colors } from "@/ui/theme";
+import { colors, themedStyles } from "@/ui/theme";
 
 import { localSqliteRepository } from "@/data/sqlite";
 import type { Restaurant } from "@/domain/models";
@@ -141,7 +141,7 @@ export default function RestaurantDetailScreen() {
         options={{
           headerRight: () => (
             <Pressable onPress={() => setMenuVisible(true)} hitSlop={10}>
-              <Ionicons name="ellipsis-horizontal" size={22} color="#374151" />
+              <Ionicons name="ellipsis-horizontal" size={22} color={colors.body} />
             </Pressable>
           ),
         }}
@@ -172,7 +172,7 @@ export default function RestaurantDetailScreen() {
           {!!meta && <Text style={styles.meta}>{meta}</Text>}
           {!!restaurant.address && (
             <View style={styles.infoRow}>
-              <Ionicons name="location-outline" size={16} color="#6B7280" />
+              <Ionicons name="location-outline" size={16} color={colors.sub} />
               <Text style={styles.infoText}>{restaurant.address}</Text>
             </View>
           )}
@@ -226,8 +226,8 @@ export default function RestaurantDetailScreen() {
               )}
               {restaurant.visited && (
                 <View style={[styles.statusBadge, styles.statusBadgeVisited]}>
-                  <Ionicons name="checkmark-circle" size={14} color="#059669" />
-                  <Text style={[styles.statusBadgeLabel, { color: "#047857" }]}>訪問済み</Text>
+                  <Ionicons name="checkmark-circle" size={14} color={colors.success} />
+                  <Text style={[styles.statusBadgeLabel, { color: colors.successDeep }]}>訪問済み</Text>
                 </View>
               )}
             </View>
@@ -260,7 +260,15 @@ export default function RestaurantDetailScreen() {
           {recentVisits.length === 0 ? (
             <Text style={styles.body}>まだ訪問記録はありません。</Text>
           ) : (
-            recentVisits.map((visit) => <VisitCard key={visit.id} visit={visit} />)
+            recentVisits.map((visit) => (
+              <VisitCard
+                key={visit.id}
+                visit={visit}
+                onPress={() =>
+                  router.push({ pathname: "/visit-form" as never, params: { visitId: visit.id } })
+                }
+              />
+            ))
           )}
           {hiddenVisitCount > 0 && (
             <Pressable
@@ -293,7 +301,7 @@ export default function RestaurantDetailScreen() {
             <ManageRow
               icon="trash-outline"
               label="このお店を削除"
-              color="#DC2626"
+              color={colors.danger}
               onPress={confirmDelete}
               disabled={deleteMutation.isPending}
               last
@@ -348,7 +356,7 @@ function HeaderMenu({
     icon: React.ComponentProps<typeof Ionicons>["name"],
     label: string,
     onPress: () => void,
-    color = "#374151",
+    color = colors.body,
   ) => (
     <Pressable
       style={({ pressed }) => [styles.menuItem, pressed && styles.menuItemPressed]}
@@ -372,7 +380,7 @@ function HeaderMenu({
             archived ? "アーカイブから戻す" : "アーカイブする",
             onArchive,
           )}
-          {item("trash-outline", "このお店を削除", onDelete, "#DC2626")}
+          {item("trash-outline", "このお店を削除", onDelete, colors.danger)}
         </View>
       </Pressable>
     </Modal>
@@ -383,7 +391,7 @@ function HeaderMenu({
 function ManageRow({
   icon,
   label,
-  color = "#374151",
+  color = colors.body,
   onPress,
   disabled = false,
   last = false,
@@ -408,107 +416,109 @@ function ManageRow({
     >
       <Ionicons name={icon} size={20} color={color} />
       <Text style={[styles.manageLabel, { color }]}>{label}</Text>
-      <Ionicons name="chevron-forward" size={16} color="#9CA3AF" />
+      <Ionicons name="chevron-forward" size={16} color={colors.faint} />
     </Pressable>
   );
 }
 
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: "#FFFFFF" },
-  container: { padding: 20, gap: 20, paddingBottom: 24 },
-  empty: { flex: 1, padding: 20, justifyContent: "center" },
-  emptyText: { fontSize: 14, color: "#6B7280", textAlign: "center" },
-  image: { width: "100%", height: 200, borderRadius: 16, backgroundColor: "#E5E7EB" },
-  header: { gap: 8 },
-  titleRow: { flexDirection: "row", alignItems: "center", gap: 8 },
-  title: { fontSize: 26, fontWeight: "800", flexShrink: 1 },
-  titleMapIcon: { marginTop: 4 },
-  meta: { fontSize: 14, color: "#6B7280" },
-  infoRow: { flexDirection: "row", alignItems: "center", gap: 6 },
-  infoText: { fontSize: 14, color: "#374151", flexShrink: 1 },
-  linkText: { fontSize: 14, color: colors.primaryDark, flexShrink: 1 },
-  tagRow: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
-  badgeRow: { flexDirection: "row", gap: 10, marginTop: 8 },
-  statusBadge: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    borderRadius: 999,
-    paddingVertical: 5,
-    paddingHorizontal: 12,
-  },
-  statusBadgeHof: { backgroundColor: "#FEF3C7" },
-  statusBadgeVisited: { backgroundColor: "#D1FAE5" },
-  statusBadgeLabel: { fontSize: 13, fontWeight: "700" },
-  ratingRow: { gap: 6, marginTop: 8 },
-  label: { fontSize: 13, color: "#6B7280", fontWeight: "700" },
-  valueMuted: { fontSize: 14, color: "#9CA3AF" },
-  section: { gap: 10 },
-  sectionTitle: { fontSize: 18, fontWeight: "800" },
-  body: { fontSize: 14, color: "#4B5563", lineHeight: 21 },
-  memoBox: { backgroundColor: "#F9FAFB", borderRadius: 12, padding: 14 },
-  memoText: { fontSize: 14, color: "#374151", lineHeight: 20 },
-  moreLink: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 4,
-    paddingVertical: 6,
-  },
-  moreLinkText: { fontSize: 14, fontWeight: "600", color: colors.primaryDark },
-  manageList: {
-    borderWidth: 1,
-    borderColor: "#E5E7EB",
-    borderRadius: 12,
-    backgroundColor: "#FFFFFF",
-    overflow: "hidden",
-  },
-  manageRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 14,
-  },
-  manageRowBorder: { borderBottomWidth: 1, borderBottomColor: "#F3F4F6" },
-  manageRowPressed: { backgroundColor: "#F9FAFB" },
-  manageRowDisabled: { opacity: 0.5 },
-  manageLabel: { flex: 1, fontSize: 15, fontWeight: "600" },
-  menuBackdrop: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.2)",
-    alignItems: "flex-end",
-    paddingTop: 56,
-    paddingRight: 12,
-  },
-  menu: {
-    backgroundColor: "#FFFFFF",
-    borderRadius: 12,
-    paddingVertical: 4,
-    minWidth: 220,
-    shadowColor: "#000000",
-    shadowOpacity: 0.15,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 6,
-  },
-  menuItem: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-  },
-  menuItemPressed: { backgroundColor: "#F9FAFB" },
-  menuItemLabel: { fontSize: 15, fontWeight: "600" },
-  bottomBar: {
-    flexDirection: "row",
-    gap: 10,
-    padding: 16,
-    paddingBottom: 20,
-    borderTopWidth: 1,
-    borderTopColor: "#E5E7EB",
-    backgroundColor: "#FFFFFF",
-  },
-  bottomButton: { flex: 1 },
-});
+const styles = themedStyles((c) =>
+  StyleSheet.create({
+    screen: { flex: 1, backgroundColor: c.surface },
+    container: { padding: 20, gap: 20, paddingBottom: 24 },
+    empty: { flex: 1, padding: 20, justifyContent: "center" },
+    emptyText: { fontSize: 14, color: c.sub, textAlign: "center" },
+    image: { width: "100%", height: 200, borderRadius: 16, backgroundColor: c.surfaceAlt },
+    header: { gap: 8 },
+    titleRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+    title: { fontSize: 26, fontWeight: "800", flexShrink: 1, color: c.ink },
+    titleMapIcon: { marginTop: 4 },
+    meta: { fontSize: 14, color: c.sub },
+    infoRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+    infoText: { fontSize: 14, color: c.body, flexShrink: 1 },
+    linkText: { fontSize: 14, color: c.primaryDark, flexShrink: 1 },
+    tagRow: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+    badgeRow: { flexDirection: "row", gap: 10, marginTop: 8 },
+    statusBadge: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 5,
+      borderRadius: 999,
+      paddingVertical: 5,
+      paddingHorizontal: 12,
+    },
+    statusBadgeHof: { backgroundColor: c.goldSoft },
+    statusBadgeVisited: { backgroundColor: c.successSoft },
+    statusBadgeLabel: { fontSize: 13, fontWeight: "700" },
+    ratingRow: { gap: 6, marginTop: 8 },
+    label: { fontSize: 13, color: c.sub, fontWeight: "700" },
+    valueMuted: { fontSize: 14, color: c.faint },
+    section: { gap: 10 },
+    sectionTitle: { fontSize: 18, fontWeight: "800", color: c.ink },
+    body: { fontSize: 14, color: c.body, lineHeight: 21 },
+    memoBox: { backgroundColor: c.surfaceAlt, borderRadius: 12, padding: 14 },
+    memoText: { fontSize: 14, color: c.body, lineHeight: 20 },
+    moreLink: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 4,
+      paddingVertical: 6,
+    },
+    moreLinkText: { fontSize: 14, fontWeight: "600", color: c.primaryDark },
+    manageList: {
+      borderWidth: 1,
+      borderColor: c.border,
+      borderRadius: 12,
+      backgroundColor: c.surface,
+      overflow: "hidden",
+    },
+    manageRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 10,
+      paddingHorizontal: 14,
+      paddingVertical: 14,
+    },
+    manageRowBorder: { borderBottomWidth: 1, borderBottomColor: c.surfaceAlt },
+    manageRowPressed: { backgroundColor: c.surfaceAlt },
+    manageRowDisabled: { opacity: 0.5 },
+    manageLabel: { flex: 1, fontSize: 15, fontWeight: "600" },
+    menuBackdrop: {
+      flex: 1,
+      backgroundColor: "rgba(0,0,0,0.2)",
+      alignItems: "flex-end",
+      paddingTop: 56,
+      paddingRight: 12,
+    },
+    menu: {
+      backgroundColor: c.surface,
+      borderRadius: 12,
+      paddingVertical: 4,
+      minWidth: 220,
+      shadowColor: "#000000",
+      shadowOpacity: 0.15,
+      shadowRadius: 12,
+      shadowOffset: { width: 0, height: 4 },
+      elevation: 6,
+    },
+    menuItem: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 10,
+      paddingHorizontal: 16,
+      paddingVertical: 12,
+    },
+    menuItemPressed: { backgroundColor: c.surfaceAlt },
+    menuItemLabel: { fontSize: 15, fontWeight: "600" },
+    bottomBar: {
+      flexDirection: "row",
+      gap: 10,
+      padding: 16,
+      paddingBottom: 20,
+      borderTopWidth: 1,
+      borderTopColor: c.border,
+      backgroundColor: c.surface,
+    },
+    bottomButton: { flex: 1 },
+  }),
+);

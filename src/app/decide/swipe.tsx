@@ -19,7 +19,7 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 
-import { cardSurface, hofSurface } from "@/ui/theme";
+import { cardSurface, colors, hofSurface, themedStyles } from "@/ui/theme";
 
 import { SWIPE_QUEUE_LIMIT } from "@/config/scoring";
 import { localSqliteRepository } from "@/data/sqlite";
@@ -387,10 +387,10 @@ function SwipeableCard({
           <SwipeCardContent restaurant={restaurant} />
         </Pressable>
         <Animated.View style={[styles.swipeBadge, styles.swipeBadgeKeep, keepBadgeStyle]}>
-          <Text style={[styles.swipeBadgeLabel, { color: "#059669" }]}>候補にする</Text>
+          <Text style={[styles.swipeBadgeLabel, { color: colors.success }]}>候補にする</Text>
         </Animated.View>
         <Animated.View style={[styles.swipeBadge, styles.swipeBadgeReject, rejectBadgeStyle]}>
-          <Text style={[styles.swipeBadgeLabel, { color: "#DC2626" }]}>今回は違う</Text>
+          <Text style={[styles.swipeBadgeLabel, { color: colors.danger }]}>今回は違う</Text>
         </Animated.View>
       </Animated.View>
     </GestureDetector>
@@ -464,101 +464,103 @@ function openPreview(restaurantId: string) {
 function PreviewLink({ restaurantId }: { restaurantId: string }) {
   return (
     <Pressable onPress={() => openPreview(restaurantId)} hitSlop={10}>
-      <Ionicons name="information-circle-outline" size={22} color="#9CA3AF" />
+      <Ionicons name="information-circle-outline" size={22} color={colors.faint} />
     </Pressable>
   );
 }
 
-const styles = StyleSheet.create({
-  screen: { flex: 1 },
-  flex: { flex: 1 },
-  container: { flex: 1, padding: 20, gap: 14 },
-  emptyContainer: { flex: 1, padding: 20, gap: 16, justifyContent: "center" },
-  deck: { flex: 1 },
-  deckTop: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 },
-  deckBehind: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    transform: [{ scale: 0.96 }],
-    opacity: 0.6,
-  },
-  tallCard: {
-    flex: 1,
-    backgroundColor: "#FFFFFF",
-    borderRadius: 20,
-    overflow: "hidden",
-    shadowColor: "#000000",
-    shadowOpacity: 0.12,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 4,
-  },
-  tallCardImage: { flex: 1, width: "100%" },
-  swipeBadge: {
-    position: "absolute",
-    top: 24,
-    borderWidth: 3,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    backgroundColor: "rgba(255,255,255,0.9)",
-  },
-  swipeBadgeKeep: {
-    left: 20,
-    borderColor: "#059669",
-    transform: [{ rotate: "-12deg" }],
-  },
-  swipeBadgeReject: {
-    right: 20,
-    borderColor: "#DC2626",
-    transform: [{ rotate: "12deg" }],
-  },
-  swipeBadgeLabel: { fontSize: 18, fontWeight: "800" },
-  swipeHint: { fontSize: 12, color: "#9CA3AF", textAlign: "center" },
-  listContainer: { padding: 20, gap: 12, paddingBottom: 32 },
-  progressRow: { flexDirection: "row", justifyContent: "space-between" },
-  progress: { fontSize: 13, fontWeight: "700", color: "#374151" },
-  keptCount: { fontSize: 13, color: "#6B7280" },
-  title: { fontSize: 20, fontWeight: "800" },
-  body: { fontSize: 13, color: "#6B7280" },
-  card: {
-    backgroundColor: "#FFFFFF",
-    borderRadius: 20,
-    overflow: "hidden",
-    shadowColor: "#000000",
-    shadowOpacity: 0.12,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 4,
-  },
-  cardImage: { height: 150, width: "100%" },
-  cardBody: { padding: 18, gap: 8 },
-  cardTitleLine: { flexDirection: "row", alignItems: "center", gap: 8 },
-  cardName: { fontSize: 24, fontWeight: "800", flexShrink: 1 },
-  cardMeta: { fontSize: 13, color: "#6B7280" },
-  tags: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 6 },
-  actions: { gap: 10 },
-  swipeButtons: { flexDirection: "row", gap: 10 },
-  swipeButton: { flex: 1 },
-  linkRow: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", columnGap: 24 },
-  link: { alignSelf: "center", paddingVertical: 6 },
-  linkText: { fontSize: 14, fontWeight: "600", color: "#6B7280" },
-  finalistRow: {
-    ...cardSurface,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    borderRadius: 14,
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-  },
-  finalistThumb: { width: 48, height: 48, borderRadius: 10, backgroundColor: "#E5E7EB" },
-  finalistBody: { flex: 1, gap: 4 },
-  finalistTitleLine: { flexDirection: "row", alignItems: "center", gap: 6 },
-  finalistName: { fontSize: 16, fontWeight: "700", flexShrink: 1 },
-  finalistMeta: { fontSize: 12, color: "#6B7280" },
-  rowHof: { ...hofSurface },
-});
+const styles = themedStyles((c) =>
+  StyleSheet.create({
+    screen: { flex: 1 },
+    flex: { flex: 1 },
+    container: { flex: 1, padding: 20, gap: 14 },
+    emptyContainer: { flex: 1, padding: 20, gap: 16, justifyContent: "center" },
+    deck: { flex: 1 },
+    deckTop: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 },
+    deckBehind: {
+      position: "absolute",
+      top: 0,
+      left: 0,
+      right: 0,
+      bottom: 0,
+      transform: [{ scale: 0.96 }],
+      opacity: 0.6,
+    },
+    tallCard: {
+      flex: 1,
+      backgroundColor: c.surface,
+      borderRadius: 20,
+      overflow: "hidden",
+      shadowColor: "#000000",
+      shadowOpacity: 0.12,
+      shadowRadius: 16,
+      shadowOffset: { width: 0, height: 8 },
+      elevation: 4,
+    },
+    tallCardImage: { flex: 1, width: "100%" },
+    swipeBadge: {
+      position: "absolute",
+      top: 24,
+      borderWidth: 3,
+      borderRadius: 10,
+      paddingHorizontal: 12,
+      paddingVertical: 6,
+      backgroundColor: "rgba(255,255,255,0.9)",
+    },
+    swipeBadgeKeep: {
+      left: 20,
+      borderColor: c.success,
+      transform: [{ rotate: "-12deg" }],
+    },
+    swipeBadgeReject: {
+      right: 20,
+      borderColor: c.danger,
+      transform: [{ rotate: "12deg" }],
+    },
+    swipeBadgeLabel: { fontSize: 18, fontWeight: "800" },
+    swipeHint: { fontSize: 12, color: c.faint, textAlign: "center" },
+    listContainer: { padding: 20, gap: 12, paddingBottom: 32 },
+    progressRow: { flexDirection: "row", justifyContent: "space-between" },
+    progress: { fontSize: 13, fontWeight: "700", color: c.body },
+    keptCount: { fontSize: 13, color: c.sub },
+    title: { fontSize: 20, fontWeight: "800", color: c.ink },
+    body: { fontSize: 13, color: c.sub },
+    card: {
+      backgroundColor: c.surface,
+      borderRadius: 20,
+      overflow: "hidden",
+      shadowColor: "#000000",
+      shadowOpacity: 0.12,
+      shadowRadius: 16,
+      shadowOffset: { width: 0, height: 8 },
+      elevation: 4,
+    },
+    cardImage: { height: 150, width: "100%" },
+    cardBody: { padding: 18, gap: 8 },
+    cardTitleLine: { flexDirection: "row", alignItems: "center", gap: 8 },
+    cardName: { fontSize: 24, fontWeight: "800", flexShrink: 1, color: c.ink },
+    cardMeta: { fontSize: 13, color: c.sub },
+    tags: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 6 },
+    actions: { gap: 10 },
+    swipeButtons: { flexDirection: "row", gap: 10 },
+    swipeButton: { flex: 1 },
+    linkRow: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", columnGap: 24 },
+    link: { alignSelf: "center", paddingVertical: 6 },
+    linkText: { fontSize: 14, fontWeight: "600", color: c.sub },
+    finalistRow: {
+      ...cardSurface(c),
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 10,
+      borderRadius: 14,
+      paddingVertical: 14,
+      paddingHorizontal: 16,
+    },
+    finalistThumb: { width: 48, height: 48, borderRadius: 10, backgroundColor: c.surfaceAlt },
+    finalistBody: { flex: 1, gap: 4 },
+    finalistTitleLine: { flexDirection: "row", alignItems: "center", gap: 6 },
+    finalistName: { fontSize: 16, fontWeight: "700", flexShrink: 1, color: c.ink },
+    finalistMeta: { fontSize: 12, color: c.sub },
+    rowHof: { ...hofSurface(c) },
+  }),
+);

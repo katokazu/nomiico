@@ -6,6 +6,7 @@ import { Text, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 
 import { bootstrapDatabase } from "@/data/sqlite/bootstrap";
+import { loadPersistedThemeMode, ThemeProvider } from "@/ui/ThemeContext";
 import { colors } from "@/ui/theme";
 
 const queryClient = new QueryClient();
@@ -33,7 +34,7 @@ function RootLayoutNav() {
   const { hasShareIntent } = useShareIntentContext();
 
   useEffect(() => {
-    bootstrapDatabase()
+    Promise.all([bootstrapDatabase(), loadPersistedThemeMode()])
       .then(() => setState("ready"))
       .catch(() => setState("error"));
   }, []);
@@ -54,6 +55,19 @@ function RootLayoutNav() {
 
   return (
     <QueryClientProvider client={queryClient}>
+      <ThemeProvider>
+        <AppStack />
+      </ThemeProvider>
+    </QueryClientProvider>
+  );
+}
+
+/**
+ * Stack本体。screenOptionsのテーマ色をrender内で評価するため、
+ * ThemeProviderのremount配下に置く独立コンポーネントにする。
+ */
+function AppStack() {
+  return (
       <Stack
         screenOptions={{
           headerShown: false,
@@ -93,6 +107,5 @@ function RootLayoutNav() {
         <Stack.Screen name="decide/together" options={{ headerShown: true, title: "みんなで" }} />
         <Stack.Screen name="decide/result" options={{ headerShown: true, title: "決定" }} />
       </Stack>
-    </QueryClientProvider>
   );
 }

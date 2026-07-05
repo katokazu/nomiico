@@ -1,7 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Pressable, StyleSheet, Text } from "react-native";
 
-import { colors, radii } from "@/ui/theme";
+import { colors, radii, themedStyles } from "@/ui/theme";
 
 interface ButtonProps {
   label: string;
@@ -26,53 +26,55 @@ export function Button({ label, onPress, variant = "primary", icon, disabled = f
       ]}
     >
       {icon && (
-        <Ionicons name={icon} size={18} color={isPrimary ? "#FFFFFF" : colors.primary} />
+        <Ionicons name={icon} size={18} color={isPrimary ? colors.onPrimary : colors.primary} />
       )}
       <Text style={[styles.label, !isPrimary && styles.secondaryLabel]}>{label}</Text>
     </Pressable>
   );
 }
 
-const styles = StyleSheet.create({
-  base: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    paddingVertical: 14,
-    paddingHorizontal: 20,
-    borderRadius: radii.md,
-  },
-  primary: {
-    backgroundColor: colors.primary,
-    shadowColor: colors.primaryDark,
-    shadowOpacity: 0.28,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 3,
-  },
-  primaryPressed: {
-    backgroundColor: colors.primaryDark,
-    shadowOpacity: 0.1,
-    elevation: 1,
-  },
-  secondary: {
-    backgroundColor: colors.surface,
-    borderWidth: 1.5,
-    borderColor: colors.primaryBorder,
-  },
-  secondaryPressed: {
-    backgroundColor: colors.primarySoft,
-  },
-  disabled: {
-    opacity: 0.5,
-  },
-  label: {
-    color: "#FFFFFF",
-    fontSize: 16,
-    fontWeight: "700",
-  },
-  secondaryLabel: {
-    color: colors.primary,
-  },
-});
+const styles = themedStyles((c) =>
+  StyleSheet.create({
+    base: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 8,
+      paddingVertical: 14,
+      paddingHorizontal: 20,
+      borderRadius: radii.md,
+    },
+    primary: {
+      backgroundColor: c.primary,
+      shadowColor: c.primaryDark,
+      shadowOpacity: 0.28,
+      shadowRadius: 8,
+      shadowOffset: { width: 0, height: 4 },
+      elevation: 3,
+    },
+    primaryPressed: {
+      backgroundColor: c.primaryDark,
+      shadowOpacity: 0.1,
+      elevation: 1,
+    },
+    secondary: {
+      backgroundColor: c.surface,
+      borderWidth: 1.5,
+      borderColor: c.primaryBorder,
+    },
+    secondaryPressed: {
+      backgroundColor: c.primarySoft,
+    },
+    disabled: {
+      opacity: 0.5,
+    },
+    label: {
+      color: c.onPrimary,
+      fontSize: 16,
+      fontWeight: "700",
+    },
+    secondaryLabel: {
+      color: c.primary,
+    },
+  }),
+);

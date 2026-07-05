@@ -27,7 +27,7 @@ import { StarRating } from "@/ui/StarRating";
 import { TagChip } from "@/ui/TagChip";
 import { TagSelector, type CreateTagDraft } from "@/ui/TagSelector";
 import { ToggleBadge } from "@/ui/ToggleBadge";
-import { colors, radii } from "@/ui/theme";
+import { colors, radii, themedStyles } from "@/ui/theme";
 
 /**
  * 手動登録/編集の共通フォーム (docs/specs/home-and-decision-ux.md #手動登録編集フォーム)。
@@ -285,6 +285,7 @@ function RestaurantFormBody({
             value={name}
             onChangeText={setName}
             placeholder="例: 大衆酒場 ことぶき"
+            placeholderTextColor={colors.faint}
             autoFocus={!id}
           />
         </View>
@@ -298,6 +299,7 @@ function RestaurantFormBody({
             value={address}
             onChangeText={setAddress}
             placeholder="例: 東京都新宿区西新宿1-2-3"
+            placeholderTextColor={colors.faint}
           />
         </View>
 
@@ -314,6 +316,7 @@ function RestaurantFormBody({
                   setUrls((current) => current.map((item, i) => (i === index ? text : item)))
                 }
                 placeholder="https://… 共有元のリンク"
+                placeholderTextColor={colors.faint}
                 autoCapitalize="none"
                 autoCorrect={false}
                 keyboardType="url"
@@ -324,7 +327,7 @@ function RestaurantFormBody({
                   hitSlop={8}
                   style={styles.urlRemove}
                 >
-                  <Ionicons name="close-circle-outline" size={22} color="#9CA3AF" />
+                  <Ionicons name="close-circle-outline" size={22} color={colors.faint} />
                 </Pressable>
               )}
             </View>
@@ -460,6 +463,7 @@ function RestaurantFormBody({
             value={memo}
             onChangeText={setMemo}
             placeholder="おすすめメニュー、誰に教えてもらったかなど"
+            placeholderTextColor={colors.faint}
             multiline
           />
         </View>
@@ -501,7 +505,7 @@ function RestaurantFormBody({
             disabled={deleteMutation.isPending}
             hitSlop={8}
           >
-            <Ionicons name="trash-outline" size={16} color="#DC2626" />
+            <Ionicons name="trash-outline" size={16} color={colors.danger} />
             <Text style={styles.deleteLabel}>このお店を削除</Text>
           </Pressable>
         )}
@@ -510,60 +514,63 @@ function RestaurantFormBody({
   );
 }
 
-const styles = StyleSheet.create({
-  loading: { flex: 1, alignItems: "center", justifyContent: "center" },
-  flex: { flex: 1 },
-  container: { padding: 20, gap: 18 },
-  title: { fontSize: 20, fontWeight: "700" },
-  field: { gap: 8 },
-  label: { fontSize: 14, fontWeight: "600", color: "#374151" },
-  optional: { fontSize: 12, color: "#9CA3AF", fontWeight: "400" },
-  input: {
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radii.sm,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    fontSize: 15,
-    backgroundColor: colors.surface,
-  },
-  memo: { minHeight: 88, textAlignVertical: "top" },
-  urlRow: { flexDirection: "row", alignItems: "center", gap: 8 },
-  urlInput: { flex: 1 },
-  urlRemove: { padding: 2 },
-  urlAdd: { flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start" },
-  urlAddLabel: { fontSize: 14, fontWeight: "600", color: colors.primary },
-  chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  chip: {
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 999,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    backgroundColor: colors.surface,
-  },
-  chipOn: { backgroundColor: colors.primary, borderColor: colors.primary },
-  chipLabel: { fontSize: 13, color: "#374151" },
-  chipLabelOn: { color: "#FFFFFF", fontWeight: "600" },
-  toggleRow: { flexDirection: "row", gap: 12, justifyContent: "center" },
-  hint: { fontSize: 12, color: "#9CA3AF", lineHeight: 18 },
-  deleteLink: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-    paddingVertical: 8,
-  },
-  deleteLabel: { fontSize: 14, fontWeight: "600", color: colors.danger },
-  headerSave: {
-    backgroundColor: colors.primary,
-    paddingVertical: 6,
-    paddingHorizontal: 14,
-    borderRadius: 999,
-  },
-  headerSaveDisabled: { opacity: 0.5 },
-  headerSaveLabel: { fontSize: 14, fontWeight: "700", color: "#FFFFFF" },
-});
+const styles = themedStyles((c) =>
+  StyleSheet.create({
+    loading: { flex: 1, alignItems: "center", justifyContent: "center" },
+    flex: { flex: 1 },
+    container: { padding: 20, gap: 18 },
+    title: { fontSize: 20, fontWeight: "700", color: c.ink },
+    field: { gap: 8 },
+    label: { fontSize: 14, fontWeight: "600", color: c.body },
+    optional: { fontSize: 12, color: c.faint, fontWeight: "400" },
+    input: {
+      borderWidth: 1,
+      borderColor: c.border,
+      borderRadius: radii.sm,
+      paddingHorizontal: 14,
+      paddingVertical: 12,
+      fontSize: 15,
+      color: c.ink,
+      backgroundColor: c.surface,
+    },
+    memo: { minHeight: 88, textAlignVertical: "top" },
+    urlRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+    urlInput: { flex: 1 },
+    urlRemove: { padding: 2 },
+    urlAdd: { flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start" },
+    urlAddLabel: { fontSize: 14, fontWeight: "600", color: c.primary },
+    chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+    chip: {
+      borderWidth: 1,
+      borderColor: c.border,
+      borderRadius: 999,
+      paddingHorizontal: 14,
+      paddingVertical: 8,
+      backgroundColor: c.surface,
+    },
+    chipOn: { backgroundColor: c.primary, borderColor: c.primary },
+    chipLabel: { fontSize: 13, color: c.body },
+    chipLabelOn: { color: c.onPrimary, fontWeight: "600" },
+    toggleRow: { flexDirection: "row", gap: 12, justifyContent: "center" },
+    hint: { fontSize: 12, color: c.faint, lineHeight: 18 },
+    deleteLink: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 6,
+      paddingVertical: 8,
+    },
+    deleteLabel: { fontSize: 14, fontWeight: "600", color: c.danger },
+    headerSave: {
+      backgroundColor: c.primary,
+      paddingVertical: 6,
+      paddingHorizontal: 14,
+      borderRadius: 999,
+    },
+    headerSaveDisabled: { opacity: 0.5 },
+    headerSaveLabel: { fontSize: 14, fontWeight: "700", color: c.onPrimary },
+  }),
+);
 
 function sceneOrder(name: string): number {
   const index = SCENE_TAG_ORDER.indexOf(name);

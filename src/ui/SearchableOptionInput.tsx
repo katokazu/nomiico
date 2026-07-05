@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
-import { colors } from "@/ui/theme";
+import { colors, themedStyles } from "@/ui/theme";
 
 interface SearchableOptionInputProps {
   value: string;
@@ -39,6 +39,7 @@ export function SearchableOptionInput({
         value={value}
         onChangeText={onChange}
         placeholder={placeholder}
+        placeholderTextColor={colors.faint}
       />
       {suggestions.length > 0 && (
         <View style={styles.chips}>
@@ -60,26 +61,30 @@ export function SearchableOptionInput({
   );
 }
 
-const styles = StyleSheet.create({
-  container: { gap: 8 },
-  input: {
-    borderWidth: 1,
-    borderColor: "#E5E7EB",
-    borderRadius: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    fontSize: 15,
-  },
-  chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  chip: {
-    borderWidth: 1,
-    borderColor: "#E5E7EB",
-    borderRadius: 999,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    backgroundColor: "#FFFFFF",
-  },
-  chipOn: { backgroundColor: colors.primary, borderColor: colors.primary },
-  chipLabel: { fontSize: 13, color: "#374151" },
-  chipLabelOn: { color: "#FFFFFF", fontWeight: "600" },
-});
+const styles = themedStyles((c) =>
+  StyleSheet.create({
+    container: { gap: 8 },
+    input: {
+      borderWidth: 1,
+      borderColor: c.border,
+      borderRadius: 10,
+      paddingHorizontal: 14,
+      paddingVertical: 12,
+      fontSize: 15,
+      color: c.ink,
+      backgroundColor: c.surface,
+    },
+    chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+    chip: {
+      borderWidth: 1,
+      borderColor: c.border,
+      borderRadius: 999,
+      paddingHorizontal: 14,
+      paddingVertical: 8,
+      backgroundColor: c.surface,
+    },
+    chipOn: { backgroundColor: c.primary, borderColor: c.primary },
+    chipLabel: { fontSize: 13, color: c.body },
+    chipLabelOn: { color: c.onPrimary, fontWeight: "600" },
+  }),
+);

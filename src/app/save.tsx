@@ -8,6 +8,7 @@ import { localSqliteRepository } from "@/data/sqlite";
 import { saveFromShareIntent, type SaveFromUrlResult } from "@/services/saveService";
 import { Button } from "@/ui/Button";
 import { StarRating } from "@/ui/StarRating";
+import { themedStyles } from "@/ui/theme";
 
 /**
  * 保存完了画面 (docs/specs/save-flow.md #ux-flow共有シート)。
@@ -106,11 +107,13 @@ export default function SaveCompleteScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, padding: 20, gap: 16, justifyContent: "center" },
-  title: { fontSize: 22, fontWeight: "700" },
-  name: { fontSize: 18, fontWeight: "600" },
-  body: { fontSize: 16, color: "#4B5563" },
-  label: { fontSize: 14, color: "#374151" },
-  desireRow: { flexDirection: "row", alignItems: "center", gap: 12 },
-});
+const styles = themedStyles((c) =>
+  StyleSheet.create({
+    container: { flex: 1, padding: 20, gap: 16, justifyContent: "center" },
+    title: { fontSize: 22, fontWeight: "700", color: c.ink },
+    name: { fontSize: 18, fontWeight: "600", color: c.ink },
+    body: { fontSize: 16, color: c.body },
+    label: { fontSize: 14, color: c.body },
+    desireRow: { flexDirection: "row", alignItems: "center", gap: 12 },
+  }),
+);

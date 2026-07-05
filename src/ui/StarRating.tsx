@@ -13,10 +13,11 @@ interface StarRatingProps {
 
 // 文字グリフ(★/♥)はフォントによって塗りつぶし/白抜きで字幅・字高が変わるため、
 // 大きさが一定なIoniconsで描画する。常に5個並べ、値の分だけ塗りつぶす。
+// 色はテーマで変わるためトークン名で持ち、描画時にcolorsから解決する。
 const SYMBOLS = {
-  star: { on: "star", off: "star-outline", onColor: colors.star, offColor: colors.ratingOff },
-  heart: { on: "heart", off: "heart-outline", onColor: colors.heart, offColor: colors.ratingOff },
-  walk: { on: "walk", off: "walk-outline", onColor: colors.walk, offColor: colors.ratingOff },
+  star: { on: "star", off: "star-outline", onColorKey: "star" },
+  heart: { on: "heart", off: "heart-outline", onColorKey: "heart" },
+  walk: { on: "walk", off: "walk-outline", onColorKey: "walk" },
 } as const;
 
 /** 行きたい度(walk)/お気に入り度(♥)/個人的評価(★)の表示/変更 (docs/specs/save-flow.md #保存完了画面, #手動登録編集フォーム)。 */
@@ -34,7 +35,7 @@ export function StarRating({
     <Ionicons
       name={step <= value ? glyphs.on : glyphs.off}
       size={size}
-      color={step <= value ? glyphs.onColor : glyphs.offColor}
+      color={step <= value ? colors[glyphs.onColorKey] : colors.ratingOff}
     />
   );
 

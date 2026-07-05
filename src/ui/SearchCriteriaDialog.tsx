@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState, type ReactNode } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
-import { colors } from "@/ui/theme";
+import { themedStyles } from "@/ui/theme";
 
 import { localSqliteRepository } from "@/data/sqlite";
 import type { RestaurantSearchCriteria } from "@/domain/models";
@@ -246,40 +246,42 @@ function sceneOrder(name: string): number {
   return index === -1 ? SCENE_TAG_ORDER.length : index;
 }
 
-const styles = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: "rgba(17, 24, 39, 0.45)", justifyContent: "flex-end" },
-  sheet: {
-    maxHeight: "88%",
-    backgroundColor: "#FFFFFF",
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    paddingBottom: 24,
-  },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 20,
-    paddingVertical: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: "#F3F4F6",
-  },
-  title: { fontSize: 17, fontWeight: "800" },
-  close: { fontSize: 14, fontWeight: "600", color: "#6B7280" },
-  body: { padding: 20, gap: 16 },
-  section: { gap: 8 },
-  sectionLabel: { fontSize: 13, fontWeight: "700", color: "#374151" },
-  chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  chip: {
-    paddingVertical: 8,
-    paddingHorizontal: 14,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: "#D1D5DB",
-    backgroundColor: "#FFFFFF",
-  },
-  chipSelected: { borderColor: colors.primary, backgroundColor: colors.primarySoft },
-  chipLabel: { fontSize: 13, fontWeight: "600", color: "#4B5563" },
-  chipLabelSelected: { color: colors.primaryDark },
-  footer: { paddingHorizontal: 20, paddingTop: 12, gap: 10 },
-});
+const styles = themedStyles((c) =>
+  StyleSheet.create({
+    backdrop: { flex: 1, backgroundColor: c.backdrop, justifyContent: "flex-end" },
+    sheet: {
+      maxHeight: "88%",
+      backgroundColor: c.surface,
+      borderTopLeftRadius: 20,
+      borderTopRightRadius: 20,
+      paddingBottom: 24,
+    },
+    header: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      paddingHorizontal: 20,
+      paddingVertical: 16,
+      borderBottomWidth: 1,
+      borderBottomColor: c.surfaceAlt,
+    },
+    title: { fontSize: 17, fontWeight: "800", color: c.ink },
+    close: { fontSize: 14, fontWeight: "600", color: c.sub },
+    body: { padding: 20, gap: 16 },
+    section: { gap: 8 },
+    sectionLabel: { fontSize: 13, fontWeight: "700", color: c.body },
+    chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+    chip: {
+      paddingVertical: 8,
+      paddingHorizontal: 14,
+      borderRadius: 999,
+      borderWidth: 1,
+      borderColor: c.border,
+      backgroundColor: c.surface,
+    },
+    chipSelected: { borderColor: c.primary, backgroundColor: c.primarySoft },
+    chipLabel: { fontSize: 13, fontWeight: "600", color: c.body },
+    chipLabelSelected: { color: c.primaryDark },
+    footer: { paddingHorizontal: 20, paddingTop: 12, gap: 10 },
+  }),
+);

@@ -105,6 +105,39 @@ export class SqliteVisitRepository implements VisitRepository {
     return toVisit(row);
   }
 
+  async deleteVisit(id: string): Promise<void> {
+    const ownerId = await this.ownerId();
+    const [target] = await this.db
+      .select()
+      .from(visits)
+      .where(and(eq(visits.id, id), eq(visits.ownerId, ownerId)));
+    if (!target) {
+      return;
+    }
+
+    await this.db.delete(visits).where(and(eq(visits.id, id), eq(visits.ownerId, ownerId)));
+
+    // 削除後の残存記録からrestaurantsの訪問集計を再計算する(addVisitと対になる規約)。
+    const remaining = await this.db
+      .select({ visitedAt: visits.visitedAt })
+      .from(visits)
+      .where(and(eq(visits.ownerId, ownerId), eq(visits.restaurantId, target.restaurantId)));
+    const lastVisitedAt =
+      remaining.length > 0
+        ? remaining.map((row) => row.visitedAt).sort()[remaining.length - 1]
+        : null;
+
+    await this.db
+      .update(restaurants)
+      .set({
+        visited: remaining.length > 0 ? 1 : 0,
+        visitCount: remaining.length,
+        lastVisitedAt,
+        updatedAt: nowIso(),
+      })
+      .where(and(eq(restaurants.id, target.restaurantId), eq(restaurants.ownerId, ownerId)));
+  }
+
   async findPendingRecordPrompt(): Promise<DecisionSession | null> {
     const ownerId = await this.ownerId();
 

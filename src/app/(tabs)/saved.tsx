@@ -4,6 +4,7 @@ import { FlatList, StyleSheet, Text, View } from "react-native";
 import { localSqliteRepository } from "@/data/sqlite";
 import { RestaurantListRow } from "@/ui/RestaurantListRow";
 import { RestaurantRegistrationActions } from "@/ui/RestaurantRegistrationActions";
+import { themedStyles } from "@/ui/theme";
 
 /**
  * 保存タブ (docs/specs/home-and-decision-ux.md #保存タブ)。
@@ -39,9 +40,11 @@ export default function SavedScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, padding: 20, gap: 16 },
-  empty: { fontSize: 14, color: "#6B7280", textAlign: "center", marginTop: 40 },
-  list: { gap: 10 },
-  listTitle: { fontSize: 16, fontWeight: "800", color: "#374151", marginBottom: 2 },
-});
+const styles = themedStyles((c) =>
+  StyleSheet.create({
+    container: { flex: 1, padding: 20, gap: 16 },
+    empty: { fontSize: 14, color: c.sub, textAlign: "center", marginTop: 40 },
+    list: { gap: 10 },
+    listTitle: { fontSize: 16, fontWeight: "800", color: c.body, marginBottom: 2 },
+  }),
+);

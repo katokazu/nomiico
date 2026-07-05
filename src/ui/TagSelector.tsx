@@ -2,7 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
-import { colors } from "@/ui/theme";
+import { colors, themedStyles } from "@/ui/theme";
 
 import type { Tag } from "@/domain/models";
 import { TagChip } from "@/ui/TagChip";
@@ -83,6 +83,7 @@ export function TagSelector({ tags, selectedIds, onToggle, onCreate, creating }:
           setCreatorOpen(false);
         }}
         placeholder="タグを検索、なければ新規作成"
+        placeholderTextColor={colors.faint}
       />
 
       <View style={styles.chips}>
@@ -164,70 +165,74 @@ export function TagSelector({ tags, selectedIds, onToggle, onCreate, creating }:
   );
 }
 
-const styles = StyleSheet.create({
-  container: { gap: 8 },
-  input: {
-    borderWidth: 1,
-    borderColor: "#E5E7EB",
-    borderRadius: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    fontSize: 15,
-  },
-  chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  createChip: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    borderWidth: 1,
-    borderColor: "#B5D8F7",
-    backgroundColor: colors.primarySoft,
-    borderRadius: 999,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-  },
-  createChipLabel: { fontSize: 13, color: colors.primaryDark, fontWeight: "600" },
-  emptyHint: { fontSize: 12, color: "#9CA3AF" },
-  creator: {
-    backgroundColor: "#F9FAFB",
-    borderRadius: 12,
-    padding: 12,
-    gap: 8,
-  },
-  creatorLabel: { fontSize: 12, fontWeight: "700", color: "#6B7280" },
-  iconGrid: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
-  iconCell: {
-    width: 40,
-    height: 40,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: "#E5E7EB",
-    backgroundColor: "#FFFFFF",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  iconCellOn: { borderColor: colors.primary, borderWidth: 2 },
-  iconNone: { fontSize: 10, color: "#9CA3AF" },
-  colorRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  colorDot: { width: 28, height: 28, borderRadius: 14 },
-  colorDotOn: { borderWidth: 3, borderColor: "#111827" },
-  creatorActions: { flexDirection: "row", gap: 8, marginTop: 4 },
-  cancelButton: {
-    borderWidth: 1,
-    borderColor: "#E5E7EB",
-    borderRadius: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    backgroundColor: "#FFFFFF",
-  },
-  cancelLabel: { fontSize: 13, color: "#6B7280", fontWeight: "600" },
-  submitButton: {
-    flex: 1,
-    backgroundColor: "#111827",
-    borderRadius: 10,
-    paddingVertical: 10,
-    alignItems: "center",
-  },
-  submitLabel: { color: "#FFFFFF", fontSize: 13, fontWeight: "700" },
-  disabled: { opacity: 0.5 },
-});
+const styles = themedStyles((c) =>
+  StyleSheet.create({
+    container: { gap: 8 },
+    input: {
+      borderWidth: 1,
+      borderColor: c.border,
+      borderRadius: 10,
+      paddingHorizontal: 14,
+      paddingVertical: 12,
+      fontSize: 15,
+      color: c.ink,
+      backgroundColor: c.surface,
+    },
+    chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+    createChip: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+      borderWidth: 1,
+      borderColor: c.primaryBorder,
+      backgroundColor: c.primarySoft,
+      borderRadius: 999,
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+    },
+    createChipLabel: { fontSize: 13, color: c.primaryDark, fontWeight: "600" },
+    emptyHint: { fontSize: 12, color: c.faint },
+    creator: {
+      backgroundColor: c.surfaceAlt,
+      borderRadius: 12,
+      padding: 12,
+      gap: 8,
+    },
+    creatorLabel: { fontSize: 12, fontWeight: "700", color: c.sub },
+    iconGrid: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+    iconCell: {
+      width: 40,
+      height: 40,
+      borderRadius: 10,
+      borderWidth: 1,
+      borderColor: c.border,
+      backgroundColor: c.surface,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    iconCellOn: { borderColor: c.primary, borderWidth: 2 },
+    iconNone: { fontSize: 10, color: c.faint },
+    colorRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+    colorDot: { width: 28, height: 28, borderRadius: 14 },
+    colorDotOn: { borderWidth: 3, borderColor: c.ink },
+    creatorActions: { flexDirection: "row", gap: 8, marginTop: 4 },
+    cancelButton: {
+      borderWidth: 1,
+      borderColor: c.border,
+      borderRadius: 10,
+      paddingHorizontal: 14,
+      paddingVertical: 10,
+      backgroundColor: c.surface,
+    },
+    cancelLabel: { fontSize: 13, color: c.sub, fontWeight: "600" },
+    submitButton: {
+      flex: 1,
+      backgroundColor: c.ink,
+      borderRadius: 10,
+      paddingVertical: 10,
+      alignItems: "center",
+    },
+    submitLabel: { color: c.surface, fontSize: 13, fontWeight: "700" },
+    disabled: { opacity: 0.5 },
+  }),
+);

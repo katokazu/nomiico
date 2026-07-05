@@ -1,25 +1,107 @@
-import { useQuery } from "@tanstack/react-query";
-import { router } from "expo-router";
-import { FlatList, Pressable, StyleSheet, Text, View } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { router, useNavigation } from "expo-router";
+import { useEffect, useMemo, useState } from "react";
+import { Alert, FlatList, Pressable, StyleSheet, Text, View } from "react-native";
 
 import { localSqliteRepository } from "@/data/sqlite";
 import type { Restaurant, Visit } from "@/domain/models";
 import { Button } from "@/ui/Button";
+import { HeaderMenuButton } from "@/ui/HeaderMenuButton";
 import { RestaurantImage } from "@/ui/RestaurantImage";
 import { StarRating } from "@/ui/StarRating";
-import { cardSurface, hofSurface } from "@/ui/theme";
+import { cardSurface, colors, hofSurface, themedStyles } from "@/ui/theme";
 
 /**
  * 記録タブ「思い出」(docs/specs/home-and-decision-ux.md #記録タブ思い出)。
  * 訪問を月別タイムラインで表示する。星評価のみの記録でも成立し、任意のメモはカード上で読む。
+ * 行った日の昇順/降順を切り替えられる。ヘッダの「…」からまとめて削除の選択モードに入る。
  */
 export default function RecordsScreen() {
-  const { data: rows, isLoading } = useQuery({
+  const queryClient = useQueryClient();
+  const navigation = useNavigation();
+  const [direction, setDirection] = useState<"asc" | "desc">("desc");
+  // まとめて削除の選択モード。ヘッダの「…」メニューから入る。
+  const [bulkMode, setBulkMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+
+  const { data: visits, isLoading } = useQuery({
     queryKey: ["visits", "timeline"],
-    queryFn: loadTimelineRows,
+    queryFn: loadVisitsWithRestaurants,
   });
 
-  if (!isLoading && (rows?.length ?? 0) === 0) {
+  const rows = useMemo(() => buildTimelineRows(visits ?? [], direction), [visits, direction]);
+
+  const exitBulk = () => {
+    setBulkMode(false);
+    setSelectedIds(new Set());
+  };
+  const toggleSelect = (id: string) =>
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      return next;
+    });
+
+  useEffect(() => {
+    navigation.setOptions({
+      headerRight: () => (
+        <HeaderMenuButton
+          items={[
+            {
+              icon: "trash-outline",
+              label: "まとめて削除",
+              color: colors.danger,
+              onPress: () => {
+                setBulkMode(true);
+                setSelectedIds(new Set());
+              },
+            },
+          ]}
+        />
+      ),
+    });
+  }, [navigation]);
+
+  const bulkDeleteMutation = useMutation({
+    mutationFn: async (ids: string[]) => {
+      for (const id of ids) {
+        await localSqliteRepository.visits.deleteVisit(id);
+      }
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["visits"] });
+      queryClient.invalidateQueries({ queryKey: ["restaurants"] });
+      exitBulk();
+    },
+    onError: () => {
+      Alert.alert("削除に失敗しました", "しばらくしてからもう一度お試しください。");
+    },
+  });
+
+  const confirmBulkDelete = () => {
+    if (selectedIds.size === 0) {
+      return;
+    }
+    Alert.alert(
+      "まとめて削除",
+      `選択した${selectedIds.size}件の記録を削除しますか？元に戻せません。`,
+      [
+        { text: "キャンセル", style: "cancel" },
+        {
+          text: "削除",
+          style: "destructive",
+          onPress: () => bulkDeleteMutation.mutate([...selectedIds]),
+        },
+      ],
+    );
+  };
+
+  if (!isLoading && (visits?.length ?? 0) === 0) {
     return (
       <View style={styles.emptyContainer}>
         <Text style={styles.emptyTitle}>記録はまだありません</Text>
@@ -33,27 +115,76 @@ export default function RecordsScreen() {
 
   return (
     <View style={styles.container}>
+      <View style={styles.toolbar}>
+        {bulkMode ? (
+          <View style={styles.bulkHint}>
+            <Ionicons name="trash-outline" size={15} color={colors.danger} />
+            <Text style={styles.bulkHintText}>削除する記録を選択</Text>
+          </View>
+        ) : (
+          <View />
+        )}
+        <Pressable
+          style={styles.sortButton}
+          onPress={() => setDirection((prev) => (prev === "desc" ? "asc" : "desc"))}
+          hitSlop={4}
+        >
+          <Ionicons
+            name={direction === "asc" ? "arrow-up" : "arrow-down"}
+            size={13}
+            color={colors.primaryDark}
+          />
+          <Text style={styles.sortButtonLabel}>
+            行った日{direction === "asc" ? "が古い順" : "が新しい順"}
+          </Text>
+        </Pressable>
+      </View>
       <FlatList
-        data={rows ?? []}
+        data={rows}
         keyExtractor={(item) => item.key}
         contentContainerStyle={styles.list}
         renderItem={({ item }) =>
           item.type === "month" ? (
             <Text style={styles.month}>{item.label}</Text>
           ) : (
-            <VisitCard visit={item.visit} restaurant={item.restaurant} />
+            <VisitCard
+              visit={item.visit}
+              restaurant={item.restaurant}
+              selectionMode={bulkMode}
+              selected={selectedIds.has(item.visit.id)}
+              onToggleSelect={toggleSelect}
+            />
           )
         }
       />
+      {bulkMode && (
+        <View style={styles.bulkBar}>
+          <View style={styles.bulkButton}>
+            <Button label="やめる" variant="secondary" onPress={exitBulk} />
+          </View>
+          <View style={styles.bulkButton}>
+            <Button
+              label={`削除する (${selectedIds.size})`}
+              onPress={confirmBulkDelete}
+              disabled={selectedIds.size === 0 || bulkDeleteMutation.isPending}
+            />
+          </View>
+        </View>
+      )}
     </View>
   );
+}
+
+interface VisitWithRestaurant {
+  visit: Visit;
+  restaurant: Restaurant | null;
 }
 
 type TimelineRow =
   | { type: "month"; key: string; label: string }
   | { type: "visit"; key: string; visit: Visit; restaurant: Restaurant | null };
 
-async function loadTimelineRows(): Promise<TimelineRow[]> {
+async function loadVisitsWithRestaurants(): Promise<VisitWithRestaurant[]> {
   const visits = await localSqliteRepository.visits.listRecent();
   const restaurantIds = [...new Set(visits.map((visit) => visit.restaurantId))];
   const restaurants = await Promise.all(
@@ -62,36 +193,68 @@ async function loadTimelineRows(): Promise<TimelineRow[]> {
   const restaurantById = new Map(
     restaurantIds.map((id, index) => [id, restaurants[index] ?? null]),
   );
+  return visits.map((visit) => ({
+    visit,
+    restaurant: restaurantById.get(visit.restaurantId) ?? null,
+  }));
+}
 
+/** 行った日順(listRecentは降順)を指定方向に並べ、月見出し行を差し込む。 */
+function buildTimelineRows(
+  items: VisitWithRestaurant[],
+  direction: "asc" | "desc",
+): TimelineRow[] {
+  const ordered = direction === "desc" ? items : [...items].reverse();
   const rows: TimelineRow[] = [];
   let currentMonth = "";
-  for (const visit of visits) {
+  for (const { visit, restaurant } of ordered) {
     const monthKey = monthLabel(visit.visitedAt);
     if (monthKey !== currentMonth) {
       currentMonth = monthKey;
       rows.push({ type: "month", key: `month-${monthKey}`, label: monthKey });
     }
-    rows.push({
-      type: "visit",
-      key: visit.id,
-      visit,
-      restaurant: restaurantById.get(visit.restaurantId) ?? null,
-    });
+    rows.push({ type: "visit", key: visit.id, visit, restaurant });
   }
   return rows;
 }
 
-/** タップでその記録の編集画面(visit-form)へ。店舗詳細へは飛ばさない。 */
-function VisitCard({ visit, restaurant }: { visit: Visit; restaurant: Restaurant | null }) {
+/** タップでその記録の編集画面(visit-form)へ。店舗詳細へは飛ばさない。選択モードでは選択切替。 */
+function VisitCard({
+  visit,
+  restaurant,
+  selectionMode,
+  selected,
+  onToggleSelect,
+}: {
+  visit: Visit;
+  restaurant: Restaurant | null;
+  selectionMode: boolean;
+  selected: boolean;
+  onToggleSelect: (id: string) => void;
+}) {
   const imageUri = visit.photoUri ?? restaurant?.thumbnailUrl;
   return (
     <Pressable
-      style={[styles.card, restaurant?.hallOfFame && styles.cardHof]}
+      style={[
+        styles.card,
+        restaurant?.hallOfFame && styles.cardHof,
+        selectionMode && selected && styles.cardSelected,
+      ]}
       onPress={() =>
-        router.push({ pathname: "/visit-form" as never, params: { visitId: visit.id } })
+        selectionMode
+          ? onToggleSelect(visit.id)
+          : router.push({ pathname: "/visit-form" as never, params: { visitId: visit.id } })
       }
     >
       <View style={styles.cardHeader}>
+        {selectionMode && (
+          <Ionicons
+            name={selected ? "checkmark-circle" : "ellipse-outline"}
+            size={24}
+            color={selected ? colors.primary : colors.faint}
+            style={styles.checkbox}
+          />
+        )}
         <RestaurantImage uri={imageUri} style={styles.thumbnail} iconSize={18} showLabel={false} />
         <View style={styles.cardTitleBlock}>
           <Text style={styles.date}>{dateLabel(visit.visitedAt)}</Text>
@@ -127,32 +290,64 @@ function revisitLabel(revisit: Visit["revisit"]): string {
   return "もういい";
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, paddingHorizontal: 20 },
-  emptyContainer: { flex: 1, padding: 20, justifyContent: "center", gap: 14 },
-  emptyTitle: { fontSize: 20, fontWeight: "800", textAlign: "center" },
-  empty: { fontSize: 14, color: "#6B7280", textAlign: "center", lineHeight: 21 },
-  list: { gap: 10, paddingVertical: 20 },
-  month: { fontSize: 13, color: "#6B7280", fontWeight: "800", marginTop: 8 },
-  card: { ...cardSurface, borderRadius: 12, padding: 14, gap: 8 },
-  cardHof: { ...hofSurface },
-  cardHeader: { flexDirection: "row", justifyContent: "space-between", gap: 12 },
-  thumbnail: { width: 56, height: 56, borderRadius: 10, backgroundColor: "#E5E7EB" },
-  cardTitleBlock: { flex: 1, gap: 3 },
-  date: { fontSize: 12, color: "#9CA3AF", fontWeight: "700" },
-  name: { fontSize: 17, fontWeight: "800" },
-  meta: { fontSize: 12, color: "#6B7280" },
-  companion: { fontSize: 13, color: "#4B5563" },
-  memo: { fontSize: 14, color: "#374151", lineHeight: 20 },
-  revisit: {
-    alignSelf: "flex-start",
-    fontSize: 12,
-    color: "#B45309",
-    backgroundColor: "#FEF3C7",
-    paddingVertical: 4,
-    paddingHorizontal: 8,
-    borderRadius: 999,
-    overflow: "hidden",
-    fontWeight: "700",
-  },
-});
+const styles = themedStyles((c) =>
+  StyleSheet.create({
+    container: { flex: 1, paddingHorizontal: 20 },
+    emptyContainer: { flex: 1, padding: 20, justifyContent: "center", gap: 14 },
+    emptyTitle: { fontSize: 20, fontWeight: "800", textAlign: "center", color: c.ink },
+    empty: { fontSize: 14, color: c.sub, textAlign: "center", lineHeight: 21 },
+    toolbar: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      paddingTop: 14,
+    },
+    bulkHint: { flexDirection: "row", alignItems: "center", gap: 6 },
+    bulkHintText: { fontSize: 13, fontWeight: "700", color: c.body },
+    sortButton: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+      borderWidth: 1,
+      borderColor: c.primaryBorder,
+      backgroundColor: c.surface,
+      borderRadius: 999,
+      paddingHorizontal: 10,
+      paddingVertical: 5,
+    },
+    sortButtonLabel: { fontSize: 12, fontWeight: "700", color: c.primaryDark },
+    list: { gap: 10, paddingVertical: 14 },
+    month: { fontSize: 13, color: c.sub, fontWeight: "800", marginTop: 8 },
+    card: { ...cardSurface(c), borderRadius: 12, padding: 14, gap: 8 },
+    cardHof: { ...hofSurface(c) },
+    cardSelected: { borderColor: c.primary, backgroundColor: c.primarySoft },
+    cardHeader: { flexDirection: "row", alignItems: "center", gap: 12 },
+    checkbox: { marginRight: -2 },
+    thumbnail: { width: 56, height: 56, borderRadius: 10, backgroundColor: c.surfaceAlt },
+    cardTitleBlock: { flex: 1, gap: 3 },
+    date: { fontSize: 12, color: c.faint, fontWeight: "700" },
+    name: { fontSize: 17, fontWeight: "800", color: c.ink },
+    meta: { fontSize: 12, color: c.sub },
+    companion: { fontSize: 13, color: c.body },
+    memo: { fontSize: 14, color: c.body, lineHeight: 20 },
+    revisit: {
+      alignSelf: "flex-start",
+      fontSize: 12,
+      color: c.goldDeep,
+      backgroundColor: c.goldSoft,
+      paddingVertical: 4,
+      paddingHorizontal: 8,
+      borderRadius: 999,
+      overflow: "hidden",
+      fontWeight: "700",
+    },
+    bulkBar: {
+      flexDirection: "row",
+      gap: 10,
+      paddingVertical: 10,
+      borderTopWidth: 1,
+      borderTopColor: c.border,
+    },
+    bulkButton: { flex: 1 },
+  }),
+);

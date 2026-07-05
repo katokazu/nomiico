@@ -1,8 +1,9 @@
+import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
 import { Alert, Pressable, StyleSheet, Text, View } from "react-native";
 
-import { cardSurface, hofSurface } from "@/ui/theme";
+import { cardSurface, colors, hofSurface, themedStyles } from "@/ui/theme";
 
 import { localSqliteRepository } from "@/data/sqlite";
 import type { Restaurant } from "@/domain/models";
@@ -12,8 +13,20 @@ import { RatingBadges, StatusIcons } from "@/ui/RestaurantIndicators";
 /**
  * 保存タブ/探すタブ共通の店舗一覧行。タップで店舗詳細へ、長押しで削除確認。
  * 殿堂入りは薄黄色の背景。
+ * selectionModeではチェックボックス付きの選択行になり、タップは選択切替に変わる
+ * (まとめて削除/アーカイブ用。docs/specs/search-tab.md)。
  */
-export function RestaurantListRow({ restaurant }: { restaurant: Restaurant }) {
+export function RestaurantListRow({
+  restaurant,
+  selectionMode = false,
+  selected = false,
+  onToggleSelect,
+}: {
+  restaurant: Restaurant;
+  selectionMode?: boolean;
+  selected?: boolean;
+  onToggleSelect?: (id: string) => void;
+}) {
   const queryClient = useQueryClient();
   const meta = [restaurant.genre, restaurant.area].filter(Boolean).join(" / ");
 
@@ -38,11 +51,26 @@ export function RestaurantListRow({ restaurant }: { restaurant: Restaurant }) {
 
   return (
     <Pressable
-      style={[styles.row, restaurant.hallOfFame && styles.rowHof]}
-      onPress={() => router.push({ pathname: "/restaurant/[id]", params: { id: restaurant.id } })}
-      onLongPress={confirmDelete}
+      style={[
+        styles.row,
+        restaurant.hallOfFame && styles.rowHof,
+        selectionMode && selected && styles.rowSelected,
+      ]}
+      onPress={() =>
+        selectionMode
+          ? onToggleSelect?.(restaurant.id)
+          : router.push({ pathname: "/restaurant/[id]", params: { id: restaurant.id } })
+      }
+      onLongPress={selectionMode ? undefined : confirmDelete}
       disabled={deleteMutation.isPending}
     >
+      {selectionMode && (
+        <Ionicons
+          name={selected ? "checkmark-circle" : "ellipse-outline"}
+          size={24}
+          color={selected ? colors.primary : colors.faint}
+        />
+      )}
       <RestaurantImage
         uri={restaurant.thumbnailUrl}
         style={styles.thumbnail}
@@ -70,21 +98,24 @@ function daysAgoLabel(createdAt: string): string {
   return days === 0 ? "今日保存" : `保存から${days}日`;
 }
 
-const styles = StyleSheet.create({
-  row: {
-    ...cardSurface,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 12,
-    borderRadius: 12,
-    padding: 14,
-  },
-  rowHof: { ...hofSurface },
-  thumbnail: { width: 52, height: 52, borderRadius: 10, backgroundColor: "#E5E7EB" },
-  rowMain: { gap: 4, flex: 1, marginRight: 12 },
-  rowTitleLine: { flexDirection: "row", alignItems: "center", gap: 6 },
-  rowTitle: { fontSize: 16, fontWeight: "600", flexShrink: 1 },
-  rowMeta: { fontSize: 13, color: "#6B7280" },
-  rowDays: { fontSize: 12, color: "#9CA3AF" },
-});
+const styles = themedStyles((c) =>
+  StyleSheet.create({
+    row: {
+      ...cardSurface(c),
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 12,
+      borderRadius: 12,
+      padding: 14,
+    },
+    rowHof: { ...hofSurface(c) },
+    rowSelected: { borderColor: c.primary, backgroundColor: c.primarySoft },
+    thumbnail: { width: 52, height: 52, borderRadius: 10, backgroundColor: c.surfaceAlt },
+    rowMain: { gap: 4, flex: 1, marginRight: 12 },
+    rowTitleLine: { flexDirection: "row", alignItems: "center", gap: 6 },
+    rowTitle: { fontSize: 16, fontWeight: "600", flexShrink: 1, color: c.ink },
+    rowMeta: { fontSize: 13, color: c.sub },
+    rowDays: { fontSize: 12, color: c.faint },
+  }),
+);

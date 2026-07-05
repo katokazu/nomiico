@@ -2,7 +2,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import type { Visit } from "@/domain/models";
 import { StarRating } from "@/ui/StarRating";
-import { cardSurface } from "@/ui/theme";
+import { cardSurface, themedStyles } from "@/ui/theme";
 
 /**
  * 訪問記録1件のカード表示。店舗詳細(直近数件)と訪問履歴一覧で共用する。
@@ -42,11 +42,13 @@ function revisitLabel(revisit: Visit["revisit"]): string {
   return "もういい";
 }
 
-const styles = StyleSheet.create({
-  card: { ...cardSurface, borderRadius: 12, padding: 14, gap: 6 },
-  pressed: { backgroundColor: "#F3F4F6" },
-  header: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  date: { fontSize: 14, color: "#374151", fontWeight: "800" },
-  meta: { fontSize: 13, color: "#6B7280" },
-  memo: { fontSize: 14, color: "#374151", lineHeight: 20 },
-});
+const styles = themedStyles((c) =>
+  StyleSheet.create({
+    card: { ...cardSurface(c), borderRadius: 12, padding: 14, gap: 6 },
+    pressed: { backgroundColor: c.surfaceAlt },
+    header: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+    date: { fontSize: 14, color: c.body, fontWeight: "800" },
+    meta: { fontSize: 13, color: c.sub },
+    memo: { fontSize: 14, color: c.body, lineHeight: 20 },
+  }),
+);

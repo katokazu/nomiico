@@ -1,7 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Image, StyleSheet, Text, View, type StyleProp, type ImageStyle } from "react-native";
 
-import { colors } from "@/ui/theme";
+import { colors, themedStyles } from "@/ui/theme";
 
 interface RestaurantImageProps {
   uri?: string;
@@ -28,12 +28,14 @@ export function RestaurantImage({
   );
 }
 
-const styles = StyleSheet.create({
-  placeholder: {
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 4,
-    backgroundColor: "#EFE7DC",
-  },
-  label: { fontSize: 11, fontWeight: "700", color: colors.faint },
-});
+const styles = themedStyles((c) =>
+  StyleSheet.create({
+    placeholder: {
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 4,
+      backgroundColor: c.surfaceAlt,
+    },
+    label: { fontSize: 11, fontWeight: "700", color: c.faint },
+  }),
+);

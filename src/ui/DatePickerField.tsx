@@ -2,7 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useState } from "react";
 import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
 
-import { colors } from "@/ui/theme";
+import { colors, themedStyles } from "@/ui/theme";
 
 /**
  * ローカル日付(YYYY-MM-DD)のカレンダー入力。タップでモーダルの月カレンダーを開き、
@@ -24,9 +24,9 @@ export function DatePickerField({ value, onChange, maxDate }: DatePickerFieldPro
   return (
     <>
       <Pressable style={styles.field} onPress={() => setOpen(true)}>
-        <Ionicons name="calendar-outline" size={18} color="#6B7280" />
+        <Ionicons name="calendar-outline" size={18} color={colors.sub} />
         <Text style={styles.fieldLabel}>{displayLabel(value)}</Text>
-        <Ionicons name="chevron-down" size={16} color="#9CA3AF" />
+        <Ionicons name="chevron-down" size={16} color={colors.faint} />
       </Pressable>
       {open && (
         <CalendarModal
@@ -87,7 +87,7 @@ function CalendarModal({
         <Pressable style={styles.sheet} onPress={() => undefined}>
           <View style={styles.monthHeader}>
             <Pressable onPress={movePrev} hitSlop={10} style={styles.monthArrow}>
-              <Ionicons name="chevron-back" size={20} color="#374151" />
+              <Ionicons name="chevron-back" size={20} color={colors.body} />
             </Pressable>
             <Text style={styles.monthLabel}>
               {year}年{month + 1}月
@@ -98,7 +98,7 @@ function CalendarModal({
               style={[styles.monthArrow, nextDisabled && styles.monthArrowDisabled]}
               disabled={nextDisabled}
             >
-              <Ionicons name="chevron-forward" size={20} color="#374151" />
+              <Ionicons name="chevron-forward" size={20} color={colors.body} />
             </Pressable>
           </View>
 
@@ -203,60 +203,63 @@ function displayLabel(value: string): string {
   return `${date.getFullYear()}年${date.getMonth() + 1}月${date.getDate()}日 (${weekday})`;
 }
 
-const styles = StyleSheet.create({
-  field: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    borderWidth: 1,
-    borderColor: "#E5E7EB",
-    borderRadius: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-  },
-  fieldLabel: { flex: 1, fontSize: 15, color: "#111827" },
-  backdrop: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.35)",
-    justifyContent: "center",
-    padding: 24,
-  },
-  sheet: {
-    backgroundColor: "#FFFFFF",
-    borderRadius: 16,
-    padding: 16,
-    gap: 4,
-  },
-  monthHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 8,
-  },
-  monthArrow: { padding: 4 },
-  monthArrowDisabled: { opacity: 0.3 },
-  monthLabel: { fontSize: 16, fontWeight: "800" },
-  weekRow: { flexDirection: "row" },
-  weekday: {
-    flex: 1,
-    textAlign: "center",
-    fontSize: 12,
-    color: "#9CA3AF",
-    fontWeight: "700",
-    paddingVertical: 4,
-  },
-  dayCell: {
-    flex: 1,
-    aspectRatio: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: 999,
-  },
-  dayCellToday: { borderWidth: 1, borderColor: "#93C5FD" },
-  dayCellSelected: { backgroundColor: colors.primary },
-  dayLabel: { fontSize: 14, color: "#111827" },
-  dayLabelDisabled: { color: "#D1D5DB" },
-  dayLabelSelected: { color: "#FFFFFF", fontWeight: "700" },
-  todayButton: { alignSelf: "center", paddingVertical: 10, paddingHorizontal: 16 },
-  todayButtonLabel: { fontSize: 14, fontWeight: "700", color: colors.primaryDark },
-});
+const styles = themedStyles((c) =>
+  StyleSheet.create({
+    field: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+      borderWidth: 1,
+      borderColor: c.border,
+      borderRadius: 10,
+      paddingHorizontal: 14,
+      paddingVertical: 12,
+      backgroundColor: c.surface,
+    },
+    fieldLabel: { flex: 1, fontSize: 15, color: c.ink },
+    backdrop: {
+      flex: 1,
+      backgroundColor: "rgba(0,0,0,0.35)",
+      justifyContent: "center",
+      padding: 24,
+    },
+    sheet: {
+      backgroundColor: c.surface,
+      borderRadius: 16,
+      padding: 16,
+      gap: 4,
+    },
+    monthHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      marginBottom: 8,
+    },
+    monthArrow: { padding: 4 },
+    monthArrowDisabled: { opacity: 0.3 },
+    monthLabel: { fontSize: 16, fontWeight: "800", color: c.ink },
+    weekRow: { flexDirection: "row" },
+    weekday: {
+      flex: 1,
+      textAlign: "center",
+      fontSize: 12,
+      color: c.faint,
+      fontWeight: "700",
+      paddingVertical: 4,
+    },
+    dayCell: {
+      flex: 1,
+      aspectRatio: 1,
+      alignItems: "center",
+      justifyContent: "center",
+      borderRadius: 999,
+    },
+    dayCellToday: { borderWidth: 1, borderColor: c.primaryBorder },
+    dayCellSelected: { backgroundColor: c.primary },
+    dayLabel: { fontSize: 14, color: c.ink },
+    dayLabelDisabled: { color: c.ratingOff },
+    dayLabelSelected: { color: c.onPrimary, fontWeight: "700" },
+    todayButton: { alignSelf: "center", paddingVertical: 10, paddingHorizontal: 16 },
+    todayButtonLabel: { fontSize: 14, fontWeight: "700", color: c.primaryDark },
+  }),
+);

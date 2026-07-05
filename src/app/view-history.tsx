@@ -7,7 +7,7 @@ import { localSqliteRepository } from "@/data/sqlite";
 import type { ViewHistoryEntry } from "@/domain/models";
 import { RestaurantImage } from "@/ui/RestaurantImage";
 import { StatusIcons } from "@/ui/RestaurantIndicators";
-import { colors, hofSurface } from "@/ui/theme";
+import { colors, hofSurface, themedStyles } from "@/ui/theme";
 
 /**
  * 閲覧履歴。店舗詳細/プレビューを開いた店を新しい順に最大100件表示する。
@@ -128,25 +128,29 @@ function viewedAtLabel(iso: string): string {
   return `${days}日前に閲覧`;
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, padding: 20 },
-  clearAll: { fontSize: 14, fontWeight: "600", color: colors.danger },
-  empty: { fontSize: 14, color: colors.sub, textAlign: "center", marginTop: 40 },
-  list: { gap: 10, paddingBottom: 24 },
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    backgroundColor: colors.surface,
-    borderRadius: 12,
-    padding: 14,
-  },
-  rowHof: { ...hofSurface },
-  thumbnail: { width: 52, height: 52, borderRadius: 10, backgroundColor: "#E5E7EB" },
-  rowMain: { gap: 4, flex: 1 },
-  rowTitleLine: { flexDirection: "row", alignItems: "center", gap: 6 },
-  rowTitle: { fontSize: 16, fontWeight: "600", flexShrink: 1 },
-  rowMeta: { fontSize: 13, color: colors.sub },
-  rowViewedAt: { fontSize: 12, color: colors.faint },
-  removeButton: { padding: 6 },
-});
+const styles = themedStyles((c) =>
+  StyleSheet.create({
+    container: { flex: 1, padding: 20 },
+    clearAll: { fontSize: 14, fontWeight: "600", color: c.danger },
+    empty: { fontSize: 14, color: c.sub, textAlign: "center", marginTop: 40 },
+    list: { gap: 10, paddingBottom: 24 },
+    row: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+      backgroundColor: c.surface,
+      borderWidth: 1,
+      borderColor: c.border,
+      borderRadius: 12,
+      padding: 14,
+    },
+    rowHof: { ...hofSurface(c) },
+    thumbnail: { width: 52, height: 52, borderRadius: 10, backgroundColor: c.surfaceAlt },
+    rowMain: { gap: 4, flex: 1 },
+    rowTitleLine: { flexDirection: "row", alignItems: "center", gap: 6 },
+    rowTitle: { fontSize: 16, fontWeight: "600", flexShrink: 1, color: c.ink },
+    rowMeta: { fontSize: 13, color: c.sub },
+    rowViewedAt: { fontSize: 12, color: c.faint },
+    removeButton: { padding: 6 },
+  }),
+);

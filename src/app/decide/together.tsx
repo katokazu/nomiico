@@ -4,7 +4,7 @@ import { router } from "expo-router";
 import { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
-import { colors, hofSurface } from "@/ui/theme";
+import { colors, hofSurface, themedStyles } from "@/ui/theme";
 
 import { localSqliteRepository } from "@/data/sqlite";
 import {
@@ -409,7 +409,7 @@ function PreviewLink({ restaurantId }: { restaurantId: string }) {
       }
       hitSlop={10}
     >
-      <Ionicons name="information-circle-outline" size={22} color="#9CA3AF" />
+      <Ionicons name="information-circle-outline" size={22} color={colors.faint} />
     </Pressable>
   );
 }
@@ -505,78 +505,80 @@ function ResultView({
   );
 }
 
-const styles = StyleSheet.create({
-  screen: { flex: 1 },
-  centerContainer: { flex: 1, padding: 20, gap: 12, justifyContent: "center" },
-  setupContainer: { flex: 1, padding: 20, gap: 12, justifyContent: "center" },
-  playContainer: { flex: 1, padding: 20, gap: 12 },
-  resultContainer: { padding: 20, gap: 12, paddingBottom: 32 },
-  progressRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  progress: { fontSize: 13, fontWeight: "700", color: "#374151" },
-  progressSub: { fontSize: 13, color: "#6B7280" },
-  instruction: { fontSize: 14, fontWeight: "600", color: "#374151" },
-  title: { fontSize: 20, fontWeight: "800" },
-  eyebrow: { fontSize: 13, color: "#6B7280", fontWeight: "700", textAlign: "center" },
-  winnerName: { fontSize: 26, fontWeight: "800", textAlign: "center", marginBottom: 8 },
-  body: { fontSize: 13, color: "#6B7280" },
-  sectionLabel: { fontSize: 13, fontWeight: "700", color: "#374151", marginTop: 8 },
-  variantCard: {
-    backgroundColor: "#FFFFFF",
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: "#D1D5DB",
-    padding: 16,
-    gap: 4,
-  },
-  variantCardSelected: { borderColor: colors.primary, backgroundColor: colors.primarySoft },
-  variantLabel: { fontSize: 16, fontWeight: "700" },
-  variantLabelSelected: { color: colors.primaryDark },
-  variantDescription: { fontSize: 13, color: "#6B7280" },
-  stepperRow: { flexDirection: "row", alignItems: "center", gap: 16 },
-  stepperButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: "#D1D5DB",
-    backgroundColor: "#FFFFFF",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  stepperDisabled: { opacity: 0.4 },
-  stepperButtonText: { fontSize: 20, fontWeight: "700", color: "#374151" },
-  stepperValue: { fontSize: 18, fontWeight: "800", minWidth: 48, textAlign: "center" },
-  list: { flex: 1 },
-  listContent: { gap: 8, paddingBottom: 8 },
-  candidateRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    backgroundColor: "#FFFFFF",
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: "#E5E7EB",
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-  },
-  candidateRowHof: { ...hofSurface },
-  candidateRowSelected: { borderColor: colors.primary, backgroundColor: colors.primarySoft },
-  candidateThumb: { width: 44, height: 44, borderRadius: 10, backgroundColor: "#E5E7EB" },
-  candidateBody: { flex: 1, gap: 2 },
-  candidateTitleLine: { flexDirection: "row", alignItems: "center", gap: 6 },
-  candidateName: { fontSize: 15, fontWeight: "700", flexShrink: 1 },
-  candidateMeta: { fontSize: 12, color: "#6B7280" },
-  rankBadge: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    backgroundColor: colors.primary,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  rankBadgeText: { fontSize: 13, fontWeight: "800", color: "#FFFFFF" },
-  tallyText: { fontSize: 13, fontWeight: "700", color: colors.primaryDark },
-  actions: { gap: 10 },
-  link: { alignSelf: "center", paddingVertical: 6 },
-  linkText: { fontSize: 14, fontWeight: "600", color: "#6B7280" },
-});
+const styles = themedStyles((c) =>
+  StyleSheet.create({
+    screen: { flex: 1 },
+    centerContainer: { flex: 1, padding: 20, gap: 12, justifyContent: "center" },
+    setupContainer: { flex: 1, padding: 20, gap: 12, justifyContent: "center" },
+    playContainer: { flex: 1, padding: 20, gap: 12 },
+    resultContainer: { padding: 20, gap: 12, paddingBottom: 32 },
+    progressRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+    progress: { fontSize: 13, fontWeight: "700", color: c.body },
+    progressSub: { fontSize: 13, color: c.sub },
+    instruction: { fontSize: 14, fontWeight: "600", color: c.body },
+    title: { fontSize: 20, fontWeight: "800", color: c.ink },
+    eyebrow: { fontSize: 13, color: c.sub, fontWeight: "700", textAlign: "center" },
+    winnerName: { fontSize: 26, fontWeight: "800", textAlign: "center", marginBottom: 8, color: c.ink },
+    body: { fontSize: 13, color: c.sub },
+    sectionLabel: { fontSize: 13, fontWeight: "700", color: c.body, marginTop: 8 },
+    variantCard: {
+      backgroundColor: c.surface,
+      borderRadius: 14,
+      borderWidth: 1,
+      borderColor: c.border,
+      padding: 16,
+      gap: 4,
+    },
+    variantCardSelected: { borderColor: c.primary, backgroundColor: c.primarySoft },
+    variantLabel: { fontSize: 16, fontWeight: "700", color: c.ink },
+    variantLabelSelected: { color: c.primaryDark },
+    variantDescription: { fontSize: 13, color: c.sub },
+    stepperRow: { flexDirection: "row", alignItems: "center", gap: 16 },
+    stepperButton: {
+      width: 44,
+      height: 44,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: c.border,
+      backgroundColor: c.surface,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    stepperDisabled: { opacity: 0.4 },
+    stepperButtonText: { fontSize: 20, fontWeight: "700", color: c.body },
+    stepperValue: { fontSize: 18, fontWeight: "800", minWidth: 48, textAlign: "center", color: c.ink },
+    list: { flex: 1 },
+    listContent: { gap: 8, paddingBottom: 8 },
+    candidateRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 10,
+      backgroundColor: c.surface,
+      borderRadius: 14,
+      borderWidth: 1,
+      borderColor: c.border,
+      paddingVertical: 12,
+      paddingHorizontal: 14,
+    },
+    candidateRowHof: { ...hofSurface(c) },
+    candidateRowSelected: { borderColor: c.primary, backgroundColor: c.primarySoft },
+    candidateThumb: { width: 44, height: 44, borderRadius: 10, backgroundColor: c.surfaceAlt },
+    candidateBody: { flex: 1, gap: 2 },
+    candidateTitleLine: { flexDirection: "row", alignItems: "center", gap: 6 },
+    candidateName: { fontSize: 15, fontWeight: "700", flexShrink: 1, color: c.ink },
+    candidateMeta: { fontSize: 12, color: c.sub },
+    rankBadge: {
+      width: 24,
+      height: 24,
+      borderRadius: 12,
+      backgroundColor: c.primary,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    rankBadgeText: { fontSize: 13, fontWeight: "800", color: c.onPrimary },
+    tallyText: { fontSize: 13, fontWeight: "700", color: c.primaryDark },
+    actions: { gap: 10 },
+    link: { alignSelf: "center", paddingVertical: 6 },
+    linkText: { fontSize: 14, fontWeight: "600", color: c.sub },
+  }),
+);

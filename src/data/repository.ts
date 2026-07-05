@@ -104,6 +104,8 @@ export interface VisitRepository {
   listByRestaurant(restaurantId: string): Promise<Visit[]>;
   /** 任意項目はキーが渡されたら上書きし、undefinedはNULLへ戻す(記録編集でのクリア用)。 */
   updateVisit(id: string, patch: Partial<Visit>): Promise<Visit>;
+  /** 記録を削除し、restaurants.visited/visit_count/last_visited_atを残存記録から再計算する。 */
+  deleteVisit(id: string): Promise<void>;
   /** 決定済みで未記録のセッション(記録うながしバナー用)。 */
   findPendingRecordPrompt(): Promise<DecisionSession | null>;
 }

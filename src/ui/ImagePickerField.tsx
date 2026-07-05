@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Image, Pressable, StyleSheet, Text, View } from "react-native";
 
 import { pickImageFromCamera, pickImageFromLibrary } from "@/ui/imagePicker";
+import { colors, themedStyles } from "@/ui/theme";
 
 interface ImagePickerFieldProps {
   value?: string;
@@ -34,7 +35,7 @@ export function ImagePickerField({ value, onChange }: ImagePickerFieldProps) {
         <Image source={{ uri: value }} style={styles.preview} resizeMode="cover" />
       ) : (
         <View style={[styles.preview, styles.placeholder]}>
-          <Ionicons name="image-outline" size={28} color="#9CA3AF" />
+          <Ionicons name="image-outline" size={28} color={colors.faint} />
           <Text style={styles.placeholderText}>写真はまだありません</Text>
         </View>
       )}
@@ -78,7 +79,7 @@ function ActionButton({
   disabled: boolean;
   destructive?: boolean;
 }) {
-  const color = destructive ? "#DC2626" : "#374151";
+  const color = destructive ? colors.danger : colors.body;
   return (
     <Pressable
       style={[styles.actionButton, disabled && styles.disabled]}
@@ -91,23 +92,25 @@ function ActionButton({
   );
 }
 
-const styles = StyleSheet.create({
-  container: { gap: 8 },
-  preview: { width: "100%", height: 180, borderRadius: 12, backgroundColor: "#E5E7EB" },
-  placeholder: { alignItems: "center", justifyContent: "center", gap: 6 },
-  placeholderText: { fontSize: 12, color: "#9CA3AF" },
-  actions: { flexDirection: "row", gap: 8 },
-  actionButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    borderWidth: 1,
-    borderColor: "#E5E7EB",
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    backgroundColor: "#FFFFFF",
-  },
-  actionLabel: { fontSize: 13, fontWeight: "600" },
-  disabled: { opacity: 0.5 },
-});
+const styles = themedStyles((c) =>
+  StyleSheet.create({
+    container: { gap: 8 },
+    preview: { width: "100%", height: 180, borderRadius: 12, backgroundColor: c.surfaceAlt },
+    placeholder: { alignItems: "center", justifyContent: "center", gap: 6 },
+    placeholderText: { fontSize: 12, color: c.faint },
+    actions: { flexDirection: "row", gap: 8 },
+    actionButton: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      borderWidth: 1,
+      borderColor: c.border,
+      borderRadius: 10,
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+      backgroundColor: c.surface,
+    },
+    actionLabel: { fontSize: 13, fontWeight: "600" },
+    disabled: { opacity: 0.5 },
+  }),
+);

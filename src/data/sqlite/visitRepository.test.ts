@@ -66,6 +66,30 @@ describe("SqliteVisitRepository", () => {
     expect(list.map((visit) => visit.restaurantId)).toEqual([second.id, first.id]);
   });
 
+  it("deletes a visit and recomputes restaurant visit aggregates", async () => {
+    const { restaurants, visits } = await makeRepos();
+    const restaurant = await restaurants.create({ name: "記録を消す店", sourceType: "manual" });
+    await visits.addVisit({ restaurantId: restaurant.id, visitedAt: "2026-01-01T00:00:00.000Z" });
+    const newer = await visits.addVisit({
+      restaurantId: restaurant.id,
+      visitedAt: "2026-02-01T00:00:00.000Z",
+    });
+
+    await visits.deleteVisit(newer.id);
+    const afterFirstDelete = await restaurants.findById(restaurant.id);
+    expect(afterFirstDelete?.visited).toBe(true);
+    expect(afterFirstDelete?.visitCount).toBe(1);
+    expect(afterFirstDelete?.lastVisitedAt).toBe("2026-01-01T00:00:00.000Z");
+
+    const [remaining] = await visits.listByRestaurant(restaurant.id);
+    await visits.deleteVisit(remaining.id);
+    const afterAllDeleted = await restaurants.findById(restaurant.id);
+    expect(afterAllDeleted?.visited).toBe(false);
+    expect(afterAllDeleted?.visitCount).toBe(0);
+    expect(afterAllDeleted?.lastVisitedAt).toBeUndefined();
+    await expect(visits.findById(newer.id)).resolves.toBeNull();
+  });
+
   it("finds a completed decision session that has not been recorded", async () => {
     const { restaurants, decisions, visits } = await makeRepos();
     const restaurant = await restaurants.create({ name: "記録待ちの店", sourceType: "manual" });

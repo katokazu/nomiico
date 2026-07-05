@@ -11,6 +11,7 @@ import { RestaurantImage } from "@/ui/RestaurantImage";
 import { StatusIcons } from "@/ui/RestaurantIndicators";
 import { StarRating } from "@/ui/StarRating";
 import { TagChip } from "@/ui/TagChip";
+import { themedStyles } from "@/ui/theme";
 
 /**
  * 店舗プレビュー(表示専用)。決定モードの候補・結果アイテムのタップ先。
@@ -150,21 +151,23 @@ function hostLabel(url: string): string {
   }
 }
 
-const styles = StyleSheet.create({
-  container: { padding: 20, gap: 16 },
-  empty: { flex: 1, padding: 20, justifyContent: "center" },
-  emptyText: { fontSize: 14, color: "#6B7280", textAlign: "center" },
-  image: { width: "100%", height: 180, borderRadius: 16, backgroundColor: "#E5E7EB" },
-  header: { gap: 6 },
-  titleLine: { flexDirection: "row", alignItems: "center", gap: 8 },
-  title: { fontSize: 24, fontWeight: "800", flexShrink: 1 },
-  meta: { fontSize: 14, color: "#6B7280" },
-  tagRow: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 4 },
-  memoBox: { backgroundColor: "#F9FAFB", borderRadius: 12, padding: 14 },
-  memoText: { fontSize: 14, color: "#374151", lineHeight: 20 },
-  ratings: { gap: 10 },
-  ratingRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  label: { fontSize: 13, color: "#6B7280", fontWeight: "700" },
-  value: { fontSize: 14, fontWeight: "700", color: "#374151" },
-  valueMuted: { fontSize: 14, color: "#9CA3AF" },
-});
+const styles = themedStyles((c) =>
+  StyleSheet.create({
+    container: { padding: 20, gap: 16 },
+    empty: { flex: 1, padding: 20, justifyContent: "center" },
+    emptyText: { fontSize: 14, color: c.sub, textAlign: "center" },
+    image: { width: "100%", height: 180, borderRadius: 16, backgroundColor: c.surfaceAlt },
+    header: { gap: 6 },
+    titleLine: { flexDirection: "row", alignItems: "center", gap: 8 },
+    title: { fontSize: 24, fontWeight: "800", flexShrink: 1, color: c.ink },
+    meta: { fontSize: 14, color: c.sub },
+    tagRow: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 4 },
+    memoBox: { backgroundColor: c.surfaceAlt, borderRadius: 12, padding: 14 },
+    memoText: { fontSize: 14, color: c.body, lineHeight: 20 },
+    ratings: { gap: 10 },
+    ratingRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+    label: { fontSize: 13, color: c.sub, fontWeight: "700" },
+    value: { fontSize: 14, fontWeight: "700", color: c.body },
+    valueMuted: { fontSize: 14, color: c.faint },
+  }),
+);

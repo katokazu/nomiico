@@ -4,7 +4,7 @@ import * as Linking from "expo-linking";
 import { router, useLocalSearchParams } from "expo-router";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
-import { hofSurface } from "@/ui/theme";
+import { colors, hofSurface, themedStyles } from "@/ui/theme";
 
 import { localSqliteRepository } from "@/data/sqlite";
 import { priceRangeLabel } from "@/domain/priceRange";
@@ -64,7 +64,7 @@ export default function DecideResultScreen() {
           {meta.length > 0 && <Text style={styles.meta}>{meta}</Text>}
           {!!restaurant.address && (
             <View style={styles.addressRow}>
-              <Ionicons name="location-outline" size={14} color="#6B7280" />
+              <Ionicons name="location-outline" size={14} color={colors.sub} />
               <Text style={styles.address} numberOfLines={2}>
                 {restaurant.address}
               </Text>
@@ -103,30 +103,32 @@ export default function DecideResultScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  screen: { flex: 1 },
-  container: { flexGrow: 1, padding: 20, gap: 12, justifyContent: "center", paddingBottom: 32 },
-  eyebrow: { fontSize: 13, color: "#6B7280", fontWeight: "700", textAlign: "center" },
-  card: {
-    backgroundColor: "#FFFFFF",
-    borderRadius: 20,
-    overflow: "hidden",
-    shadowColor: "#000000",
-    shadowOpacity: 0.12,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 4,
-  },
-  cardHof: { ...hofSurface },
-  cardImage: { height: 160, width: "100%" },
-  cardBody: { padding: 18, gap: 8 },
-  titleLine: { flexDirection: "row", alignItems: "center", gap: 8 },
-  title: { fontSize: 24, fontWeight: "800", flexShrink: 1 },
-  meta: { fontSize: 13, color: "#6B7280" },
-  addressRow: { flexDirection: "row", alignItems: "center", gap: 4 },
-  address: { fontSize: 13, color: "#6B7280", flexShrink: 1 },
-  tags: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 2 },
-  previewHint: { fontSize: 12, color: "#9CA3AF", marginTop: 4 },
-  actions: { gap: 10, marginTop: 12 },
-  hint: { fontSize: 12, color: "#9CA3AF", textAlign: "center", marginTop: 8 },
-});
+const styles = themedStyles((c) =>
+  StyleSheet.create({
+    screen: { flex: 1 },
+    container: { flexGrow: 1, padding: 20, gap: 12, justifyContent: "center", paddingBottom: 32 },
+    eyebrow: { fontSize: 13, color: c.sub, fontWeight: "700", textAlign: "center" },
+    card: {
+      backgroundColor: c.surface,
+      borderRadius: 20,
+      overflow: "hidden",
+      shadowColor: "#000000",
+      shadowOpacity: 0.12,
+      shadowRadius: 16,
+      shadowOffset: { width: 0, height: 8 },
+      elevation: 4,
+    },
+    cardHof: { ...hofSurface(c) },
+    cardImage: { height: 160, width: "100%" },
+    cardBody: { padding: 18, gap: 8 },
+    titleLine: { flexDirection: "row", alignItems: "center", gap: 8 },
+    title: { fontSize: 24, fontWeight: "800", flexShrink: 1, color: c.ink },
+    meta: { fontSize: 13, color: c.sub },
+    addressRow: { flexDirection: "row", alignItems: "center", gap: 4 },
+    address: { fontSize: 13, color: c.sub, flexShrink: 1 },
+    tags: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 2 },
+    previewHint: { fontSize: 12, color: c.faint, marginTop: 4 },
+    actions: { gap: 10, marginTop: 12 },
+    hint: { fontSize: 12, color: c.faint, textAlign: "center", marginTop: 8 },
+  }),
+);

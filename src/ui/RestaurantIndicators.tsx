@@ -3,7 +3,7 @@ import { StyleSheet, Text, View } from "react-native";
 
 import type { Restaurant } from "@/domain/models";
 import { StarRating } from "@/ui/StarRating";
-import { colors } from "@/ui/theme";
+import { colors, themedStyles } from "@/ui/theme";
 
 /**
  * 殿堂入り(trophy)/訪問済み(checkmark)の状態アイコン。
@@ -100,13 +100,15 @@ export function RatingSummaryRows({
   );
 }
 
-const styles = StyleSheet.create({
-  statusRow: { flexDirection: "row", alignItems: "center", gap: 4 },
-  ratingRow: { flexDirection: "row", alignItems: "center", gap: 10 },
-  ratingItem: { flexDirection: "row", alignItems: "center", gap: 3 },
-  ratingValue: { fontWeight: "700", color: colors.ink },
-  summaryRows: { gap: 4 },
-  summaryRow: { flexDirection: "row", alignItems: "center", gap: 8 },
-  summaryLabel: { fontSize: 12, fontWeight: "700", color: colors.sub, width: 76 },
-  summaryMuted: { fontSize: 12, color: colors.faint },
-});
+const styles = themedStyles((c) =>
+  StyleSheet.create({
+    statusRow: { flexDirection: "row", alignItems: "center", gap: 4 },
+    ratingRow: { flexDirection: "row", alignItems: "center", gap: 10 },
+    ratingItem: { flexDirection: "row", alignItems: "center", gap: 3 },
+    ratingValue: { fontWeight: "700", color: c.ink },
+    summaryRows: { gap: 4 },
+    summaryRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+    summaryLabel: { fontSize: 12, fontWeight: "700", color: c.sub, width: 76 },
+    summaryMuted: { fontSize: 12, color: c.faint },
+  }),
+);

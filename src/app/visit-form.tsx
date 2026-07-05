@@ -13,7 +13,7 @@ import {
   View,
 } from "react-native";
 
-import { colors } from "@/ui/theme";
+import { colors, themedStyles } from "@/ui/theme";
 
 import { localSqliteRepository } from "@/data/sqlite";
 import type { Revisit, Visit } from "@/domain/models";
@@ -113,6 +113,24 @@ function VisitFormBody({
     },
   });
 
+  const deleteMutation = useMutation({
+    mutationFn: () => localSqliteRepository.visits.deleteVisit(existing!.id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["visits"] });
+      queryClient.invalidateQueries({ queryKey: ["restaurants"] });
+      router.back();
+    },
+    onError: () => {
+      Alert.alert("削除に失敗しました", "しばらくしてからもう一度お試しください。");
+    },
+  });
+
+  const confirmDelete = () =>
+    Alert.alert("記録を削除", "この訪問記録を削除しますか？元に戻せません。", [
+      { text: "キャンセル", style: "cancel" },
+      { text: "削除", style: "destructive", onPress: () => deleteMutation.mutate() },
+    ]);
+
   return (
     <KeyboardAvoidingView
       style={styles.flex}
@@ -167,6 +185,7 @@ function VisitFormBody({
             value={companion}
             onChangeText={setCompanion}
             placeholder="例: 友達、同僚、一人"
+            placeholderTextColor={colors.faint}
           />
         </View>
 
@@ -179,6 +198,7 @@ function VisitFormBody({
             value={memo}
             onChangeText={setMemo}
             placeholder="食べたもの、よかったことなど"
+            placeholderTextColor={colors.faint}
             multiline
           />
         </View>
@@ -188,6 +208,18 @@ function VisitFormBody({
           onPress={() => mutation.mutate()}
           disabled={mutation.isPending || (!existing && !restaurantId)}
         />
+
+        {/* 削除は編集時のみ。誤操作を避けて保存ボタンから離した最下部に置く。 */}
+        {!!existing && (
+          <Pressable
+            style={styles.deleteLink}
+            onPress={confirmDelete}
+            disabled={deleteMutation.isPending}
+            hitSlop={6}
+          >
+            <Text style={styles.deleteLinkLabel}>この記録を削除</Text>
+          </Pressable>
+        )}
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -233,36 +265,42 @@ function parseLocalDate(value: string): Date {
   return date;
 }
 
-const styles = StyleSheet.create({
-  flex: { flex: 1 },
-  container: { padding: 20, gap: 18 },
-  header: { gap: 4 },
-  eyebrow: { fontSize: 12, color: "#6B7280", fontWeight: "700" },
-  title: { fontSize: 24, fontWeight: "800" },
-  meta: { fontSize: 13, color: "#6B7280" },
-  field: { gap: 8 },
-  label: { fontSize: 14, fontWeight: "700", color: "#374151" },
-  optional: { fontSize: 12, color: "#9CA3AF", fontWeight: "400" },
-  input: {
-    borderWidth: 1,
-    borderColor: "#E5E7EB",
-    borderRadius: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    fontSize: 15,
-  },
-  memo: { minHeight: 96, textAlignVertical: "top" },
-  clear: { color: "#6B7280", fontSize: 13, fontWeight: "600" },
-  segmented: { flexDirection: "row", gap: 8 },
-  segment: {
-    flex: 1,
-    borderWidth: 1,
-    borderColor: "#D1D5DB",
-    borderRadius: 10,
-    paddingVertical: 10,
-    alignItems: "center",
-  },
-  segmentOn: { backgroundColor: colors.primary, borderColor: colors.primary },
-  segmentLabel: { fontSize: 13, color: "#374151", fontWeight: "700" },
-  segmentLabelOn: { color: "#FFFFFF" },
-});
+const styles = themedStyles((c) =>
+  StyleSheet.create({
+    flex: { flex: 1 },
+    container: { padding: 20, gap: 18 },
+    header: { gap: 4 },
+    eyebrow: { fontSize: 12, color: c.sub, fontWeight: "700" },
+    title: { fontSize: 24, fontWeight: "800", color: c.ink },
+    meta: { fontSize: 13, color: c.sub },
+    field: { gap: 8 },
+    label: { fontSize: 14, fontWeight: "700", color: c.body },
+    optional: { fontSize: 12, color: c.faint, fontWeight: "400" },
+    input: {
+      borderWidth: 1,
+      borderColor: c.border,
+      borderRadius: 10,
+      paddingHorizontal: 14,
+      paddingVertical: 12,
+      fontSize: 15,
+      color: c.ink,
+      backgroundColor: c.surface,
+    },
+    memo: { minHeight: 96, textAlignVertical: "top" },
+    clear: { color: c.sub, fontSize: 13, fontWeight: "600" },
+    segmented: { flexDirection: "row", gap: 8 },
+    segment: {
+      flex: 1,
+      borderWidth: 1,
+      borderColor: c.border,
+      borderRadius: 10,
+      paddingVertical: 10,
+      alignItems: "center",
+    },
+    segmentOn: { backgroundColor: c.primary, borderColor: c.primary },
+    segmentLabel: { fontSize: 13, color: c.body, fontWeight: "700" },
+    segmentLabelOn: { color: c.onPrimary },
+    deleteLink: { alignSelf: "center", paddingVertical: 8, paddingHorizontal: 12 },
+    deleteLinkLabel: { fontSize: 14, fontWeight: "700", color: c.danger },
+  }),
+);

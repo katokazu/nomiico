@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { router } from "expo-router";
+import { router, useNavigation } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import {
   Alert,
@@ -14,7 +14,7 @@ import {
   View,
 } from "react-native";
 
-import { colors } from "@/ui/theme";
+import { colors, themedStyles } from "@/ui/theme";
 
 import { localSqliteRepository } from "@/data/sqlite";
 import type {
@@ -26,6 +26,7 @@ import type {
 import { BUDGET_FILTER_OPTIONS } from "@/domain/priceRange";
 import { describeCriteria, isEmptyCriteria, normalizeCriteria } from "@/domain/searchCriteria";
 import { Button } from "@/ui/Button";
+import { HeaderMenuButton } from "@/ui/HeaderMenuButton";
 import { RestaurantListRow } from "@/ui/RestaurantListRow";
 import { SearchCriteriaDialog } from "@/ui/SearchCriteriaDialog";
 
@@ -48,6 +49,10 @@ export default function SearchScreen() {
   // ソートは検索条件(履歴保存対象)から独立して保持する。
   const [sort, setSort] = useState<RestaurantSearchSort>(DEFAULT_SORT);
   const [sortDialogVisible, setSortDialogVisible] = useState(false);
+  // まとめて削除/アーカイブの選択モード。ヘッダの「…」メニューから入る。
+  const [bulkAction, setBulkAction] = useState<BulkAction | null>(null);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const navigation = useNavigation();
 
   const debouncedName = useDebouncedValue(nameInput, 300);
   const criteria = useMemo(
@@ -90,6 +95,90 @@ export default function SearchScreen() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["savedSearches", "favorites"] }),
   });
 
+  const startBulk = (action: BulkAction) => {
+    setBulkAction(action);
+    setSelectedIds(new Set());
+  };
+  const exitBulk = () => {
+    setBulkAction(null);
+    setSelectedIds(new Set());
+  };
+  const toggleSelect = (id: string) =>
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      return next;
+    });
+
+  // ヘッダ右の「…」メニュー。まとめて操作の選択モードに入る。
+  useEffect(() => {
+    navigation.setOptions({
+      headerRight: () => (
+        <HeaderMenuButton
+          items={[
+            {
+              icon: "trash-outline",
+              label: "まとめて削除",
+              color: colors.danger,
+              onPress: () => startBulk("delete"),
+            },
+            {
+              icon: "archive-outline",
+              label: "まとめてアーカイブ",
+              onPress: () => startBulk("archive"),
+            },
+          ]}
+        />
+      ),
+    });
+  }, [navigation]);
+
+  const bulkMutation = useMutation({
+    mutationFn: async ({ action, ids }: { action: BulkAction; ids: string[] }) => {
+      for (const id of ids) {
+        if (action === "delete") {
+          await localSqliteRepository.restaurants.delete(id);
+        } else {
+          await localSqliteRepository.restaurants.setArchived(id, true);
+        }
+      }
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["restaurants"] });
+      queryClient.invalidateQueries({ queryKey: ["visits"] });
+      queryClient.invalidateQueries({ queryKey: ["pendingRecordPrompt"] });
+      exitBulk();
+    },
+    onError: () => {
+      Alert.alert("操作に失敗しました", "しばらくしてからもう一度お試しください。");
+    },
+  });
+
+  const confirmBulk = () => {
+    if (!bulkAction || selectedIds.size === 0) {
+      return;
+    }
+    const count = selectedIds.size;
+    Alert.alert(
+      bulkAction === "delete" ? "まとめて削除" : "まとめてアーカイブ",
+      bulkAction === "delete"
+        ? `選択した${count}件のお店を削除しますか？\n訪問記録も一緒に削除され、元に戻せません。`
+        : `選択した${count}件のお店をアーカイブしますか？`,
+      [
+        { text: "キャンセル", style: "cancel" },
+        {
+          text: bulkAction === "delete" ? "削除" : "アーカイブ",
+          style: bulkAction === "delete" ? "destructive" : "default",
+          onPress: () => bulkMutation.mutate({ action: bulkAction, ids: [...selectedIds] }),
+        },
+      ],
+    );
+  };
+
   const recordHistory = (target: RestaurantSearchCriteria) => {
     if (!isEmptyCriteria(target)) {
       addHistoryMutation.mutate(target);
@@ -125,7 +214,7 @@ export default function SearchScreen() {
     <View style={styles.container}>
       <View style={styles.searchRow}>
         <View style={styles.searchBox}>
-          <Ionicons name="search" size={16} color="#9CA3AF" />
+          <Ionicons name="search" size={16} color={colors.faint} />
           <TextInput
             style={styles.searchInput}
             value={nameInput}
@@ -134,12 +223,13 @@ export default function SearchScreen() {
               recordHistory(normalizeCriteria({ ...detailCriteria, nameQuery: nameInput }))
             }
             placeholder="店名で検索"
+            placeholderTextColor={colors.faint}
             returnKeyType="search"
             autoCorrect={false}
           />
           {nameInput.length > 0 && (
             <Pressable onPress={() => setNameInput("")} hitSlop={8}>
-              <Ionicons name="close-circle" size={16} color="#9CA3AF" />
+              <Ionicons name="close-circle" size={16} color={colors.faint} />
             </Pressable>
           )}
         </View>
@@ -195,7 +285,7 @@ export default function SearchScreen() {
           items={history!}
           buildLabel={(item) => describeCriteria(item.criteria, tags ?? [])}
           icon="time-outline"
-          iconColor="#6B7280"
+          iconColor={colors.sub}
           onPressItem={applySaved}
         />
       )}
@@ -226,13 +316,47 @@ export default function SearchScreen() {
             : "条件に合うお店がありません。"}
         </Text>
       )}
+      {bulkAction && (
+        <View style={styles.bulkHint}>
+          <Ionicons
+            name={bulkAction === "delete" ? "trash-outline" : "archive-outline"}
+            size={15}
+            color={bulkAction === "delete" ? colors.danger : colors.primaryDark}
+          />
+          <Text style={styles.bulkHintText}>
+            {bulkAction === "delete" ? "削除するお店を選択" : "アーカイブするお店を選択"}
+          </Text>
+        </View>
+      )}
       <FlatList
         data={results ?? []}
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.list}
         keyboardShouldPersistTaps="handled"
-        renderItem={({ item }) => <RestaurantListRow restaurant={item} />}
+        renderItem={({ item }) => (
+          <RestaurantListRow
+            restaurant={item}
+            selectionMode={bulkAction !== null}
+            selected={selectedIds.has(item.id)}
+            onToggleSelect={toggleSelect}
+          />
+        )}
       />
+
+      {bulkAction && (
+        <View style={styles.bulkBar}>
+          <View style={styles.bulkButton}>
+            <Button label="やめる" variant="secondary" onPress={exitBulk} />
+          </View>
+          <View style={styles.bulkButton}>
+            <Button
+              label={`${bulkAction === "delete" ? "削除する" : "アーカイブする"} (${selectedIds.size})`}
+              onPress={confirmBulk}
+              disabled={selectedIds.size === 0 || bulkMutation.isPending}
+            />
+          </View>
+        </View>
+      )}
 
       <SortDialog
         visible={sortDialogVisible}
@@ -268,6 +392,7 @@ export default function SearchScreen() {
               value={favoriteNameInput ?? ""}
               onChangeText={setFavoriteNameInput}
               placeholder="例: 金曜のデート候補"
+              placeholderTextColor={colors.faint}
               autoFocus
             />
             <View style={styles.favoriteActions}>
@@ -290,6 +415,9 @@ export default function SearchScreen() {
     </View>
   );
 }
+
+/** ヘッダメニューから入るまとめて操作の種類。 */
+type BulkAction = "delete" | "archive";
 
 const DEFAULT_SORT: RestaurantSearchSort = { key: "updatedAt", direction: "desc" };
 
@@ -394,7 +522,9 @@ function SavedSearchStrip({
           {items.map((item) => (
             <View key={item.id} style={styles.stripChip}>
               <Pressable
-                style={styles.stripChipMain}
+                // 削除ボタンが無いチップは右端までテキストが伸びるので、右paddingを足して
+                // 文字がはみ出して見えないようにする。
+                style={[styles.stripChipMain, !onDeleteItem && styles.stripChipMainNoDelete]}
                 onPress={() => onPressItem(item)}
                 onLongPress={onLongPressItem ? () => onLongPressItem(item) : undefined}
               >
@@ -490,153 +620,173 @@ function useDebouncedValue<T>(value: T, delayMs: number): T {
   return debounced;
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, padding: 20, gap: 12 },
-  searchRow: { flexDirection: "row", gap: 10, alignItems: "center" },
-  searchBox: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    borderWidth: 1,
-    borderColor: "#E5E7EB",
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    backgroundColor: "#FFFFFF",
-  },
-  searchInput: { flex: 1, fontSize: 15, padding: 0 },
-  detailButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    borderWidth: 1,
-    borderColor: colors.primary,
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-  },
-  detailButtonLabel: { fontSize: 14, fontWeight: "700", color: colors.primaryDark },
-  historyButton: {
-    borderWidth: 1,
-    borderColor: colors.primary,
-    borderRadius: 12,
-    paddingHorizontal: 10,
-    paddingVertical: 10,
-  },
-  detailBadge: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: "#EF4444",
-    position: "absolute",
-    top: -3,
-    right: -3,
-  },
-  activeChips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  activeChip: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    backgroundColor: colors.primarySoft,
-    borderRadius: 999,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-  },
-  activeChipLabel: { fontSize: 13, fontWeight: "600", color: colors.primaryDark },
-  saveFavoriteLink: { flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start" },
-  saveFavoriteLabel: { fontSize: 13, fontWeight: "600", color: colors.goldDeep },
-  strip: { gap: 6 },
-  stripLabel: { fontSize: 12, fontWeight: "700", color: "#6B7280" },
-  stripChips: { flexDirection: "row", gap: 8 },
-  stripChip: {
-    flexDirection: "row",
-    alignItems: "center",
-    borderWidth: 1,
-    borderColor: "#E5E7EB",
-    backgroundColor: "#FFFFFF",
-    borderRadius: 999,
-    maxWidth: 220,
-    overflow: "hidden",
-  },
-  stripChipMain: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    paddingLeft: 12,
-    paddingVertical: 7,
-    flexShrink: 1,
-  },
-  stripChipLabel: { fontSize: 13, fontWeight: "600", color: "#374151", flexShrink: 1 },
-  stripDeleteButton: { paddingHorizontal: 10, paddingVertical: 8 },
-  count: { fontSize: 12, fontWeight: "700", color: "#6B7280" },
-  countRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  sortButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    borderWidth: 1,
-    borderColor: colors.primaryBorder,
-    backgroundColor: colors.surface,
-    borderRadius: 999,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-  },
-  sortButtonLabel: { fontSize: 12, fontWeight: "700", color: colors.primaryDark },
-  sortBackdrop: {
-    flex: 1,
-    backgroundColor: "rgba(17, 24, 39, 0.45)",
-    alignItems: "center",
-    justifyContent: "center",
-    padding: 24,
-  },
-  sortSheet: {
-    alignSelf: "stretch",
-    backgroundColor: "#FFFFFF",
-    borderRadius: 16,
-    padding: 16,
-    gap: 6,
-  },
-  sortTitle: { fontSize: 16, fontWeight: "800" },
-  sortHint: { fontSize: 12, color: "#9CA3AF", marginBottom: 4 },
-  sortRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 11,
-  },
-  sortRowSelected: { backgroundColor: colors.primarySoft },
-  sortRowLabel: { fontSize: 14, fontWeight: "600", color: "#374151" },
-  sortRowLabelSelected: { color: colors.primaryDark },
-  sortDirection: { flexDirection: "row", alignItems: "center", gap: 4 },
-  sortDirectionLabel: { fontSize: 13, fontWeight: "700", color: colors.primaryDark },
-  empty: { fontSize: 14, color: "#6B7280", textAlign: "center", marginTop: 24 },
-  list: { gap: 10, paddingBottom: 24 },
-  favoriteBackdrop: {
-    flex: 1,
-    backgroundColor: "rgba(17, 24, 39, 0.45)",
-    alignItems: "center",
-    justifyContent: "center",
-    padding: 24,
-  },
-  favoriteCard: {
-    alignSelf: "stretch",
-    backgroundColor: "#FFFFFF",
-    borderRadius: 16,
-    padding: 20,
-    gap: 12,
-  },
-  favoriteTitle: { fontSize: 16, fontWeight: "800" },
-  favoriteCriteria: { fontSize: 13, color: "#6B7280" },
-  favoriteInput: {
-    borderWidth: 1,
-    borderColor: "#E5E7EB",
-    borderRadius: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    fontSize: 15,
-  },
-  favoriteActions: { gap: 8 },
-});
+const styles = themedStyles((c) =>
+  StyleSheet.create({
+    container: { flex: 1, padding: 20, gap: 12 },
+    searchRow: { flexDirection: "row", gap: 10, alignItems: "center" },
+    searchBox: {
+      flex: 1,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+      borderWidth: 1,
+      borderColor: c.border,
+      borderRadius: 12,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      backgroundColor: c.surface,
+    },
+    searchInput: { flex: 1, fontSize: 15, padding: 0, color: c.ink },
+    detailButton: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+      borderWidth: 1,
+      borderColor: c.primary,
+      borderRadius: 12,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+    },
+    detailButtonLabel: { fontSize: 14, fontWeight: "700", color: c.primaryDark },
+    historyButton: {
+      borderWidth: 1,
+      borderColor: c.primary,
+      borderRadius: 12,
+      paddingHorizontal: 10,
+      paddingVertical: 10,
+    },
+    detailBadge: {
+      width: 8,
+      height: 8,
+      borderRadius: 4,
+      backgroundColor: c.danger,
+      position: "absolute",
+      top: -3,
+      right: -3,
+    },
+    activeChips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+    activeChip: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+      backgroundColor: c.primarySoft,
+      borderRadius: 999,
+      paddingHorizontal: 12,
+      paddingVertical: 6,
+    },
+    activeChipLabel: { fontSize: 13, fontWeight: "600", color: c.primaryDark },
+    saveFavoriteLink: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      alignSelf: "flex-start",
+    },
+    saveFavoriteLabel: { fontSize: 13, fontWeight: "600", color: c.goldDeep },
+    strip: { gap: 6 },
+    stripLabel: { fontSize: 12, fontWeight: "700", color: c.sub },
+    stripChips: { flexDirection: "row", gap: 8 },
+    stripChip: {
+      flexDirection: "row",
+      alignItems: "center",
+      borderWidth: 1,
+      borderColor: c.border,
+      backgroundColor: c.surface,
+      borderRadius: 999,
+      maxWidth: 220,
+      overflow: "hidden",
+    },
+    stripChipMain: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 5,
+      paddingLeft: 12,
+      paddingVertical: 7,
+      flexShrink: 1,
+    },
+    stripChipMainNoDelete: { paddingRight: 12 },
+    stripChipLabel: { fontSize: 13, fontWeight: "600", color: c.body, flexShrink: 1 },
+    stripDeleteButton: { paddingHorizontal: 10, paddingVertical: 8 },
+    count: { fontSize: 12, fontWeight: "700", color: c.sub },
+    countRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+    sortButton: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+      borderWidth: 1,
+      borderColor: c.primaryBorder,
+      backgroundColor: c.surface,
+      borderRadius: 999,
+      paddingHorizontal: 10,
+      paddingVertical: 5,
+    },
+    sortButtonLabel: { fontSize: 12, fontWeight: "700", color: c.primaryDark },
+    sortBackdrop: {
+      flex: 1,
+      backgroundColor: c.backdrop,
+      alignItems: "center",
+      justifyContent: "center",
+      padding: 24,
+    },
+    sortSheet: {
+      alignSelf: "stretch",
+      backgroundColor: c.surface,
+      borderRadius: 16,
+      padding: 16,
+      gap: 6,
+    },
+    sortTitle: { fontSize: 16, fontWeight: "800", color: c.ink },
+    sortHint: { fontSize: 12, color: c.faint, marginBottom: 4 },
+    sortRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      borderRadius: 10,
+      paddingHorizontal: 12,
+      paddingVertical: 11,
+    },
+    sortRowSelected: { backgroundColor: c.primarySoft },
+    sortRowLabel: { fontSize: 14, fontWeight: "600", color: c.body },
+    sortRowLabelSelected: { color: c.primaryDark },
+    sortDirection: { flexDirection: "row", alignItems: "center", gap: 4 },
+    sortDirectionLabel: { fontSize: 13, fontWeight: "700", color: c.primaryDark },
+    empty: { fontSize: 14, color: c.sub, textAlign: "center", marginTop: 24 },
+    list: { gap: 10, paddingBottom: 24 },
+    bulkHint: { flexDirection: "row", alignItems: "center", gap: 6 },
+    bulkHintText: { fontSize: 13, fontWeight: "700", color: c.body },
+    bulkBar: {
+      flexDirection: "row",
+      gap: 10,
+      paddingTop: 10,
+      paddingBottom: 4,
+      borderTopWidth: 1,
+      borderTopColor: c.border,
+    },
+    bulkButton: { flex: 1 },
+    favoriteBackdrop: {
+      flex: 1,
+      backgroundColor: c.backdrop,
+      alignItems: "center",
+      justifyContent: "center",
+      padding: 24,
+    },
+    favoriteCard: {
+      alignSelf: "stretch",
+      backgroundColor: c.surface,
+      borderRadius: 16,
+      padding: 20,
+      gap: 12,
+    },
+    favoriteTitle: { fontSize: 16, fontWeight: "800", color: c.ink },
+    favoriteCriteria: { fontSize: 13, color: c.sub },
+    favoriteInput: {
+      borderWidth: 1,
+      borderColor: c.border,
+      borderRadius: 10,
+      paddingHorizontal: 14,
+      paddingVertical: 10,
+      fontSize: 15,
+      color: c.ink,
+    },
+    favoriteActions: { gap: 8 },
+  }),
+);

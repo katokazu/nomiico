@@ -9,7 +9,7 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 
-import { colors, radii } from "@/ui/theme";
+import { colors, radii, themedStyles } from "@/ui/theme";
 
 interface ToggleBadgeProps {
   icon: React.ComponentProps<typeof Ionicons>["name"];
@@ -89,21 +89,23 @@ export function ToggleBadge({
   );
 }
 
-const styles = StyleSheet.create({
-  tile: {
-    width: 96,
-    height: 88,
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 1.5,
-    borderColor: colors.border,
-    borderRadius: radii.md,
-    backgroundColor: colors.surface,
-    overflow: "hidden",
-  },
-  content: { alignItems: "center", justifyContent: "center", gap: 8 },
-  gradientFill: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 },
-  glossFill: { position: "absolute", top: 0, left: 0, right: 0, height: "50%" },
-  label: { fontSize: 13, fontWeight: "600", color: colors.sub },
-  disabled: { opacity: 0.5 },
-});
+const styles = themedStyles((c) =>
+  StyleSheet.create({
+    tile: {
+      width: 96,
+      height: 88,
+      alignItems: "center",
+      justifyContent: "center",
+      borderWidth: 1.5,
+      borderColor: c.border,
+      borderRadius: radii.md,
+      backgroundColor: c.surface,
+      overflow: "hidden",
+    },
+    content: { alignItems: "center", justifyContent: "center", gap: 8 },
+    gradientFill: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 },
+    glossFill: { position: "absolute", top: 0, left: 0, right: 0, height: "50%" },
+    label: { fontSize: 13, fontWeight: "600", color: c.sub },
+    disabled: { opacity: 0.5 },
+  }),
+);

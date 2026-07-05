@@ -4,6 +4,7 @@ import { StyleSheet, Text, View } from "react-native";
 
 import { Button } from "@/ui/Button";
 import { pickImageFromCamera, pickImageFromLibrary } from "@/ui/imagePicker";
+import { themedStyles } from "@/ui/theme";
 
 interface RestaurantRegistrationActionsProps {
   title?: string;
@@ -60,7 +61,9 @@ export function RestaurantRegistrationActions({ title }: RestaurantRegistrationA
   );
 }
 
-const styles = StyleSheet.create({
-  container: { gap: 10 },
-  title: { fontSize: 16, fontWeight: "800", color: "#111827" },
-});
+const styles = themedStyles((c) =>
+  StyleSheet.create({
+    container: { gap: 10 },
+    title: { fontSize: 16, fontWeight: "800", color: c.ink },
+  }),
+);

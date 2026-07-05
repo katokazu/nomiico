@@ -13,7 +13,7 @@ import {
   View,
 } from "react-native";
 
-import { colors } from "@/ui/theme";
+import { colors, themedStyles } from "@/ui/theme";
 
 import { localSqliteRepository } from "@/data/sqlite";
 import {
@@ -275,7 +275,7 @@ export function CandidateFilterForm({
             items={history!}
             buildLabel={(item) => describeCandidateFilter(item.criteria, tags ?? [])}
             icon="time-outline"
-            iconColor="#6B7280"
+            iconColor={colors.sub}
             onPressItem={applySaved}
           />
         )}
@@ -461,6 +461,7 @@ export function CandidateFilterForm({
               value={favoriteNameInput ?? ""}
               onChangeText={setFavoriteNameInput}
               placeholder="例: 金曜夜の候補"
+              placeholderTextColor={colors.faint}
               autoFocus
             />
             <View style={styles.favoriteActions}>
@@ -511,7 +512,12 @@ function SavedFilterStrip({
         <View style={styles.stripChips}>
           {items.map((item) => (
             <View key={item.id} style={styles.stripChip}>
-              <Pressable style={styles.stripChipMain} onPress={() => onPressItem(item)}>
+              <Pressable
+                // 削除ボタンが無いチップは右端までテキストが伸びるので、右paddingを足して
+                // 文字がはみ出して見えないようにする。
+                style={[styles.stripChipMain, !onDeleteItem && styles.stripChipMainNoDelete]}
+                onPress={() => onPressItem(item)}
+              >
                 <Ionicons name={icon} size={13} color={iconColor} />
                 <Text style={styles.stripChipLabel} numberOfLines={1}>
                   {buildLabel(item)}
@@ -693,113 +699,122 @@ function sceneOrder(name: string): number {
   return index === -1 ? SCENE_TAG_ORDER.length : index;
 }
 
-const styles = StyleSheet.create({
-  screen: { flex: 1 },
-  container: { padding: 20, gap: 16, paddingBottom: 32 },
-  lead: { fontSize: 13, color: "#6B7280" },
-  strip: { gap: 6 },
-  stripLabel: { fontSize: 12, fontWeight: "700", color: "#6B7280" },
-  stripChips: { flexDirection: "row", gap: 8 },
-  stripChip: {
-    flexDirection: "row",
-    alignItems: "center",
-    borderWidth: 1,
-    borderColor: "#E5E7EB",
-    backgroundColor: "#FFFFFF",
-    borderRadius: 999,
-    maxWidth: 230,
-    overflow: "hidden",
-  },
-  stripChipMain: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    paddingLeft: 12,
-    paddingVertical: 7,
-    flexShrink: 1,
-  },
-  stripChipLabel: { fontSize: 13, fontWeight: "600", color: "#374151", flexShrink: 1 },
-  stripDeleteButton: { paddingHorizontal: 10, paddingVertical: 8 },
-  saveFavoriteLink: { flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start" },
-  saveFavoriteLabel: { fontSize: 13, fontWeight: "600", color: colors.goldDeep },
-  section: { gap: 8 },
-  sectionLabel: { fontSize: 13, fontWeight: "700", color: "#374151" },
-  chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  chip: {
-    paddingVertical: 8,
-    paddingHorizontal: 14,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: "#D1D5DB",
-    backgroundColor: "#FFFFFF",
-  },
-  chipSelected: { borderColor: colors.primary, backgroundColor: colors.primarySoft },
-  chipLabel: { fontSize: 13, fontWeight: "600", color: "#4B5563" },
-  chipLabelSelected: { color: colors.primaryDark },
-  ratingRanges: { width: "100%", gap: 14 },
-  ratingHint: { fontSize: 12, color: "#9CA3AF" },
-  ratingRow: { gap: 6 },
-  ratingLabelRow: { flexDirection: "row", alignItems: "center", gap: 6 },
-  ratingLabel: { fontSize: 13, fontWeight: "700", color: "#374151" },
-  ratingSummary: { fontSize: 13, fontWeight: "700", color: colors.primaryDark },
-  ratingBoundRow: { flexDirection: "row", alignItems: "center", gap: 6 },
-  ratingBoundLabel: { width: 32, fontSize: 12, fontWeight: "600", color: "#6B7280" },
-  ratingZeroButton: {
-    width: 30,
-    height: 30,
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: 15,
-    borderWidth: 1,
-    borderColor: "#D1D5DB",
-    backgroundColor: "#FFFFFF",
-  },
-  ratingZeroButtonSelected: {
-    borderColor: colors.primaryBorder,
-    backgroundColor: colors.primarySoft,
-  },
-  ratingMeter: { flexDirection: "row", alignItems: "center", gap: 2 },
-  ratingIconButton: {
-    width: 28,
-    height: 30,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  empty: { backgroundColor: "#F3F4F6", borderRadius: 16, padding: 16, gap: 10 },
-  emptyTitle: { fontSize: 15, fontWeight: "700" },
-  emptyBody: { fontSize: 13, color: "#4B5563" },
-  relaxRow: {
-    backgroundColor: "#FFFFFF",
-    borderRadius: 10,
-    paddingVertical: 10,
-    paddingHorizontal: 14,
-  },
-  relaxText: { fontSize: 14, fontWeight: "700", color: colors.primaryDark },
-  footer: { gap: 8, marginTop: 8 },
-  count: { fontSize: 13, fontWeight: "700", color: "#374151", textAlign: "center" },
-  favoriteBackdrop: {
-    flex: 1,
-    backgroundColor: "rgba(17, 24, 39, 0.45)",
-    alignItems: "center",
-    justifyContent: "center",
-    padding: 24,
-  },
-  favoriteCard: {
-    alignSelf: "stretch",
-    backgroundColor: "#FFFFFF",
-    borderRadius: 16,
-    padding: 20,
-    gap: 12,
-  },
-  favoriteTitle: { fontSize: 16, fontWeight: "800" },
-  favoriteCriteria: { fontSize: 13, color: "#6B7280" },
-  favoriteInput: {
-    borderWidth: 1,
-    borderColor: "#E5E7EB",
-    borderRadius: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    fontSize: 15,
-  },
-  favoriteActions: { gap: 8 },
-});
+const styles = themedStyles((c) =>
+  StyleSheet.create({
+    screen: { flex: 1 },
+    container: { padding: 20, gap: 16, paddingBottom: 32 },
+    lead: { fontSize: 13, color: c.sub },
+    strip: { gap: 6 },
+    stripLabel: { fontSize: 12, fontWeight: "700", color: c.sub },
+    stripChips: { flexDirection: "row", gap: 8 },
+    stripChip: {
+      flexDirection: "row",
+      alignItems: "center",
+      borderWidth: 1,
+      borderColor: c.border,
+      backgroundColor: c.surface,
+      borderRadius: 999,
+      maxWidth: 230,
+      overflow: "hidden",
+    },
+    stripChipMain: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 5,
+      paddingLeft: 12,
+      paddingVertical: 7,
+      flexShrink: 1,
+    },
+    stripChipMainNoDelete: { paddingRight: 12 },
+    stripChipLabel: { fontSize: 13, fontWeight: "600", color: c.body, flexShrink: 1 },
+    stripDeleteButton: { paddingHorizontal: 10, paddingVertical: 8 },
+    saveFavoriteLink: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      alignSelf: "flex-start",
+    },
+    saveFavoriteLabel: { fontSize: 13, fontWeight: "600", color: c.goldDeep },
+    section: { gap: 8 },
+    sectionLabel: { fontSize: 13, fontWeight: "700", color: c.body },
+    chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+    chip: {
+      paddingVertical: 8,
+      paddingHorizontal: 14,
+      borderRadius: 999,
+      borderWidth: 1,
+      borderColor: c.border,
+      backgroundColor: c.surface,
+    },
+    chipSelected: { borderColor: c.primary, backgroundColor: c.primarySoft },
+    chipLabel: { fontSize: 13, fontWeight: "600", color: c.body },
+    chipLabelSelected: { color: c.primaryDark },
+    ratingRanges: { width: "100%", gap: 14 },
+    ratingHint: { fontSize: 12, color: c.faint },
+    ratingRow: { gap: 6 },
+    ratingLabelRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+    ratingLabel: { fontSize: 13, fontWeight: "700", color: c.body },
+    ratingSummary: { fontSize: 13, fontWeight: "700", color: c.primaryDark },
+    ratingBoundRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+    ratingBoundLabel: { width: 32, fontSize: 12, fontWeight: "600", color: c.sub },
+    ratingZeroButton: {
+      width: 30,
+      height: 30,
+      alignItems: "center",
+      justifyContent: "center",
+      borderRadius: 15,
+      borderWidth: 1,
+      borderColor: c.border,
+      backgroundColor: c.surface,
+    },
+    ratingZeroButtonSelected: {
+      borderColor: c.primaryBorder,
+      backgroundColor: c.primarySoft,
+    },
+    ratingMeter: { flexDirection: "row", alignItems: "center", gap: 2 },
+    ratingIconButton: {
+      width: 28,
+      height: 30,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    empty: { backgroundColor: c.surfaceAlt, borderRadius: 16, padding: 16, gap: 10 },
+    emptyTitle: { fontSize: 15, fontWeight: "700", color: c.ink },
+    emptyBody: { fontSize: 13, color: c.body },
+    relaxRow: {
+      backgroundColor: c.surface,
+      borderRadius: 10,
+      paddingVertical: 10,
+      paddingHorizontal: 14,
+    },
+    relaxText: { fontSize: 14, fontWeight: "700", color: c.primaryDark },
+    footer: { gap: 8, marginTop: 8 },
+    count: { fontSize: 13, fontWeight: "700", color: c.body, textAlign: "center" },
+    favoriteBackdrop: {
+      flex: 1,
+      backgroundColor: c.backdrop,
+      alignItems: "center",
+      justifyContent: "center",
+      padding: 24,
+    },
+    favoriteCard: {
+      alignSelf: "stretch",
+      backgroundColor: c.surface,
+      borderRadius: 16,
+      padding: 20,
+      gap: 12,
+    },
+    favoriteTitle: { fontSize: 16, fontWeight: "800", color: c.ink },
+    favoriteCriteria: { fontSize: 13, color: c.sub },
+    favoriteInput: {
+      borderWidth: 1,
+      borderColor: c.border,
+      borderRadius: 10,
+      paddingHorizontal: 14,
+      paddingVertical: 10,
+      fontSize: 15,
+      color: c.ink,
+    },
+    favoriteActions: { gap: 8 },
+  }),
+);
