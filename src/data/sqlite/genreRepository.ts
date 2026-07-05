@@ -1,0 +1,77 @@
+import { eq } from "drizzle-orm";
+
+import type { GenreRepository } from "@/data/repository";
+import type { Genre } from "@/domain/models";
+
+import type { db as Database } from "./client";
+import { getOwnerId, type OwnerIdProvider } from "./ownerId";
+import { genres } from "./schema";
+import { newId, nowIso } from "./util";
+
+/**
+ * ジャンルのプリセット。初回起動でシードする(登録フォームの旧GENRE_PRESETSを置き換え)。
+ * iconはIoniconsのアイコン名(タグと同じプリセット)、colorは表示色(src/ui/tagIcons.tsのパレット)。
+ */
+const SYSTEM_GENRE_PRESETS: { name: string; icon: string; color: string }[] = [
+  { name: "焼肉", icon: "flame", color: "#EF4444" },
+  { name: "焼鳥", icon: "flame", color: "#F97316" },
+  { name: "ラーメン", icon: "restaurant", color: "#F59E0B" },
+  { name: "カフェ", icon: "cafe", color: "#8B5CF6" },
+  { name: "居酒屋", icon: "beer", color: "#10B981" },
+];
+
+/**
+ * ジャンルマスタ (docs/database/schema.md `genres`)。
+ * restaurants.genreは名前文字列のままで、アイコン/色はこのマスタを名前で引いて解決する。
+ */
+export class SqliteGenreRepository implements GenreRepository {
+  constructor(
+    private readonly db: typeof Database,
+    private readonly ownerId: OwnerIdProvider = getOwnerId,
+  ) {}
+
+  async listGenres(): Promise<Genre[]> {
+    const ownerId = await this.ownerId();
+    const rows = await this.db.select().from(genres).where(eq(genres.ownerId, ownerId));
+    return rows.map(toGenre);
+  }
+
+  async createGenre(name: string, icon?: string, color?: string): Promise<Genre> {
+    const ownerId = await this.ownerId();
+    const [row] = await this.db
+      .insert(genres)
+      .values({ id: newId(), ownerId, name, icon, color, createdAt: nowIso() })
+      .returning();
+    return toGenre(row);
+  }
+
+  async seedSystemGenres(): Promise<void> {
+    const ownerId = await this.ownerId();
+    const now = nowIso();
+    for (const preset of SYSTEM_GENRE_PRESETS) {
+      // 同名ジャンルをユーザーが先に作っていたら上書きしない。
+      await this.db
+        .insert(genres)
+        .values({
+          id: newId(),
+          ownerId,
+          name: preset.name,
+          icon: preset.icon,
+          color: preset.color,
+          isSystem: 1,
+          createdAt: now,
+        })
+        .onConflictDoNothing({ target: [genres.ownerId, genres.name] });
+    }
+  }
+}
+
+function toGenre(row: typeof genres.$inferSelect): Genre {
+  return {
+    id: row.id,
+    name: row.name,
+    icon: row.icon ?? undefined,
+    color: row.color ?? undefined,
+    isSystem: row.isSystem === 1,
+  };
+}

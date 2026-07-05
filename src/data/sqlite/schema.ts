@@ -115,6 +115,22 @@ export const tags = sqliteTable(
   ],
 );
 
+export const genres = sqliteTable(
+  "genres",
+  {
+    id: text("id").primaryKey(),
+    ownerId: text("owner_id")
+      .notNull()
+      .references(() => appUser.id),
+    name: text("name").notNull(),
+    icon: text("icon"),
+    color: text("color"),
+    isSystem: integer("is_system").notNull().default(0),
+    createdAt: text("created_at").notNull(),
+  },
+  (table) => [uniqueIndex("uq_genres_owner_name").on(table.ownerId, table.name)],
+);
+
 export const restaurantTags = sqliteTable(
   "restaurant_tags",
   {

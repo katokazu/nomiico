@@ -33,6 +33,18 @@ export interface Tag {
   isSystem: boolean;
 }
 
+/**
+ * ジャンルマスタ。restaurants.genreは名前文字列のまま保持し、
+ * アイコン/色の見た目はこのマスタを名前で引いて解決する(旧データは名前のみで成立)。
+ */
+export interface Genre {
+  id: string;
+  name: string;
+  icon?: string; // Ioniconsのアイコン名(タグと同じプリセット)
+  color?: string; // 表示色(HEX)
+  isSystem: boolean;
+}
+
 export interface Restaurant {
   id: string;
   name: string;

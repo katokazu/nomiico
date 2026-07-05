@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Linking from "expo-linking";
 import { Stack, router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
-import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Alert, Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { localSqliteRepository } from "@/data/sqlite";
 import type { Restaurant } from "@/domain/models";
@@ -141,6 +141,11 @@ export default function RestaurantDetailScreen() {
       />
 
       <ScrollView contentContainerStyle={styles.container}>
+        {/* 登録画像(共有元サムネイル or 撮影/ギャラリーの写真)。 */}
+        {!!restaurant.thumbnailUrl && (
+          <Image source={{ uri: restaurant.thumbnailUrl }} style={styles.image} />
+        )}
+
         {/* 基本情報: 店名・住所・連携元URLをまとめて置く。 */}
         <View style={styles.header}>
           <Text style={styles.title}>{restaurant.name}</Text>
@@ -380,6 +385,7 @@ const styles = StyleSheet.create({
   container: { padding: 20, gap: 20, paddingBottom: 24 },
   empty: { flex: 1, padding: 20, justifyContent: "center" },
   emptyText: { fontSize: 14, color: "#6B7280", textAlign: "center" },
+  image: { width: "100%", height: 200, borderRadius: 16, backgroundColor: "#E5E7EB" },
   header: { gap: 8 },
   title: { fontSize: 26, fontWeight: "800" },
   meta: { fontSize: 14, color: "#6B7280" },

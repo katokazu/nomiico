@@ -3,6 +3,7 @@ import type {
   CandidateFilter,
   DecisionMode,
   DecisionSession,
+  Genre,
   ImportResult,
   ListQuery,
   NotifPermission,
@@ -55,6 +56,13 @@ export interface SavedSearchRepository {
   listFavorites(): Promise<SavedSearch[]>;
   addFavorite(name: string, criteria: RestaurantSearchCriteria): Promise<SavedSearch>;
   deleteFavorite(id: string): Promise<void>;
+}
+
+/** ジャンルマスタ。restaurants.genreの名前に対する見た目(アイコン/色)と選択肢を提供する。 */
+export interface GenreRepository {
+  listGenres(): Promise<Genre[]>;
+  createGenre(name: string, icon?: string, color?: string): Promise<Genre>;
+  seedSystemGenres(): Promise<void>;
 }
 
 export interface TagRepository {

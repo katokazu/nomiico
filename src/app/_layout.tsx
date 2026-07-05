@@ -3,6 +3,7 @@ import { router, Stack } from "expo-router";
 import { ShareIntentProvider, useShareIntentContext } from "expo-share-intent";
 import { useEffect, useState } from "react";
 import { Text, View } from "react-native";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 
 import { bootstrapDatabase } from "@/data/sqlite/bootstrap";
 
@@ -17,9 +18,12 @@ const queryClient = new QueryClient();
  */
 export default function RootLayout() {
   return (
-    <ShareIntentProvider>
-      <RootLayoutNav />
-    </ShareIntentProvider>
+    // スワイプモードのフリック操作(react-native-gesture-handler)のためルートで必須。
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <ShareIntentProvider>
+        <RootLayoutNav />
+      </ShareIntentProvider>
+    </GestureHandlerRootView>
   );
 }
 
