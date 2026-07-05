@@ -2,6 +2,8 @@ import { Ionicons } from "@expo/vector-icons";
 import { Link, Tabs } from "expo-router";
 import { Pressable, type ColorValue } from "react-native";
 
+import { colors } from "@/ui/theme";
+
 /**
  * タブは ホーム/保存/探す/記録 の4つ (docs/adr/0007-search-tab.md)。
  * 設定はタブを増やさずホーム右上の歯車から入る。
@@ -22,7 +24,17 @@ function tabIcon(focusedName: IoniconName, outlineName: IoniconName) {
 
 export default function TabsLayout() {
   return (
-    <Tabs>
+    <Tabs
+      screenOptions={{
+        sceneStyle: { backgroundColor: colors.background },
+        headerStyle: { backgroundColor: colors.background },
+        headerTitleStyle: { fontWeight: "800", color: colors.ink },
+        headerShadowVisible: false,
+        tabBarActiveTintColor: colors.primary,
+        tabBarInactiveTintColor: colors.faint,
+        tabBarStyle: { backgroundColor: colors.surface, borderTopColor: colors.border },
+      }}
+    >
       <Tabs.Screen
         name="index"
         options={{
@@ -33,7 +45,7 @@ export default function TabsLayout() {
             <Link href="/settings" asChild>
               {/* 画面端に張り付かないよう右マージンを取る。 */}
               <Pressable hitSlop={12} style={{ marginRight: 16 }}>
-                <Ionicons name="settings-outline" size={22} color="#374151" />
+                <Ionicons name="settings-outline" size={22} color={colors.sub} />
               </Pressable>
             </Link>
           ),

@@ -3,6 +3,8 @@ import { router } from "expo-router";
 import { useMemo, type ReactNode } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
+import { colors } from "@/ui/theme";
+
 import { localSqliteRepository } from "@/data/sqlite";
 import type { CandidateFilter } from "@/domain/models";
 import { BUDGET_FILTER_OPTIONS } from "@/domain/priceRange";
@@ -309,9 +311,9 @@ const styles = StyleSheet.create({
     borderColor: "#D1D5DB",
     backgroundColor: "#FFFFFF",
   },
-  chipSelected: { borderColor: "#208AEF", backgroundColor: "#EBF5FE" },
+  chipSelected: { borderColor: colors.primary, backgroundColor: colors.primarySoft },
   chipLabel: { fontSize: 13, fontWeight: "600", color: "#4B5563" },
-  chipLabelSelected: { color: "#1170C7" },
+  chipLabelSelected: { color: colors.primaryDark },
   empty: { backgroundColor: "#F3F4F6", borderRadius: 16, padding: 16, gap: 10 },
   emptyTitle: { fontSize: 15, fontWeight: "700" },
   emptyBody: { fontSize: 13, color: "#4B5563" },
@@ -321,7 +323,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     paddingHorizontal: 14,
   },
-  relaxText: { fontSize: 14, fontWeight: "700", color: "#1170C7" },
+  relaxText: { fontSize: 14, fontWeight: "700", color: colors.primaryDark },
   footer: { gap: 8, marginTop: 8 },
   count: { fontSize: 13, fontWeight: "700", color: "#374151", textAlign: "center" },
 });

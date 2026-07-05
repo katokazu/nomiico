@@ -12,6 +12,7 @@ import { Button } from "@/ui/Button";
 import { RestaurantRegistrationActions } from "@/ui/RestaurantRegistrationActions";
 import { StarRating } from "@/ui/StarRating";
 import { TagChip } from "@/ui/TagChip";
+import { colors, radii } from "@/ui/theme";
 
 /**
  * ホーム「今日の一店」(docs/adr/0006-home-as-daily-pick.md, docs/specs/home-and-decision-ux.md #ホーム)。
@@ -127,15 +128,25 @@ export default function HomeScreen() {
       <View style={styles.modes}>
         <Text style={styles.modesLabel}>気分で選ぶ</Text>
         <View style={styles.modeButtons}>
-          <ModeButton icon="dice" label="ガチャ" onPress={() => router.push("/decide/gacha")} />
+          <ModeButton
+            icon="dice"
+            label="ガチャ"
+            caption="運にまかせる"
+            accent={colors.gacha}
+            onPress={() => router.push("/decide/gacha")}
+          />
           <ModeButton
             icon="swap-horizontal"
             label="スワイプ"
+            caption="直感で絞る"
+            accent={colors.swipe}
             onPress={() => router.push("/decide/swipe")}
           />
           <ModeButton
             icon="people"
             label="みんなで"
+            caption="全員で決める"
+            accent={colors.together}
             onPress={() => router.push("/decide/together")}
           />
         </View>
@@ -155,23 +166,36 @@ export default function HomeScreen() {
   );
 }
 
-/** 決定モードへの入口。アイコン+ラベルの大きめタイルを画面幅いっぱいに均等配置する。 */
+/**
+ * 決定モードへの入口。モード別アクセント色のアイコンバブルを載せた大型タイルを
+ * 画面幅いっぱいに均等配置し、押下時は沈み込むフィードバックを付ける。
+ */
 function ModeButton({
   icon,
   label,
+  caption,
+  accent,
   onPress,
 }: {
   icon: React.ComponentProps<typeof Ionicons>["name"];
   label: string;
+  caption: string;
+  accent: string;
   onPress: () => void;
 }) {
   return (
     <Pressable
-      style={({ pressed }) => [styles.modeButton, pressed && styles.modeButtonPressed]}
+      style={({ pressed }) => [
+        styles.modeButton,
+        pressed && { backgroundColor: `${accent}14`, transform: [{ scale: 0.96 }] },
+      ]}
       onPress={onPress}
     >
-      <Ionicons name={icon} size={26} color="#208AEF" />
+      <View style={[styles.modeIconBubble, { backgroundColor: `${accent}1A` }]}>
+        <Ionicons name={icon} size={24} color={accent} />
+      </View>
       <Text style={styles.modeButtonLabel}>{label}</Text>
+      <Text style={styles.modeButtonCaption}>{caption}</Text>
     </Pressable>
   );
 }
@@ -271,7 +295,7 @@ function HeroCard({
   const desireBadge = (
     <View style={styles.heroBadge}>
       <Text style={styles.heroBadgeLabel}>行きたい度</Text>
-      <StarRating value={restaurant.desireLevel} size={13} />
+      <StarRating value={restaurant.desireLevel} size={13} symbol="walk" />
     </View>
   );
 
@@ -370,14 +394,14 @@ function lastSuggestedLabel(iso: string): string {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, padding: 20, gap: 14 },
+  container: { flex: 1, padding: 20, gap: 14, backgroundColor: colors.background },
   header: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end" },
-  date: { fontSize: 12, color: "#9CA3AF", fontWeight: "700" },
-  title: { fontSize: 22, fontWeight: "800", marginTop: 2 },
+  date: { fontSize: 12, color: colors.faint, fontWeight: "700" },
+  title: { fontSize: 22, fontWeight: "800", marginTop: 2, color: colors.ink },
   pool: {
     fontSize: 12,
-    color: "#6B7280",
-    backgroundColor: "#F3F4F6",
+    color: colors.primaryDark,
+    backgroundColor: colors.primarySoft,
     paddingVertical: 5,
     paddingHorizontal: 10,
     borderRadius: 999,
@@ -406,7 +430,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 8 },
     elevation: 4,
   },
-  heroHof: { backgroundColor: "#FEF9C3" },
+  heroHof: { backgroundColor: colors.goldSoft },
   heroImage: { height: 150, width: "100%" },
   heroOverlay: {
     position: "absolute",
@@ -422,7 +446,7 @@ const styles = StyleSheet.create({
     padding: 18,
     paddingVertical: 20,
     gap: 8,
-    backgroundColor: "#4B5563",
+    backgroundColor: "#3D332C",
   },
   heroBadge: {
     alignSelf: "flex-start",
@@ -441,30 +465,56 @@ const styles = StyleSheet.create({
   heroGenre: { fontSize: 13, color: "rgba(255,255,255,0.85)" },
   heroBody: { padding: 16, gap: 10 },
   factRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "baseline" },
-  factKey: { fontSize: 13, color: "#9CA3AF" },
-  factValue: { fontSize: 14, fontWeight: "700", flexShrink: 1, textAlign: "right" },
+  factKey: { fontSize: 13, color: colors.faint },
+  factValue: {
+    fontSize: 14,
+    fontWeight: "700",
+    flexShrink: 1,
+    textAlign: "right",
+    color: colors.ink,
+  },
   tags: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 2 },
   cta: { flexDirection: "row", gap: 8, marginTop: 4 },
   ctaMain: { flex: 1 },
-  card: { backgroundColor: "#F3F4F6", borderRadius: 16, padding: 20, gap: 12 },
-  cardTitle: { fontSize: 20, fontWeight: "700" },
-  cardBody: { fontSize: 14, color: "#4B5563", lineHeight: 21 },
+  card: {
+    backgroundColor: colors.surface,
+    borderRadius: radii.lg,
+    padding: 20,
+    gap: 12,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  cardTitle: { fontSize: 20, fontWeight: "700", color: colors.ink },
+  cardBody: { fontSize: 14, color: colors.sub, lineHeight: 21 },
   modes: { gap: 8, marginTop: "auto" },
-  modesLabel: { fontSize: 13, color: "#6B7280", fontWeight: "600" },
+  modesLabel: { fontSize: 13, color: colors.sub, fontWeight: "600" },
   modeButtons: { flexDirection: "row", gap: 10 },
   modeButton: {
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
-    gap: 6,
-    paddingVertical: 16,
-    borderRadius: 14,
+    gap: 4,
+    paddingVertical: 14,
+    borderRadius: radii.md,
     borderWidth: 1,
-    borderColor: "#BFDBFE",
-    backgroundColor: "#F5F9FF",
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+    shadowColor: "#3D332C",
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 2,
   },
-  modeButtonPressed: { backgroundColor: "#EBF5FE" },
-  modeButtonLabel: { fontSize: 14, fontWeight: "700", color: "#1170C7" },
+  modeIconBubble: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 4,
+  },
+  modeButtonLabel: { fontSize: 14, fontWeight: "800", color: colors.ink },
+  modeButtonCaption: { fontSize: 10, fontWeight: "600", color: colors.faint },
   toast: {
     position: "absolute",
     left: 20,
@@ -479,5 +529,5 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
   },
   toastText: { flex: 1, fontSize: 13, color: "#F9FAFB" },
-  toastAction: { fontSize: 14, fontWeight: "700", color: "#93C5FD" },
+  toastAction: { fontSize: 14, fontWeight: "700", color: "#FFB49E" },
 });

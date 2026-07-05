@@ -60,6 +60,7 @@ export function toRestaurant(row: RestaurantRow, restaurantTagsList: Tag[]): Res
     memo: row.memo ?? undefined,
     desireLevel: row.desireLevel,
     favoriteLevel: row.favoriteLevel,
+    personalRating: row.personalRating,
     hallOfFame: row.hallOfFame === 1,
     visited: row.visited === 1,
     visitCount: row.visitCount,

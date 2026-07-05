@@ -76,12 +76,20 @@ export default function RestaurantPreviewScreen() {
       <View style={styles.ratings}>
         <View style={styles.ratingRow}>
           <Text style={styles.label}>行きたい度</Text>
-          <StarRating value={restaurant.desireLevel} size={18} />
+          <StarRating value={restaurant.desireLevel} size={18} symbol="walk" />
         </View>
         <View style={styles.ratingRow}>
           <Text style={styles.label}>お気に入り度</Text>
           {restaurant.favoriteLevel > 0 ? (
             <StarRating value={restaurant.favoriteLevel} size={18} symbol="heart" />
+          ) : (
+            <Text style={styles.valueMuted}>未評価</Text>
+          )}
+        </View>
+        <View style={styles.ratingRow}>
+          <Text style={styles.label}>個人的評価</Text>
+          {restaurant.personalRating > 0 ? (
+            <StarRating value={restaurant.personalRating} size={18} />
           ) : (
             <Text style={styles.valueMuted}>未評価</Text>
           )}

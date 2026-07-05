@@ -1,6 +1,8 @@
 import { useMemo } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
+import { colors } from "@/ui/theme";
+
 interface SearchableOptionInputProps {
   value: string;
   onChange: (value: string) => void;
@@ -77,7 +79,7 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     backgroundColor: "#FFFFFF",
   },
-  chipOn: { backgroundColor: "#208AEF", borderColor: "#208AEF" },
+  chipOn: { backgroundColor: colors.primary, borderColor: colors.primary },
   chipLabel: { fontSize: 13, color: "#374151" },
   chipLabelOn: { color: "#FFFFFF", fontWeight: "600" },
 });

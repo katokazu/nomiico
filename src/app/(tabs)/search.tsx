@@ -13,6 +13,8 @@ import {
   View,
 } from "react-native";
 
+import { colors } from "@/ui/theme";
+
 import { localSqliteRepository } from "@/data/sqlite";
 import type { RestaurantSearchCriteria, SavedSearch } from "@/domain/models";
 import { BUDGET_FILTER_OPTIONS } from "@/domain/priceRange";
@@ -133,7 +135,7 @@ export default function SearchScreen() {
           )}
         </View>
         <Pressable style={styles.detailButton} onPress={() => setDialogVisible(true)}>
-          <Ionicons name="options-outline" size={18} color="#1170C7" />
+          <Ionicons name="options-outline" size={18} color={colors.primaryDark} />
           <Text style={styles.detailButtonLabel}>詳細</Text>
           {!isEmptyCriteria(detailCriteria) && <View style={styles.detailBadge} />}
         </Pressable>
@@ -144,7 +146,7 @@ export default function SearchScreen() {
           {activeDetailChips.map((chip) => (
             <Pressable key={chip.key} style={styles.activeChip} onPress={chip.onRemove}>
               <Text style={styles.activeChipLabel}>{chip.label}</Text>
-              <Ionicons name="close" size={13} color="#1170C7" />
+              <Ionicons name="close" size={13} color={colors.primaryDark} />
             </Pressable>
           ))}
         </View>
@@ -152,7 +154,7 @@ export default function SearchScreen() {
 
       {!isEmptyCriteria(criteria) && (
         <Pressable style={styles.saveFavoriteLink} onPress={() => setFavoriteNameInput("")}>
-          <Ionicons name="star-outline" size={14} color="#B45309" />
+          <Ionicons name="star-outline" size={14} color={colors.goldDeep} />
           <Text style={styles.saveFavoriteLabel}>この条件をお気に入りに保存</Text>
         </Pressable>
       )}
@@ -163,7 +165,7 @@ export default function SearchScreen() {
           items={favorites!}
           buildLabel={(item) => item.name ?? describeCriteria(item.criteria, tags ?? [])}
           icon="star"
-          iconColor="#D97706"
+          iconColor={colors.star}
           onPressItem={applySaved}
           onLongPressItem={confirmDeleteFavorite}
         />
@@ -383,12 +385,12 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 4,
     borderWidth: 1,
-    borderColor: "#208AEF",
+    borderColor: colors.primary,
     borderRadius: 12,
     paddingHorizontal: 12,
     paddingVertical: 10,
   },
-  detailButtonLabel: { fontSize: 14, fontWeight: "700", color: "#1170C7" },
+  detailButtonLabel: { fontSize: 14, fontWeight: "700", color: colors.primaryDark },
   detailBadge: {
     width: 8,
     height: 8,
@@ -403,14 +405,14 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
-    backgroundColor: "#EBF5FE",
+    backgroundColor: colors.primarySoft,
     borderRadius: 999,
     paddingHorizontal: 12,
     paddingVertical: 6,
   },
-  activeChipLabel: { fontSize: 13, fontWeight: "600", color: "#1170C7" },
+  activeChipLabel: { fontSize: 13, fontWeight: "600", color: colors.primaryDark },
   saveFavoriteLink: { flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start" },
-  saveFavoriteLabel: { fontSize: 13, fontWeight: "600", color: "#B45309" },
+  saveFavoriteLabel: { fontSize: 13, fontWeight: "600", color: colors.goldDeep },
   strip: { gap: 6 },
   stripLabel: { fontSize: 12, fontWeight: "700", color: "#6B7280" },
   stripChips: { flexDirection: "row", gap: 8 },

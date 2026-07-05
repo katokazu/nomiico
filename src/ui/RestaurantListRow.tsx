@@ -2,6 +2,8 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
 import { Alert, Image, Pressable, StyleSheet, Text, View } from "react-native";
 
+import { colors } from "@/ui/theme";
+
 import { localSqliteRepository } from "@/data/sqlite";
 import type { Restaurant } from "@/domain/models";
 import { RatingBadges, StatusIcons } from "@/ui/RestaurantIndicators";
@@ -74,7 +76,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     padding: 14,
   },
-  rowHof: { backgroundColor: "#FEF9C3" },
+  rowHof: { backgroundColor: colors.goldSoft },
   thumbnail: { width: 52, height: 52, borderRadius: 10, backgroundColor: "#E5E7EB" },
   rowMain: { gap: 4, flex: 1, marginRight: 12 },
   rowTitleLine: { flexDirection: "row", alignItems: "center", gap: 6 },

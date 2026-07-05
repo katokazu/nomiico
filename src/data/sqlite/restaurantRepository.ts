@@ -128,6 +128,7 @@ export class SqliteRestaurantRepository implements RestaurantRepository {
     if ("memo" in patch) values.memo = patch.memo ?? null;
     if (patch.desireLevel !== undefined) values.desireLevel = patch.desireLevel;
     if (patch.favoriteLevel !== undefined) values.favoriteLevel = patch.favoriteLevel;
+    if (patch.personalRating !== undefined) values.personalRating = patch.personalRating;
     if (patch.hallOfFame !== undefined) values.hallOfFame = patch.hallOfFame ? 1 : 0;
     if (patch.visited !== undefined) values.visited = patch.visited ? 1 : 0;
     if (patch.visitCount !== undefined) values.visitCount = patch.visitCount;

@@ -2,6 +2,8 @@ import { Ionicons } from "@expo/vector-icons";
 import { useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
+import { colors } from "@/ui/theme";
+
 import type { Tag } from "@/domain/models";
 import { TagChip } from "@/ui/TagChip";
 import {
@@ -94,7 +96,7 @@ export function TagSelector({ tags, selectedIds, onToggle, onCreate, creating }:
         ))}
         {!!trimmedQuery && !exactMatch && !creatorOpen && (
           <Pressable style={styles.createChip} onPress={() => setCreatorOpen(true)}>
-            <Ionicons name="add" size={14} color="#1170C7" />
+            <Ionicons name="add" size={14} color={colors.primaryDark} />
             <Text style={styles.createChipLabel}>「{trimmedQuery}」を作成</Text>
           </Pressable>
         )}
@@ -179,12 +181,12 @@ const styles = StyleSheet.create({
     gap: 4,
     borderWidth: 1,
     borderColor: "#B5D8F7",
-    backgroundColor: "#EBF5FE",
+    backgroundColor: colors.primarySoft,
     borderRadius: 999,
     paddingHorizontal: 12,
     paddingVertical: 8,
   },
-  createChipLabel: { fontSize: 13, color: "#1170C7", fontWeight: "600" },
+  createChipLabel: { fontSize: 13, color: colors.primaryDark, fontWeight: "600" },
   emptyHint: { fontSize: 12, color: "#9CA3AF" },
   creator: {
     backgroundColor: "#F9FAFB",
@@ -204,7 +206,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  iconCellOn: { borderColor: "#208AEF", borderWidth: 2 },
+  iconCellOn: { borderColor: colors.primary, borderWidth: 2 },
   iconNone: { fontSize: 10, color: "#9CA3AF" },
   colorRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   colorDot: { width: 28, height: 28, borderRadius: 14 },

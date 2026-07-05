@@ -69,6 +69,7 @@
 | memo              | TEXT    | NULL可                                          | 店舗メモ（行く前に見返す自由記述。訪問記録の memo とは別）                 |
 | desire_level      | INTEGER | NOT NULL, default 3                             | 行きたい度 1..5                                                            |
 | favorite_level    | INTEGER | NOT NULL, default 0                             | お気に入り度 0..5（0=未評価。行った後の評価）                              |
+| personal_rating   | INTEGER | NOT NULL, default 0                             | 個人的評価 0..5（0=未評価。星マークの総合点）                              |
 | hall_of_fame      | INTEGER | NOT NULL, default 0                             | 殿堂入り 0/1                                                               |
 | visited           | INTEGER | NOT NULL, default 0                             | 0/1                                                                        |
 | visit_count       | INTEGER | NOT NULL, default 0                             | 訪問回数                                                                   |

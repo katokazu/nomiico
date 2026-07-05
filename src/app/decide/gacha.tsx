@@ -4,6 +4,8 @@ import { router } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { Image, Pressable, StyleSheet, Text, View } from "react-native";
 
+import { colors } from "@/ui/theme";
+
 import { localSqliteRepository } from "@/data/sqlite";
 import { rerollPick, weightedRandomPick } from "@/domain/decisionEngine";
 import type { CandidateFilter } from "@/domain/models";
@@ -259,7 +261,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 8 },
     elevation: 4,
   },
-  cardHof: { backgroundColor: "#FEF9C3" },
+  cardHof: { backgroundColor: colors.goldSoft },
   cardImage: { height: 150, width: "100%" },
   cardBody: { padding: 18, gap: 8 },
   cardName: { fontSize: 24, fontWeight: "800" },

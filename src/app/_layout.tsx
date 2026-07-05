@@ -6,6 +6,7 @@ import { Text, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 
 import { bootstrapDatabase } from "@/data/sqlite/bootstrap";
+import { colors } from "@/ui/theme";
 
 const queryClient = new QueryClient();
 
@@ -53,7 +54,16 @@ function RootLayoutNav() {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <Stack screenOptions={{ headerShown: false }}>
+      <Stack
+        screenOptions={{
+          headerShown: false,
+          headerStyle: { backgroundColor: colors.background },
+          headerTintColor: colors.ink,
+          headerTitleStyle: { fontWeight: "800", color: colors.ink },
+          headerShadowVisible: false,
+          contentStyle: { backgroundColor: colors.background },
+        }}
+      >
         <Stack.Screen name="(tabs)" />
         <Stack.Screen
           name="save"

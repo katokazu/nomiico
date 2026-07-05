@@ -5,6 +5,8 @@ import { Stack, router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { Alert, Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
+import { colors } from "@/ui/theme";
+
 import { localSqliteRepository } from "@/data/sqlite";
 import type { Restaurant } from "@/domain/models";
 import { priceRangeLabel } from "@/domain/priceRange";
@@ -155,7 +157,7 @@ export default function RestaurantDetailScreen() {
             hitSlop={4}
           >
             <Text style={styles.title}>{restaurant.name}</Text>
-            <Ionicons name="map-outline" size={20} color="#1170C7" style={styles.titleMapIcon} />
+            <Ionicons name="map-outline" size={20} color={colors.primaryDark} style={styles.titleMapIcon} />
           </Pressable>
           {!!meta && <Text style={styles.meta}>{meta}</Text>}
           {!!restaurant.address && (
@@ -173,18 +175,18 @@ export default function RestaurantDetailScreen() {
                 onPress={() => Linking.openURL(url)}
                 hitSlop={4}
               >
-                <Ionicons name="link-outline" size={16} color="#1170C7" />
+                <Ionicons name="link-outline" size={16} color={colors.primaryDark} />
                 <Text style={styles.linkText} numberOfLines={1}>
                   {url}
                 </Text>
-                <Ionicons name="open-outline" size={14} color="#1170C7" />
+                <Ionicons name="open-outline" size={14} color={colors.primaryDark} />
               </Pressable>
             ))}
 
           {/* 評価・状態は表示専用。変更は編集フォームから (docs/specs/home-and-decision-ux.md)。 */}
           <View style={styles.ratingRow}>
             <Text style={styles.label}>行きたい度</Text>
-            <StarRating value={restaurant.desireLevel} size={18} />
+            <StarRating value={restaurant.desireLevel} size={18} symbol="walk" />
           </View>
           <View style={styles.ratingRow}>
             <Text style={styles.label}>お気に入り度</Text>
@@ -194,12 +196,22 @@ export default function RestaurantDetailScreen() {
               <Text style={styles.valueMuted}>未評価</Text>
             )}
           </View>
+          <View style={styles.ratingRow}>
+            <Text style={styles.label}>個人的評価</Text>
+            {restaurant.personalRating > 0 ? (
+              <StarRating value={restaurant.personalRating} size={18} />
+            ) : (
+              <Text style={styles.valueMuted}>未評価</Text>
+            )}
+          </View>
           {(restaurant.hallOfFame || restaurant.visited) && (
             <View style={styles.badgeRow}>
               {restaurant.hallOfFame && (
                 <View style={[styles.statusBadge, styles.statusBadgeHof]}>
-                  <Ionicons name="trophy" size={14} color="#D97706" />
-                  <Text style={[styles.statusBadgeLabel, { color: "#B45309" }]}>殿堂入り</Text>
+                  <Ionicons name="trophy" size={14} color={colors.gold} />
+                  <Text style={[styles.statusBadgeLabel, { color: colors.goldDeep }]}>
+                    殿堂入り
+                  </Text>
                 </View>
               )}
               {restaurant.visited && (
@@ -252,7 +264,7 @@ export default function RestaurantDetailScreen() {
               }
             >
               <Text style={styles.moreLinkText}>すべて見る（{visits!.length}件）</Text>
-              <Ionicons name="chevron-forward" size={14} color="#1170C7" />
+              <Ionicons name="chevron-forward" size={14} color={colors.primaryDark} />
             </Pressable>
           )}
         </View>
@@ -404,7 +416,7 @@ const styles = StyleSheet.create({
   meta: { fontSize: 14, color: "#6B7280" },
   infoRow: { flexDirection: "row", alignItems: "center", gap: 6 },
   infoText: { fontSize: 14, color: "#374151", flexShrink: 1 },
-  linkText: { fontSize: 14, color: "#1170C7", flexShrink: 1 },
+  linkText: { fontSize: 14, color: colors.primaryDark, flexShrink: 1 },
   tagRow: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   badgeRow: { flexDirection: "row", gap: 10, marginTop: 8 },
   statusBadge: {
@@ -433,7 +445,7 @@ const styles = StyleSheet.create({
     gap: 4,
     paddingVertical: 6,
   },
-  moreLinkText: { fontSize: 14, fontWeight: "600", color: "#1170C7" },
+  moreLinkText: { fontSize: 14, fontWeight: "600", color: colors.primaryDark },
   manageList: {
     borderWidth: 1,
     borderColor: "#E5E7EB",
