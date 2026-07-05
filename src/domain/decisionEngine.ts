@@ -46,6 +46,47 @@ export function rerollPick(
   return weightedRandomPick(decayed, rng);
 }
 
+/** ガチャ3連用の候補数。最後の1件はユーザーが選ぶ (docs/specs/decide-flow.md #モード1)。 */
+export const GACHA_MULTI_PICK_COUNT = 3;
+
+/**
+ * スコア重み付きの非復元抽選でcount件(母集合が少なければ全件)を返す。
+ * ガチャの「3件から選ぶ」モード用。順序は引いた順。
+ */
+export function weightedRandomPickMany(
+  scored: ScoredRestaurant[],
+  count: number,
+  rng: () => number = Math.random,
+): ScoredRestaurant[] {
+  const remaining = [...scored];
+  const picks: ScoredRestaurant[] = [];
+  while (remaining.length > 0 && picks.length < count) {
+    const pick = weightedRandomPick(remaining, rng);
+    picks.push(pick);
+    remaining.splice(
+      remaining.findIndex((item) => item.restaurant.id === pick.restaurant.id),
+      1,
+    );
+  }
+  return picks;
+}
+
+/** 3連ガチャの「もう一回」。直前に出た候補すべての重みを減衰させて引き直す。 */
+export function rerollPickMany(
+  scored: ScoredRestaurant[],
+  previousRestaurantIds: string[],
+  count: number,
+  rng: () => number = Math.random,
+): ScoredRestaurant[] {
+  const previous = new Set(previousRestaurantIds);
+  const decayed = scored.map((item) =>
+    previous.has(item.restaurant.id)
+      ? { ...item, score: item.score * REROLL_DECAY_FACTOR }
+      : item,
+  );
+  return weightedRandomPickMany(decayed, count, rng);
+}
+
 /**
  * swipe用の提示キュー構築 (docs/specs/decide-flow.md #モード2)。
  * スコア順に上位limit件（初期順はスコア順/シャッフルが未決のため、v1はスコア順を採用）。

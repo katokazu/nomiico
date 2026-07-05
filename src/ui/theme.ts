@@ -32,7 +32,11 @@ export const colors = {
   /** 殿堂入りのゴールド。 */
   gold: "#E8A800",
   goldDeep: "#B47E00",
-  goldSoft: "#FFF7DF",
+  goldSoft: "#FBEDC2",
+  /** 殿堂入り面の枠線。暖色背景から浮かせるための境界色。 */
+  goldBorder: "#E3C87E",
+  /** 殿堂入りバッジの光沢グラデーション(上=明るい金→下=深い金)。 */
+  goldGradient: ["#F6C544", "#E8A800", "#C98F00"],
 
   /** 訪問済み・完了系。 */
   success: "#0E9F6E",
@@ -56,4 +60,19 @@ export const radii = {
   sm: 10,
   md: 14,
   lg: 20,
+} as const;
+
+/**
+ * 殿堂入りアイテムの面スタイル。背景が暖色のため薄黄色だけでは溶け込む。
+ * 薄い金の枠線+ごく弱いシャドウで境界を立たせる(一覧行・候補行・結果カードで共用)。
+ */
+export const hofSurface = {
+  backgroundColor: colors.goldSoft,
+  borderWidth: 1,
+  borderColor: colors.goldBorder,
+  shadowColor: colors.goldDeep,
+  shadowOpacity: 0.18,
+  shadowRadius: 5,
+  shadowOffset: { width: 0, height: 2 },
+  elevation: 2,
 } as const;

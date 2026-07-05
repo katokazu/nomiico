@@ -10,6 +10,7 @@ import type {
   ParsedRow,
   Restaurant,
   RestaurantSearchCriteria,
+  RestaurantSearchSort,
   SavedSearch,
   SaveRestaurantInput,
   StartSessionOptions,
@@ -17,6 +18,7 @@ import type {
   Tag,
   TagCategory,
   UserSettings,
+  ViewHistoryEntry,
   Visit,
 } from "@/domain/models";
 
@@ -42,8 +44,11 @@ export interface RestaurantRepository {
   delete(id: string): Promise<void>;
   /** 決定用の候補集合。archived除外が既定。訪問済みは既定で含み、excludeVisitedで除外。 */
   pickCandidates(filter: CandidateFilter): Promise<Restaurant[]>;
-  /** 探すタブの検索。未アーカイブ全店舗(訪問済み含む)からAND条件で絞り、更新順に返す。 */
-  search(criteria: RestaurantSearchCriteria): Promise<Restaurant[]>;
+  /**
+   * 探すタブの検索。未アーカイブ全店舗(訪問済み含む)からAND条件で絞る。
+   * sort省略時は更新日時の降順。予算/最終訪問日の未設定行は昇降順に関わらず末尾。
+   */
+  search(criteria: RestaurantSearchCriteria, sort?: RestaurantSearchSort): Promise<Restaurant[]>;
 }
 
 /** 探すタブの検索履歴/お気に入り条件 (docs/specs/search-tab.md)。 */
@@ -56,6 +61,18 @@ export interface SavedSearchRepository {
   listFavorites(): Promise<SavedSearch[]>;
   addFavorite(name: string, criteria: RestaurantSearchCriteria): Promise<SavedSearch>;
   deleteFavorite(id: string): Promise<void>;
+}
+
+/** 店舗の閲覧履歴。詳細/プレビューを開いたときに記録し、見返しから決定へつなげる。 */
+export interface ViewHistoryRepository {
+  /** 閲覧を記録。同じ店は時刻更新で集約し、上限(100件)超過分の古い履歴は削除する。 */
+  record(restaurantId: string): Promise<void>;
+  /** 新しい閲覧順。店舗情報を含めて返す。 */
+  listRecent(): Promise<ViewHistoryEntry[]>;
+  /** 履歴1件を削除する(店舗自体は消えない)。 */
+  remove(id: string): Promise<void>;
+  /** 履歴を全削除する。 */
+  clear(): Promise<void>;
 }
 
 /** ジャンルマスタ。restaurants.genreの名前に対する見た目(アイコン/色)と選択肢を提供する。 */

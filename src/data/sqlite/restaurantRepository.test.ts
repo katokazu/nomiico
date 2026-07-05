@@ -114,6 +114,37 @@ describe("SqliteRestaurantRepository", () => {
     expect(hofWithExclude.map((r) => r.id)).toEqual([legend.id]);
   });
 
+  it("filters candidates by rating ranges (min/max inclusive, 0 includes unrated)", async () => {
+    const repo = await makeRepo();
+    const low = await repo.create({ name: "評価低", sourceType: "manual", desireLevel: 1 });
+    const high = await repo.create({ name: "評価高", sourceType: "manual", desireLevel: 5 });
+    await repo.update(high.id, { favoriteLevel: 4, personalRating: 5 });
+    // lowはfavorite/rating未評価(0)のまま
+
+    // 行きたい度の下限
+    expect(
+      (await repo.pickCandidates({ desireLevelMin: 3 })).map((r) => r.id),
+    ).toEqual([high.id]);
+    // 行きたい度の上限
+    expect(
+      (await repo.pickCandidates({ desireLevelMax: 2 })).map((r) => r.id),
+    ).toEqual([low.id]);
+    // お気に入り度: 下限0(未指定)は未評価も含む
+    expect(
+      (await repo.pickCandidates({ favoriteLevelMin: 1 })).map((r) => r.id),
+    ).toEqual([high.id]);
+    // 個人的評価: 上限0は未評価のみ
+    expect(
+      (await repo.pickCandidates({ personalRatingMax: 0 })).map((r) => r.id),
+    ).toEqual([low.id]);
+    // 範囲(両端含む)
+    expect(
+      (await repo.pickCandidates({ desireLevelMin: 1, desireLevelMax: 5 }))
+        .map((r) => r.id)
+        .sort(),
+    ).toEqual([low.id, high.id].sort());
+  });
+
   it("excludes archived restaurants from decision candidates", async () => {
     const repo = await makeRepo();
     const restaurant = await repo.create({ name: "行かない店", sourceType: "manual" });
@@ -228,6 +259,45 @@ describe("SqliteRestaurantRepository", () => {
     expect((await repo.search({ genre: "焼肉", hallOfFameOnly: true })).map((r) => r.id)).toEqual([
       hall.id,
     ]);
+  });
+
+  it("sorts search results by rating keys in both directions", async () => {
+    const repo = await makeRepo();
+    const low = await repo.create({ name: "低評価", sourceType: "manual", desireLevel: 1 });
+    const high = await repo.create({ name: "高評価", sourceType: "manual", desireLevel: 5 });
+
+    expect(
+      (await repo.search({}, { key: "desireLevel", direction: "desc" })).map((r) => r.id),
+    ).toEqual([high.id, low.id]);
+    expect(
+      (await repo.search({}, { key: "desireLevel", direction: "asc" })).map((r) => r.id),
+    ).toEqual([low.id, high.id]);
+  });
+
+  it("sorts search results by budget and last visit, keeping unset rows last", async () => {
+    const repo = await makeRepo();
+    const cheap = await repo.create({ name: "安い店", sourceType: "manual" });
+    await repo.update(cheap.id, { priceRange: "3000" });
+    const pricey = await repo.create({ name: "高い店", sourceType: "manual" });
+    await repo.update(pricey.id, { priceRange: "10000" });
+    const unset = await repo.create({ name: "予算未設定", sourceType: "manual" });
+
+    expect((await repo.search({}, { key: "budget", direction: "asc" })).map((r) => r.id)).toEqual([
+      cheap.id,
+      pricey.id,
+      unset.id,
+    ]);
+    expect((await repo.search({}, { key: "budget", direction: "desc" })).map((r) => r.id)).toEqual([
+      pricey.id,
+      cheap.id,
+      unset.id,
+    ]);
+
+    await repo.update(cheap.id, { lastVisitedAt: "2026-06-01T00:00:00.000Z" });
+    await repo.update(pricey.id, { lastVisitedAt: "2026-07-01T00:00:00.000Z" });
+    expect(
+      (await repo.search({}, { key: "lastVisitedAt", direction: "desc" })).map((r) => r.id),
+    ).toEqual([pricey.id, cheap.id, unset.id]);
   });
 
   it("deletes a restaurant", async () => {

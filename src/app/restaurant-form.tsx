@@ -367,6 +367,7 @@ function RestaurantFormBody({
               activeColor="#FFC93C"
               activeFgColor="#7A5200"
               activeBorderColor="#E8B004"
+              activeGradient={colors.goldGradient}
               onPress={() => setHallOfFame((current) => !current)}
             />
             <ToggleBadge

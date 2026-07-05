@@ -4,7 +4,7 @@ import { router } from "expo-router";
 import { useState } from "react";
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
-import { colors } from "@/ui/theme";
+import { colors, hofSurface } from "@/ui/theme";
 
 import { localSqliteRepository } from "@/data/sqlite";
 import {
@@ -552,7 +552,7 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     paddingHorizontal: 14,
   },
-  candidateRowHof: { backgroundColor: colors.goldSoft },
+  candidateRowHof: { ...hofSurface },
   candidateRowSelected: { borderColor: colors.primary, backgroundColor: colors.primarySoft },
   candidateThumb: { width: 44, height: 44, borderRadius: 10, backgroundColor: "#E5E7EB" },
   candidateBody: { flex: 1, gap: 2 },

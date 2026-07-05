@@ -1,5 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { router } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import {
   Alert,
@@ -16,7 +17,12 @@ import {
 import { colors } from "@/ui/theme";
 
 import { localSqliteRepository } from "@/data/sqlite";
-import type { RestaurantSearchCriteria, SavedSearch } from "@/domain/models";
+import type {
+  RestaurantSearchCriteria,
+  RestaurantSearchSort,
+  RestaurantSearchSortKey,
+  SavedSearch,
+} from "@/domain/models";
 import { BUDGET_FILTER_OPTIONS } from "@/domain/priceRange";
 import { describeCriteria, isEmptyCriteria, normalizeCriteria } from "@/domain/searchCriteria";
 import { Button } from "@/ui/Button";
@@ -39,6 +45,9 @@ export default function SearchScreen() {
   const [detailCriteria, setDetailCriteria] = useState<RestaurantSearchCriteria>({});
   const [dialogVisible, setDialogVisible] = useState(false);
   const [favoriteNameInput, setFavoriteNameInput] = useState<string | null>(null);
+  // ソートは検索条件(履歴保存対象)から独立して保持する。
+  const [sort, setSort] = useState<RestaurantSearchSort>(DEFAULT_SORT);
+  const [sortDialogVisible, setSortDialogVisible] = useState(false);
 
   const debouncedName = useDebouncedValue(nameInput, 300);
   const criteria = useMemo(
@@ -47,8 +56,8 @@ export default function SearchScreen() {
   );
 
   const { data: results, isLoading } = useQuery({
-    queryKey: ["restaurants", "search", criteria],
-    queryFn: () => localSqliteRepository.restaurants.search(criteria),
+    queryKey: ["restaurants", "search", criteria, sort],
+    queryFn: () => localSqliteRepository.restaurants.search(criteria, sort),
   });
   const { data: history } = useQuery({
     queryKey: ["savedSearches", "history"],
@@ -139,6 +148,14 @@ export default function SearchScreen() {
           <Text style={styles.detailButtonLabel}>詳細</Text>
           {!isEmptyCriteria(detailCriteria) && <View style={styles.detailBadge} />}
         </Pressable>
+        {/* 最近見た店から選び直す導線 (閲覧履歴)。 */}
+        <Pressable
+          style={styles.historyButton}
+          onPress={() => router.push("/view-history" as never)}
+          hitSlop={4}
+        >
+          <Ionicons name="time-outline" size={20} color={colors.primaryDark} />
+        </Pressable>
       </View>
 
       {activeDetailChips.length > 0 && (
@@ -182,13 +199,25 @@ export default function SearchScreen() {
         />
       )}
 
-      {!isLoading && (
-        <Text style={styles.count}>
-          {isEmptyCriteria(criteria)
-            ? `保存済み ${results?.length ?? 0}件(更新順)`
-            : `${results?.length ?? 0}件ヒット`}
-        </Text>
-      )}
+      <View style={styles.countRow}>
+        {!isLoading ? (
+          <Text style={styles.count}>
+            {isEmptyCriteria(criteria)
+              ? `保存済み ${results?.length ?? 0}件`
+              : `${results?.length ?? 0}件ヒット`}
+          </Text>
+        ) : (
+          <View />
+        )}
+        <Pressable style={styles.sortButton} onPress={() => setSortDialogVisible(true)} hitSlop={4}>
+          <Ionicons
+            name={sort.direction === "asc" ? "arrow-up" : "arrow-down"}
+            size={13}
+            color={colors.primaryDark}
+          />
+          <Text style={styles.sortButtonLabel}>{SORT_LABELS[sort.key]}</Text>
+        </Pressable>
+      </View>
       {!isLoading && (results?.length ?? 0) === 0 && (
         <Text style={styles.empty}>
           {isEmptyCriteria(criteria)
@@ -202,6 +231,13 @@ export default function SearchScreen() {
         contentContainerStyle={styles.list}
         keyboardShouldPersistTaps="handled"
         renderItem={({ item }) => <RestaurantListRow restaurant={item} />}
+      />
+
+      <SortDialog
+        visible={sortDialogVisible}
+        sort={sort}
+        onClose={() => setSortDialogVisible(false)}
+        onChange={setSort}
       />
 
       <SearchCriteriaDialog
@@ -251,6 +287,81 @@ export default function SearchScreen() {
         </View>
       </Modal>
     </View>
+  );
+}
+
+const DEFAULT_SORT: RestaurantSearchSort = { key: "updatedAt", direction: "desc" };
+
+const SORT_LABELS: Record<RestaurantSearchSortKey, string> = {
+  createdAt: "登録日時",
+  updatedAt: "更新日時",
+  desireLevel: "行きたい度",
+  favoriteLevel: "お気に入り度",
+  personalRating: "個人的評価",
+  budget: "予算",
+  lastVisitedAt: "最終訪問日",
+};
+
+const SORT_KEYS = Object.keys(SORT_LABELS) as RestaurantSearchSortKey[];
+
+/**
+ * ソート選択ダイアログ。項目タップで選択(方向は維持)、選択中の項目を
+ * もう一度タップすると昇順/降順が切り替わる。
+ */
+function SortDialog({
+  visible,
+  sort,
+  onClose,
+  onChange,
+}: {
+  visible: boolean;
+  sort: RestaurantSearchSort;
+  onClose: () => void;
+  onChange: (sort: RestaurantSearchSort) => void;
+}) {
+  const pick = (key: RestaurantSearchSortKey) => {
+    if (sort.key === key) {
+      onChange({ key, direction: sort.direction === "asc" ? "desc" : "asc" });
+      return;
+    }
+    onChange({ key, direction: sort.direction });
+  };
+
+  return (
+    <Modal visible={visible} animationType="fade" transparent onRequestClose={onClose}>
+      <Pressable style={styles.sortBackdrop} onPress={onClose}>
+        <View style={styles.sortSheet}>
+          <Text style={styles.sortTitle}>並べ替え</Text>
+          <Text style={styles.sortHint}>選択中の項目をもう一度タップで昇順/降順を切替</Text>
+          {SORT_KEYS.map((key) => {
+            const selected = sort.key === key;
+            return (
+              <Pressable
+                key={key}
+                style={[styles.sortRow, selected && styles.sortRowSelected]}
+                onPress={() => pick(key)}
+              >
+                <Text style={[styles.sortRowLabel, selected && styles.sortRowLabelSelected]}>
+                  {SORT_LABELS[key]}
+                </Text>
+                {selected && (
+                  <View style={styles.sortDirection}>
+                    <Ionicons
+                      name={sort.direction === "asc" ? "arrow-up" : "arrow-down"}
+                      size={14}
+                      color={colors.primaryDark}
+                    />
+                    <Text style={styles.sortDirectionLabel}>
+                      {sort.direction === "asc" ? "昇順" : "降順"}
+                    </Text>
+                  </View>
+                )}
+              </Pressable>
+            );
+          })}
+        </View>
+      </Pressable>
+    </Modal>
   );
 }
 
@@ -391,6 +502,13 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   detailButtonLabel: { fontSize: 14, fontWeight: "700", color: colors.primaryDark },
+  historyButton: {
+    borderWidth: 1,
+    borderColor: colors.primary,
+    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 10,
+  },
   detailBadge: {
     width: 8,
     height: 8,
@@ -430,6 +548,48 @@ const styles = StyleSheet.create({
   },
   stripChipLabel: { fontSize: 13, fontWeight: "600", color: "#374151" },
   count: { fontSize: 12, fontWeight: "700", color: "#6B7280" },
+  countRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  sortButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    borderWidth: 1,
+    borderColor: colors.primaryBorder,
+    backgroundColor: colors.surface,
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  sortButtonLabel: { fontSize: 12, fontWeight: "700", color: colors.primaryDark },
+  sortBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(17, 24, 39, 0.45)",
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 24,
+  },
+  sortSheet: {
+    alignSelf: "stretch",
+    backgroundColor: "#FFFFFF",
+    borderRadius: 16,
+    padding: 16,
+    gap: 6,
+  },
+  sortTitle: { fontSize: 16, fontWeight: "800" },
+  sortHint: { fontSize: 12, color: "#9CA3AF", marginBottom: 4 },
+  sortRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 11,
+  },
+  sortRowSelected: { backgroundColor: colors.primarySoft },
+  sortRowLabel: { fontSize: 14, fontWeight: "600", color: "#374151" },
+  sortRowLabelSelected: { color: colors.primaryDark },
+  sortDirection: { flexDirection: "row", alignItems: "center", gap: 4 },
+  sortDirectionLabel: { fontSize: 13, fontWeight: "700", color: colors.primaryDark },
   empty: { fontSize: 14, color: "#6B7280", textAlign: "center", marginTop: 24 },
   list: { gap: 10, paddingBottom: 24 },
   favoriteBackdrop: {

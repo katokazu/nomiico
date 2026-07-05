@@ -20,7 +20,7 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 
-import { colors } from "@/ui/theme";
+import { hofSurface } from "@/ui/theme";
 
 import { SWIPE_QUEUE_LIMIT } from "@/config/scoring";
 import { localSqliteRepository } from "@/data/sqlite";
@@ -563,5 +563,5 @@ const styles = StyleSheet.create({
   finalistTitleLine: { flexDirection: "row", alignItems: "center", gap: 6 },
   finalistName: { fontSize: 16, fontWeight: "700", flexShrink: 1 },
   finalistMeta: { fontSize: 12, color: "#6B7280" },
-  rowHof: { backgroundColor: colors.goldSoft },
+  rowHof: { ...hofSurface },
 });

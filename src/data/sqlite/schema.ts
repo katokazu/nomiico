@@ -204,6 +204,25 @@ export const decisionCandidates = sqliteTable(
   (table) => [index("idx_candidates_session").on(table.sessionId)],
 );
 
+export const viewHistory = sqliteTable(
+  "view_history",
+  {
+    id: text("id").primaryKey(),
+    ownerId: text("owner_id")
+      .notNull()
+      .references(() => appUser.id),
+    restaurantId: text("restaurant_id")
+      .notNull()
+      .references(() => restaurants.id, { onDelete: "cascade" }),
+    viewedAt: text("viewed_at").notNull(),
+  },
+  (table) => [
+    // 同じ店は最新閲覧1行に集約する(閲覧のたびviewed_atを更新)。
+    uniqueIndex("uq_view_history_owner_restaurant").on(table.ownerId, table.restaurantId),
+    index("idx_view_history_owner_viewed").on(table.ownerId, table.viewedAt),
+  ],
+);
+
 export const visits = sqliteTable(
   "visits",
   {

@@ -2,7 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Linking from "expo-linking";
 import { Stack, router, useLocalSearchParams } from "expo-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Alert, Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { colors } from "@/ui/theme";
@@ -44,6 +44,17 @@ export default function RestaurantDetailScreen() {
     queryFn: () => localSqliteRepository.visits.listByRestaurant(id),
     enabled: !!id,
   });
+
+  // 閲覧履歴の記録。表示できた店舗のみ対象で、失敗しても画面表示は妨げない。
+  useEffect(() => {
+    if (!restaurant) {
+      return;
+    }
+    localSqliteRepository.viewHistory
+      .record(restaurant.id)
+      .then(() => queryClient.invalidateQueries({ queryKey: ["viewHistory"] }))
+      .catch(() => {});
+  }, [restaurant?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: ["restaurants"] });

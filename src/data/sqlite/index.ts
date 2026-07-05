@@ -6,6 +6,7 @@ import { SqliteRestaurantRepository } from "./restaurantRepository";
 import { SqliteSavedSearchRepository } from "./savedSearchRepository";
 import { SqliteSettingsRepository } from "./settingsRepository";
 import { SqliteTagRepository } from "./tagRepository";
+import { SqliteViewHistoryRepository } from "./viewHistoryRepository";
 import { SqliteVisitRepository } from "./visitRepository";
 
 /**
@@ -21,6 +22,7 @@ export const localSqliteRepository = {
   visits: new SqliteVisitRepository(db),
   settings: new SqliteSettingsRepository(db),
   savedSearches: new SqliteSavedSearchRepository(db),
+  viewHistory: new SqliteViewHistoryRepository(db),
   imports: new SqliteImportRepository(db),
   decisions: new SqliteDecisionRepository(db, restaurantRepository),
 };
