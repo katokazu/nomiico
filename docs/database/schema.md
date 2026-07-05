@@ -175,6 +175,23 @@ PK (restaurant_id, tag_id)。インデックス `idx_restaurant_tags_tag` (tag_i
 
 インデックス `idx_saved_searches_owner_kind` (owner_id, kind)。履歴は上限 10 件で古い順に削除する。
 
+### view_history
+
+店舗の閲覧履歴。店舗詳細/プレビューを開いたときに記録し、「最近見た店」からの決定導線に使う。
+
+| カラム        | 型   | 制約                                          | 説明           |
+| ------------- | ---- | --------------------------------------------- | -------------- |
+| id            | TEXT | PK                                            | UUID           |
+| owner_id      | TEXT | NOT NULL, FK                                  |                |
+| restaurant_id | TEXT | NOT NULL, FK restaurants.id ON DELETE CASCADE |                |
+| viewed_at     | TEXT | NOT NULL                                      | 最終閲覧日時(UTC) |
+
+ユニークインデックス `uq_view_history_owner_restaurant` (owner_id, restaurant_id)、
+インデックス `idx_view_history_owner_viewed` (owner_id, viewed_at)。
+
+- 同じ店の再閲覧は行を増やさず `viewed_at` の更新に集約する（1 店舗 = 最大 1 行）。
+- 上限 100 件。超過分は古い順に自動削除。UI から 1 件削除・全削除ができる（店舗自体には影響しない）。
+
 ### import_batches
 
 CSV 一括取り込みの単位（[csv-import](../specs/csv-import.md)）。Undo（取り込み取り消し）の境界。MVP 直後の初期拡張で追加。

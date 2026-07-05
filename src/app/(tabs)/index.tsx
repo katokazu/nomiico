@@ -12,7 +12,7 @@ import { Button } from "@/ui/Button";
 import { RestaurantRegistrationActions } from "@/ui/RestaurantRegistrationActions";
 import { StarRating } from "@/ui/StarRating";
 import { TagChip } from "@/ui/TagChip";
-import { colors, radii } from "@/ui/theme";
+import { colors, hofSurface, radii } from "@/ui/theme";
 
 /**
  * ホーム「今日の一店」(docs/adr/0006-home-as-daily-pick.md, docs/specs/home-and-decision-ux.md #ホーム)。
@@ -430,7 +430,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 8 },
     elevation: 4,
   },
-  heroHof: { backgroundColor: colors.goldSoft },
+  heroHof: { ...hofSurface },
   heroImage: { height: 150, width: "100%" },
   heroOverlay: {
     position: "absolute",

@@ -4,7 +4,7 @@ import * as Linking from "expo-linking";
 import { router, useLocalSearchParams } from "expo-router";
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
-import { colors } from "@/ui/theme";
+import { hofSurface } from "@/ui/theme";
 
 import { localSqliteRepository } from "@/data/sqlite";
 import { priceRangeLabel } from "@/domain/priceRange";
@@ -119,7 +119,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 8 },
     elevation: 4,
   },
-  cardHof: { backgroundColor: colors.goldSoft },
+  cardHof: { ...hofSurface },
   cardImage: { height: 160, width: "100%" },
   cardPlaceholder: {
     alignItems: "center",

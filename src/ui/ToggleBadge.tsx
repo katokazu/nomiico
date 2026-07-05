@@ -1,10 +1,11 @@
 import { Ionicons } from "@expo/vector-icons";
-import { Pressable, StyleSheet, Text } from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import Animated, {
+  Easing,
   useAnimatedStyle,
   useSharedValue,
   withSequence,
-  withSpring,
   withTiming,
 } from "react-native-reanimated";
 
@@ -19,13 +20,15 @@ interface ToggleBadgeProps {
   activeFgColor?: string;
   /** アクティブ時の枠線色。未指定はactiveColorと同じ。 */
   activeBorderColor?: string;
+  /** アクティブ時の背景グラデーション(上→下)。指定時はactiveColorの単色より優先。 */
+  activeGradient?: readonly [string, string, ...string[]];
   onPress: () => void;
   disabled?: boolean;
 }
 
 /**
  * 殿堂入り/訪問済みなどのON/OFFタイルボタン。アイコンを上に置いた正方形に近い形。
- * 押下時は「ポンッ」と一瞬膨らんで戻るポップアニメーションで押した感を出す。
+ * 押下時は一度だけ膨らんで戻る短いポップで押した感を出す(バウンドはさせない)。
  */
 export function ToggleBadge({
   icon,
@@ -34,6 +37,7 @@ export function ToggleBadge({
   activeColor,
   activeFgColor = "#FFFFFF",
   activeBorderColor,
+  activeGradient,
   onPress,
   disabled = false,
 }: ToggleBadgeProps) {
@@ -42,10 +46,15 @@ export function ToggleBadge({
 
   const handlePress = () => {
     scale.set(
-      withSequence(withTiming(1.12, { duration: 90 }), withSpring(1, { damping: 12, stiffness: 260 })),
+      withSequence(
+        withTiming(1.12, { duration: 70, easing: Easing.out(Easing.quad) }),
+        withTiming(1, { duration: 110, easing: Easing.out(Easing.quad) }),
+      ),
     );
     onPress();
   };
+
+  const showGradient = active && !!activeGradient;
 
   return (
     <Animated.View style={animatedStyle}>
@@ -61,8 +70,20 @@ export function ToggleBadge({
           disabled && styles.disabled,
         ]}
       >
-        <Ionicons name={icon} size={28} color={active ? activeFgColor : colors.faint} />
-        <Text style={[styles.label, active && { color: activeFgColor }]}>{label}</Text>
+        {showGradient && (
+          <>
+            <LinearGradient colors={activeGradient} style={styles.gradientFill} />
+            {/* 上半分に白の透過グラデーションを重ねて金属的な光沢を出す。 */}
+            <LinearGradient
+              colors={["rgba(255,255,255,0.55)", "rgba(255,255,255,0.0)"]}
+              style={styles.glossFill}
+            />
+          </>
+        )}
+        <View style={styles.content}>
+          <Ionicons name={icon} size={28} color={active ? activeFgColor : colors.faint} />
+          <Text style={[styles.label, active && { color: activeFgColor }]}>{label}</Text>
+        </View>
       </Pressable>
     </Animated.View>
   );
@@ -74,12 +95,15 @@ const styles = StyleSheet.create({
     height: 88,
     alignItems: "center",
     justifyContent: "center",
-    gap: 8,
     borderWidth: 1.5,
     borderColor: colors.border,
     borderRadius: radii.md,
     backgroundColor: colors.surface,
+    overflow: "hidden",
   },
+  content: { alignItems: "center", justifyContent: "center", gap: 8 },
+  gradientFill: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 },
+  glossFill: { position: "absolute", top: 0, left: 0, right: 0, height: "50%" },
   label: { fontSize: 13, fontWeight: "600", color: colors.sub },
   disabled: { opacity: 0.5 },
 });

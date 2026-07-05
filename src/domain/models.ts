@@ -98,6 +98,13 @@ export interface CandidateFilter {
   tagIds?: string[];
   excludeVisited?: boolean; // trueで訪問済みを除外。既定はすべて含む
   hallOfFame?: boolean; // trueで殿堂入りのみ。訪問済み除外は適用しない
+  // 評価レンジ(0..5、両端含む)。未指定の側は制限なし。0は未評価も含む。
+  desireLevelMin?: number;
+  desireLevelMax?: number;
+  favoriteLevelMin?: number;
+  favoriteLevelMax?: number;
+  personalRatingMin?: number;
+  personalRatingMax?: number;
 }
 
 /**
@@ -114,6 +121,22 @@ export interface RestaurantSearchCriteria {
   hallOfFameOnly?: boolean;
 }
 
+/** 探すタブのソートキー。budgetはprice_rangeの数値解釈、日付系はISO文字列比較。 */
+export type RestaurantSearchSortKey =
+  | "createdAt"
+  | "updatedAt"
+  | "desireLevel"
+  | "favoriteLevel"
+  | "personalRating"
+  | "budget"
+  | "lastVisitedAt";
+
+/** 探すタブのソート指定。検索条件(履歴保存対象)とは独立して扱う。 */
+export interface RestaurantSearchSort {
+  key: RestaurantSearchSortKey;
+  direction: "asc" | "desc";
+}
+
 export type SavedSearchKind = "history" | "favorite";
 
 /** 検索履歴/お気に入り条件セット (docs/database/schema.md `saved_searches`)。 */
@@ -124,6 +147,16 @@ export interface SavedSearch {
   criteria: RestaurantSearchCriteria;
   createdAt: string;
   updatedAt: string; // 履歴は再利用時に更新して新しい順を保つ
+}
+
+/**
+ * 店舗の閲覧履歴1件。同じ店は最新閲覧に集約され、店舗削除で履歴も消える。
+ * 上限(100件)を超えた古い履歴は自動削除される。
+ */
+export interface ViewHistoryEntry {
+  id: string;
+  restaurant: Restaurant;
+  viewedAt: string; // UTC ISO8601
 }
 
 export interface Visit {

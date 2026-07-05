@@ -2,9 +2,11 @@ import {
   buildSwipeQueue,
   rankingPoints,
   rerollPick,
+  rerollPickMany,
   tallyWinners,
   uniformPick,
   weightedRandomPick,
+  weightedRandomPickMany,
 } from "./decisionEngine";
 import type { ScoredRestaurant } from "./scoring";
 import type { Restaurant } from "./models";
@@ -54,6 +56,33 @@ describe("rerollPick", () => {
     const scored = [makeScored("previous", 50), makeScored("other", 50)];
     // 減衰後: previous=10, other=50 → 合計60。rng=0.2 → threshold=12 → previousを消費しきれず次へ。
     expect(rerollPick(scored, "previous", () => 0.2).restaurant.id).toBe("other");
+  });
+});
+
+describe("weightedRandomPickMany", () => {
+  it("returns distinct picks without replacement", () => {
+    const scored = [makeScored("a", 10), makeScored("b", 20), makeScored("c", 30)];
+    const picks = weightedRandomPickMany(scored, 3, () => 0.5);
+    expect(picks).toHaveLength(3);
+    expect(new Set(picks.map((p) => p.restaurant.id)).size).toBe(3);
+  });
+
+  it("returns the whole pool when count exceeds the pool size", () => {
+    const scored = [makeScored("a", 10), makeScored("b", 20)];
+    expect(weightedRandomPickMany(scored, 3, () => 0.5)).toHaveLength(2);
+  });
+
+  it("returns an empty array for an empty pool", () => {
+    expect(weightedRandomPickMany([], 3, () => 0.5)).toEqual([]);
+  });
+});
+
+describe("rerollPickMany", () => {
+  it("decays all previous picks so new candidates are preferred", () => {
+    // 減衰後: prev1=prev2=10, fresh=80 → rng=0.5でfreshが先頭に来る。
+    const scored = [makeScored("prev1", 50), makeScored("prev2", 50), makeScored("fresh", 80)];
+    const picks = rerollPickMany(scored, ["prev1", "prev2"], 1, () => 0.5);
+    expect(picks[0].restaurant.id).toBe("fresh");
   });
 });
 

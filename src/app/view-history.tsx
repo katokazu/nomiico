@@ -1,0 +1,148 @@
+import { Ionicons } from "@expo/vector-icons";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Stack, router } from "expo-router";
+import { Alert, FlatList, Image, Pressable, StyleSheet, Text, View } from "react-native";
+
+import { localSqliteRepository } from "@/data/sqlite";
+import type { ViewHistoryEntry } from "@/domain/models";
+import { StatusIcons } from "@/ui/RestaurantIndicators";
+import { colors, hofSurface } from "@/ui/theme";
+
+/**
+ * 閲覧履歴。店舗詳細/プレビューを開いた店を新しい順に最大100件表示する。
+ * 行タップで店舗詳細へ戻れる(見返し→決定の導線)。ゴミ箱アイコンで1件削除、
+ * ヘッダー右の「すべて削除」で全削除できる。履歴の削除は店舗自体には影響しない。
+ */
+export default function ViewHistoryScreen() {
+  const queryClient = useQueryClient();
+
+  const { data: entries, isLoading } = useQuery({
+    queryKey: ["viewHistory"],
+    queryFn: () => localSqliteRepository.viewHistory.listRecent(),
+  });
+
+  const invalidate = () => queryClient.invalidateQueries({ queryKey: ["viewHistory"] });
+
+  const removeMutation = useMutation({
+    mutationFn: (id: string) => localSqliteRepository.viewHistory.remove(id),
+    onSuccess: invalidate,
+  });
+
+  const clearMutation = useMutation({
+    mutationFn: () => localSqliteRepository.viewHistory.clear(),
+    onSuccess: invalidate,
+  });
+
+  const confirmClear = () =>
+    Alert.alert("閲覧履歴をすべて削除", "閲覧履歴をすべて削除しますか？お店自体は消えません。", [
+      { text: "キャンセル", style: "cancel" },
+      { text: "すべて削除", style: "destructive", onPress: () => clearMutation.mutate() },
+    ]);
+
+  return (
+    <View style={styles.container}>
+      <Stack.Screen
+        options={{
+          headerRight: () =>
+            (entries?.length ?? 0) > 0 ? (
+              <Pressable onPress={confirmClear} hitSlop={10} disabled={clearMutation.isPending}>
+                <Text style={styles.clearAll}>すべて削除</Text>
+              </Pressable>
+            ) : null,
+        }}
+      />
+      {!isLoading && (entries?.length ?? 0) === 0 && (
+        <Text style={styles.empty}>閲覧履歴はまだありません。</Text>
+      )}
+      <FlatList
+        data={entries ?? []}
+        keyExtractor={(item) => item.id}
+        contentContainerStyle={styles.list}
+        renderItem={({ item }) => (
+          <HistoryRow
+            entry={item}
+            onRemove={() => removeMutation.mutate(item.id)}
+            removing={removeMutation.isPending}
+          />
+        )}
+      />
+    </View>
+  );
+}
+
+function HistoryRow({
+  entry,
+  onRemove,
+  removing,
+}: {
+  entry: ViewHistoryEntry;
+  onRemove: () => void;
+  removing: boolean;
+}) {
+  const restaurant = entry.restaurant;
+  const meta = [restaurant.genre, restaurant.area].filter(Boolean).join(" / ");
+
+  return (
+    <Pressable
+      style={[styles.row, restaurant.hallOfFame && styles.rowHof]}
+      onPress={() => router.push({ pathname: "/restaurant/[id]", params: { id: restaurant.id } })}
+    >
+      {!!restaurant.thumbnailUrl && (
+        <Image source={{ uri: restaurant.thumbnailUrl }} style={styles.thumbnail} />
+      )}
+      <View style={styles.rowMain}>
+        <View style={styles.rowTitleLine}>
+          <Text style={styles.rowTitle} numberOfLines={1}>
+            {restaurant.name}
+          </Text>
+          <StatusIcons restaurant={restaurant} />
+        </View>
+        {meta.length > 0 && <Text style={styles.rowMeta}>{meta}</Text>}
+        <Text style={styles.rowViewedAt}>{viewedAtLabel(entry.viewedAt)}</Text>
+      </View>
+      <Pressable
+        onPress={onRemove}
+        disabled={removing}
+        hitSlop={8}
+        style={styles.removeButton}
+      >
+        <Ionicons name="trash-outline" size={18} color={colors.faint} />
+      </Pressable>
+    </Pressable>
+  );
+}
+
+function viewedAtLabel(iso: string): string {
+  const viewed = new Date(iso);
+  const diffMs = Date.now() - viewed.getTime();
+  const minutes = Math.floor(diffMs / (1000 * 60));
+  if (minutes < 1) return "たった今";
+  if (minutes < 60) return `${minutes}分前に閲覧`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}時間前に閲覧`;
+  const days = Math.floor(hours / 24);
+  return `${days}日前に閲覧`;
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, padding: 20 },
+  clearAll: { fontSize: 14, fontWeight: "600", color: colors.danger },
+  empty: { fontSize: 14, color: colors.sub, textAlign: "center", marginTop: 40 },
+  list: { gap: 10, paddingBottom: 24 },
+  row: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    backgroundColor: colors.surface,
+    borderRadius: 12,
+    padding: 14,
+  },
+  rowHof: { ...hofSurface },
+  thumbnail: { width: 52, height: 52, borderRadius: 10, backgroundColor: "#E5E7EB" },
+  rowMain: { gap: 4, flex: 1 },
+  rowTitleLine: { flexDirection: "row", alignItems: "center", gap: 6 },
+  rowTitle: { fontSize: 16, fontWeight: "600", flexShrink: 1 },
+  rowMeta: { fontSize: 13, color: colors.sub },
+  rowViewedAt: { fontSize: 12, color: colors.faint },
+  removeButton: { padding: 6 },
+});

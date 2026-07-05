@@ -1,6 +1,7 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Linking from "expo-linking";
 import { useLocalSearchParams } from "expo-router";
+import { useEffect } from "react";
 import { Image, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { localSqliteRepository } from "@/data/sqlite";
@@ -17,12 +18,24 @@ import { TagChip } from "@/ui/TagChip";
  */
 export default function RestaurantPreviewScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const queryClient = useQueryClient();
 
   const { data: restaurant, isLoading } = useQuery({
     queryKey: ["restaurants", id],
     queryFn: () => localSqliteRepository.restaurants.findById(id),
     enabled: !!id,
   });
+
+  // 閲覧履歴の記録。表示できた店舗のみ対象で、失敗しても画面表示は妨げない。
+  useEffect(() => {
+    if (!restaurant) {
+      return;
+    }
+    localSqliteRepository.viewHistory
+      .record(restaurant.id)
+      .then(() => queryClient.invalidateQueries({ queryKey: ["viewHistory"] }))
+      .catch(() => {});
+  }, [restaurant?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (isLoading) {
     return <View style={styles.empty} />;

@@ -1,4 +1,8 @@
-import { StyleSheet, Text, View } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import { router } from "expo-router";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+
+import { colors } from "@/ui/theme";
 
 /**
  * 設定画面 (docs/specs/home-and-decision-ux.md #設定とその入口)。
@@ -12,6 +16,11 @@ export default function SettingsScreen() {
     <View style={styles.container}>
       <Text style={styles.section}>通知</Text>
       <Text style={styles.section}>データ</Text>
+      <Pressable style={styles.row} onPress={() => router.push("/view-history" as never)}>
+        <Ionicons name="time-outline" size={20} color={colors.sub} />
+        <Text style={styles.rowLabel}>閲覧履歴</Text>
+        <Ionicons name="chevron-forward" size={16} color={colors.faint} />
+      </Pressable>
       <Text style={styles.section}>アカウント連携</Text>
       <Text style={styles.section}>アプリ情報</Text>
     </View>
@@ -21,4 +30,16 @@ export default function SettingsScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1, padding: 20, gap: 20 },
   section: { fontSize: 16, fontWeight: "600" },
+  row: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 14,
+  },
+  rowLabel: { flex: 1, fontSize: 15, fontWeight: "600", color: colors.ink },
 });

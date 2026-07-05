@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, lte, or, sql, type SQL } from "drizzle-orm";
 
 import type { RestaurantRepository } from "@/data/repository";
 import type {
@@ -6,6 +6,7 @@ import type {
   ListQuery,
   Restaurant,
   RestaurantSearchCriteria,
+  RestaurantSearchSort,
   SaveRestaurantInput,
 } from "@/domain/models";
 import { normalizeUrl } from "@/domain/urlNormalize";
@@ -208,6 +209,25 @@ export class SqliteRestaurantRepository implements RestaurantRepository {
     if (filter.tagIds && filter.tagIds.length > 0) {
       conditions.push(inArray(restaurants.id, await this.restaurantIdsWithAnyTag(filter.tagIds)));
     }
+    // 評価レンジ(0..5、両端含む)。0は未評価(favorite/rating=0)も含むため下限0は条件にしない。
+    if (filter.desireLevelMin !== undefined) {
+      conditions.push(gte(restaurants.desireLevel, filter.desireLevelMin));
+    }
+    if (filter.desireLevelMax !== undefined) {
+      conditions.push(lte(restaurants.desireLevel, filter.desireLevelMax));
+    }
+    if (filter.favoriteLevelMin !== undefined) {
+      conditions.push(gte(restaurants.favoriteLevel, filter.favoriteLevelMin));
+    }
+    if (filter.favoriteLevelMax !== undefined) {
+      conditions.push(lte(restaurants.favoriteLevel, filter.favoriteLevelMax));
+    }
+    if (filter.personalRatingMin !== undefined) {
+      conditions.push(gte(restaurants.personalRating, filter.personalRatingMin));
+    }
+    if (filter.personalRatingMax !== undefined) {
+      conditions.push(lte(restaurants.personalRating, filter.personalRatingMax));
+    }
 
     const rows = await this.db
       .select()
@@ -217,7 +237,10 @@ export class SqliteRestaurantRepository implements RestaurantRepository {
     return toRestaurantsWithTags(this.db, rows);
   }
 
-  async search(criteria: RestaurantSearchCriteria): Promise<Restaurant[]> {
+  async search(
+    criteria: RestaurantSearchCriteria,
+    sort?: RestaurantSearchSort,
+  ): Promise<Restaurant[]> {
     const ownerId = await this.ownerId();
     const conditions = [eq(restaurants.ownerId, ownerId), eq(restaurants.archived, 0)];
     if (criteria.nameQuery) {
@@ -253,7 +276,7 @@ export class SqliteRestaurantRepository implements RestaurantRepository {
       .select()
       .from(restaurants)
       .where(and(...conditions))
-      .orderBy(desc(restaurants.updatedAt));
+      .orderBy(...buildSearchOrderBy(sort));
 
     return toRestaurantsWithTags(this.db, rows);
   }
@@ -264,6 +287,41 @@ export class SqliteRestaurantRepository implements RestaurantRepository {
       .from(restaurantTags)
       .where(inArray(restaurantTags.tagId, tagIds));
     return [...new Set(rows.map((row) => row.restaurantId))];
+  }
+}
+
+/**
+ * 探すタブのソート句 (docs/specs/search-tab.md #ソート)。既定は更新日時の降順。
+ * 予算(price_range)は先頭数値のベストエフォート解釈、最終訪問日とあわせて
+ * 未設定行は昇降順に関わらず末尾へ置く。同値・同時刻の並びを安定させるため
+ * 末尾に更新日時降順のタイブレークを付ける。
+ */
+function buildSearchOrderBy(sort?: RestaurantSearchSort): SQL[] {
+  const direction = sort?.direction === "asc" ? asc : desc;
+  switch (sort?.key) {
+    case "createdAt":
+      return [direction(restaurants.createdAt)];
+    case "desireLevel":
+      return [direction(restaurants.desireLevel), desc(restaurants.updatedAt)];
+    case "favoriteLevel":
+      return [direction(restaurants.favoriteLevel), desc(restaurants.updatedAt)];
+    case "personalRating":
+      return [direction(restaurants.personalRating), desc(restaurants.updatedAt)];
+    case "budget":
+      return [
+        sql`${restaurants.priceRange} IS NULL`,
+        direction(sql`CAST(${restaurants.priceRange} AS INTEGER)`),
+        desc(restaurants.updatedAt),
+      ];
+    case "lastVisitedAt":
+      return [
+        sql`${restaurants.lastVisitedAt} IS NULL`,
+        direction(restaurants.lastVisitedAt),
+        desc(restaurants.updatedAt),
+      ];
+    case "updatedAt":
+    default:
+      return [direction(restaurants.updatedAt)];
   }
 }
 

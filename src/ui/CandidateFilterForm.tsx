@@ -1,3 +1,4 @@
+import { Ionicons } from "@expo/vector-icons";
 import { useQuery } from "@tanstack/react-query";
 import { router } from "expo-router";
 import { useMemo, type ReactNode } from "react";
@@ -23,14 +24,70 @@ import { TagChip } from "@/ui/TagChip";
 const SCENE_TAG_ORDER = ["商談", "デート", "友人", "家族", "記念日", "宴会", "一人で"];
 
 /** 候補ゼロ時に1つずつ外して件数を提案するフィルタ条件 (docs/specs/decide-flow.md #edge-cases)。 */
-type RelaxKey = "area" | "genre" | "budgetMax" | "tagIds" | "hallOfFame" | "excludeVisited";
-const RELAX_LABELS: Record<RelaxKey, string> = {
-  area: "エリア",
-  genre: "ジャンル",
-  budgetMax: "予算",
-  tagIds: "シーン/タグ",
-  hallOfFame: "殿堂入り",
-  excludeVisited: "訪問済み除外",
+type RelaxKey =
+  | "area"
+  | "genre"
+  | "budgetMax"
+  | "tagIds"
+  | "hallOfFame"
+  | "excludeVisited"
+  | "desireRange"
+  | "favoriteRange"
+  | "ratingRange";
+
+/** 緩和候補ごとの表示名と、その条件だけを外したフィルタの作り方。 */
+const RELAX_RULES: Record<
+  RelaxKey,
+  { label: string; isActive: (filter: CandidateFilter) => boolean; strip: (filter: CandidateFilter) => CandidateFilter }
+> = {
+  area: {
+    label: "エリア",
+    isActive: (filter) => filter.area !== undefined,
+    strip: ({ area: _area, ...rest }) => rest,
+  },
+  genre: {
+    label: "ジャンル",
+    isActive: (filter) => filter.genre !== undefined,
+    strip: ({ genre: _genre, ...rest }) => rest,
+  },
+  budgetMax: {
+    label: "予算",
+    isActive: (filter) => filter.budgetMax !== undefined,
+    strip: ({ budgetMax: _budgetMax, ...rest }) => rest,
+  },
+  tagIds: {
+    label: "シーン/タグ",
+    isActive: (filter) => (filter.tagIds?.length ?? 0) > 0,
+    strip: ({ tagIds: _tagIds, ...rest }) => rest,
+  },
+  hallOfFame: {
+    label: "殿堂入り",
+    isActive: (filter) => filter.hallOfFame !== undefined,
+    strip: ({ hallOfFame: _hallOfFame, ...rest }) => rest,
+  },
+  excludeVisited: {
+    label: "訪問済み除外",
+    isActive: (filter) => filter.excludeVisited !== undefined,
+    strip: ({ excludeVisited: _excludeVisited, ...rest }) => rest,
+  },
+  desireRange: {
+    label: "行きたい度",
+    isActive: (filter) =>
+      filter.desireLevelMin !== undefined || filter.desireLevelMax !== undefined,
+    strip: ({ desireLevelMin: _min, desireLevelMax: _max, ...rest }) => rest,
+  },
+  favoriteRange: {
+    label: "お気に入り度",
+    isActive: (filter) =>
+      filter.favoriteLevelMin !== undefined || filter.favoriteLevelMax !== undefined,
+    strip: ({ favoriteLevelMin: _min, favoriteLevelMax: _max, ...rest }) => rest,
+  },
+  ratingRange: {
+    label: "個人的評価",
+    isActive: (filter) =>
+      filter.personalRatingMin !== undefined || filter.personalRatingMax !== undefined,
+    strip: ({ personalRatingMin: _min, personalRatingMax: _max, ...rest }) => rest,
+  },
 };
 
 interface RelaxSuggestion {
@@ -46,6 +103,8 @@ interface CandidateFilterFormProps {
   buildCountText: (count: number) => string;
   onSubmit: () => void;
   submitting: boolean;
+  /** 実行ボタン直前に差し込むモード固有のUI(ガチャの抽選モード選択など)。 */
+  aboveSubmit?: ReactNode;
 }
 
 export function CandidateFilterForm({
@@ -55,6 +114,7 @@ export function CandidateFilterForm({
   buildCountText,
   onSubmit,
   submitting,
+  aboveSubmit,
 }: CandidateFilterFormProps) {
   // フィルタ選択肢の導出元(未アーカイブ全体)。エリア/ジャンルは保存済みデータのdistinct値。
   const { data: allPool } = useQuery({
@@ -105,15 +165,14 @@ export function CandidateFilterForm({
     enabled: pool?.length === 0,
     queryFn: async () => {
       const suggestions: RelaxSuggestion[] = [];
-      const activeKeys = (Object.keys(RELAX_LABELS) as RelaxKey[]).filter((key) =>
-        key === "tagIds" ? (filter.tagIds?.length ?? 0) > 0 : filter[key] !== undefined,
-      );
-      for (const key of activeKeys) {
-        const nextFilter = { ...filter };
-        delete nextFilter[key];
+      for (const rule of Object.values(RELAX_RULES)) {
+        if (!rule.isActive(filter)) {
+          continue;
+        }
+        const nextFilter = rule.strip(filter);
         const count = (await localSqliteRepository.restaurants.pickCandidates(nextFilter)).length;
         if (count > 0) {
-          suggestions.push({ label: `${RELAX_LABELS[key]}条件を外す`, count, nextFilter });
+          suggestions.push({ label: `${rule.label}条件を外す`, count, nextFilter });
         }
       }
       return suggestions;
@@ -208,6 +267,23 @@ export function CandidateFilterForm({
         ))}
       </FilterSection>
 
+      <FilterSection label="評価で絞る">
+        <View style={styles.ratingRanges}>
+          <Text style={styles.ratingHint}>0は未評価を含みます。下限0・上限5は指定なしです。</Text>
+          {RATING_RANGE_METRICS.map((metric) => (
+            <RatingRangeRow
+              key={metric.minKey}
+              metric={metric}
+              min={filter[metric.minKey]}
+              max={filter[metric.maxKey]}
+              onChange={(min, max) =>
+                onChangeFilter({ ...filter, [metric.minKey]: min, [metric.maxKey]: max })
+              }
+            />
+          ))}
+        </View>
+      </FilterSection>
+
       <FilterSection label="その他">
         <Chip
           label="訪問済みは除く"
@@ -248,6 +324,8 @@ export function CandidateFilterForm({
         </View>
       )}
 
+      {aboveSubmit}
+
       <View style={styles.footer}>
         {!isLoading && pool && pool.length > 0 && (
           <Text style={styles.count}>{buildCountText(pool.length)}</Text>
@@ -287,6 +365,106 @@ function Chip({
   );
 }
 
+/** 評価レンジ条件の対象。CandidateFilterのmin/maxキーと表示シンボルの対応。 */
+const RATING_RANGE_METRICS = [
+  {
+    label: "行きたい度",
+    icon: "walk" as const,
+    color: colors.walk,
+    minKey: "desireLevelMin" as const,
+    maxKey: "desireLevelMax" as const,
+  },
+  {
+    label: "お気に入り度",
+    icon: "heart" as const,
+    color: colors.heart,
+    minKey: "favoriteLevelMin" as const,
+    maxKey: "favoriteLevelMax" as const,
+  },
+  {
+    label: "個人的評価",
+    icon: "star" as const,
+    color: colors.star,
+    minKey: "personalRatingMin" as const,
+    maxKey: "personalRatingMax" as const,
+  },
+];
+
+const RATING_STEPS = [0, 1, 2, 3, 4, 5];
+
+/**
+ * 1指標分の評価レンジ選択。下限0/上限5は「指定なし」としてundefinedに落とす。
+ * 下限>上限にならないよう、交差する選択はもう一方を同じ値へ引き寄せる。
+ */
+function RatingRangeRow({
+  metric,
+  min,
+  max,
+  onChange,
+}: {
+  metric: (typeof RATING_RANGE_METRICS)[number];
+  min: number | undefined;
+  max: number | undefined;
+  onChange: (min: number | undefined, max: number | undefined) => void;
+}) {
+  const effectiveMin = min ?? 0;
+  const effectiveMax = max ?? 5;
+
+  const pickMin = (value: number) => {
+    const nextMax = value > effectiveMax ? value : effectiveMax;
+    onChange(value === 0 ? undefined : value, nextMax === 5 ? undefined : nextMax);
+  };
+  const pickMax = (value: number) => {
+    const nextMin = value < effectiveMin ? value : effectiveMin;
+    onChange(nextMin === 0 ? undefined : nextMin, value === 5 ? undefined : value);
+  };
+
+  return (
+    <View style={styles.ratingRow}>
+      <View style={styles.ratingLabelRow}>
+        <Ionicons name={metric.icon} size={15} color={metric.color} />
+        <Text style={styles.ratingLabel}>{metric.label}</Text>
+        {(min !== undefined || max !== undefined) && (
+          <Text style={styles.ratingSummary}>
+            {effectiveMin}〜{effectiveMax}
+          </Text>
+        )}
+      </View>
+      <RatingBoundChips label="下限" selected={effectiveMin} onPick={pickMin} />
+      <RatingBoundChips label="上限" selected={effectiveMax} onPick={pickMax} />
+    </View>
+  );
+}
+
+function RatingBoundChips({
+  label,
+  selected,
+  onPick,
+}: {
+  label: string;
+  selected: number;
+  onPick: (value: number) => void;
+}) {
+  return (
+    <View style={styles.ratingBoundRow}>
+      <Text style={styles.ratingBoundLabel}>{label}</Text>
+      {RATING_STEPS.map((step) => (
+        <Pressable
+          key={step}
+          onPress={() => onPick(step)}
+          style={[styles.ratingChip, selected === step && styles.ratingChipSelected]}
+        >
+          <Text
+            style={[styles.ratingChipLabel, selected === step && styles.ratingChipLabelSelected]}
+          >
+            {step}
+          </Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
 function distinct(values: (string | undefined)[]): string[] {
   return [...new Set(values.filter((value): value is string => !!value))];
 }
@@ -314,6 +492,27 @@ const styles = StyleSheet.create({
   chipSelected: { borderColor: colors.primary, backgroundColor: colors.primarySoft },
   chipLabel: { fontSize: 13, fontWeight: "600", color: "#4B5563" },
   chipLabelSelected: { color: colors.primaryDark },
+  ratingRanges: { width: "100%", gap: 14 },
+  ratingHint: { fontSize: 12, color: "#9CA3AF" },
+  ratingRow: { gap: 6 },
+  ratingLabelRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+  ratingLabel: { fontSize: 13, fontWeight: "700", color: "#374151" },
+  ratingSummary: { fontSize: 13, fontWeight: "700", color: colors.primaryDark },
+  ratingBoundRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+  ratingBoundLabel: { width: 32, fontSize: 12, fontWeight: "600", color: "#6B7280" },
+  ratingChip: {
+    width: 34,
+    height: 32,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: "#D1D5DB",
+    backgroundColor: "#FFFFFF",
+  },
+  ratingChipSelected: { borderColor: colors.primary, backgroundColor: colors.primarySoft },
+  ratingChipLabel: { fontSize: 13, fontWeight: "600", color: "#4B5563" },
+  ratingChipLabelSelected: { color: colors.primaryDark },
   empty: { backgroundColor: "#F3F4F6", borderRadius: 16, padding: 16, gap: 10 },
   emptyTitle: { fontSize: 15, fontWeight: "700" },
   emptyBody: { fontSize: 13, color: "#4B5563" },
