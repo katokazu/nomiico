@@ -1,13 +1,27 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
-import { useMemo, type ReactNode } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useMemo, useState, type ReactNode } from "react";
+import {
+  Alert,
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
 
 import { colors } from "@/ui/theme";
 
 import { localSqliteRepository } from "@/data/sqlite";
-import type { CandidateFilter } from "@/domain/models";
+import {
+  describeCandidateFilter,
+  isEmptyCandidateFilter,
+  normalizeCandidateFilter,
+} from "@/domain/candidateFilterCriteria";
+import type { CandidateFilter, SavedSearch } from "@/domain/models";
 import { BUDGET_FILTER_OPTIONS } from "@/domain/priceRange";
 import { Button } from "@/ui/Button";
 import { TagChip } from "@/ui/TagChip";
@@ -116,6 +130,9 @@ export function CandidateFilterForm({
   submitting,
   aboveSubmit,
 }: CandidateFilterFormProps) {
+  const queryClient = useQueryClient();
+  const [favoriteNameInput, setFavoriteNameInput] = useState<string | null>(null);
+
   // フィルタ選択肢の導出元(未アーカイブ全体)。エリア/ジャンルは保存済みデータのdistinct値。
   const { data: allPool } = useQuery({
     queryKey: ["restaurants", "candidates", {}],
@@ -131,6 +148,35 @@ export function CandidateFilterForm({
     queryKey: ["tags"],
     queryFn: () => localSqliteRepository.tags.listTags(),
   });
+  const { data: history } = useQuery({
+    queryKey: ["savedSearches", "decision", "history"],
+    queryFn: () => localSqliteRepository.savedSearches.listDecisionHistory(),
+  });
+  const { data: favorites } = useQuery({
+    queryKey: ["savedSearches", "decision", "favorites"],
+    queryFn: () => localSqliteRepository.savedSearches.listDecisionFavorites(),
+  });
+
+  const addHistoryMutation = useMutation({
+    mutationFn: (target: CandidateFilter) =>
+      localSqliteRepository.savedSearches.addDecisionHistory(target),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: ["savedSearches", "decision", "history"] }),
+  });
+  const addFavoriteMutation = useMutation({
+    mutationFn: ({ name, target }: { name: string; target: CandidateFilter }) =>
+      localSqliteRepository.savedSearches.addDecisionFavorite(name, target),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["savedSearches", "decision", "favorites"] });
+      setFavoriteNameInput(null);
+    },
+  });
+  const deleteFavoriteMutation = useMutation({
+    mutationFn: (id: string) => localSqliteRepository.savedSearches.deleteFavorite(id),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: ["savedSearches", "decision", "favorites"] }),
+  });
+
   const sceneTags = useMemo(
     () =>
       (tags ?? [])
@@ -159,6 +205,33 @@ export function CandidateFilterForm({
   const areas = useMemo(() => distinct((allPool ?? []).map((r) => r.area)), [allPool]);
   const genres = useMemo(() => distinct((allPool ?? []).map((r) => r.genre)), [allPool]);
 
+  const recordHistory = (target: CandidateFilter) => {
+    if (!isEmptyCandidateFilter(target)) {
+      addHistoryMutation.mutate(target);
+    }
+  };
+
+  const applySaved = (saved: SavedSearch<CandidateFilter>) => {
+    const next = normalizeCandidateFilter(saved.criteria);
+    onChangeFilter(next);
+    recordHistory(next);
+  };
+
+  const confirmDeleteFavorite = (favorite: SavedSearch<CandidateFilter>) =>
+    Alert.alert("お気に入り条件を削除", `「${favorite.name}」を削除しますか？`, [
+      { text: "キャンセル", style: "cancel" },
+      {
+        text: "削除",
+        style: "destructive",
+        onPress: () => deleteFavoriteMutation.mutate(favorite.id),
+      },
+    ]);
+
+  const handleSubmit = () => {
+    recordHistory(filter);
+    onSubmit();
+  };
+
   // 候補ゼロ時: 各条件(訪問済み除外を含む)を1つ外した場合の件数を計算して緩和を提案する。
   const { data: relaxSuggestions } = useQuery({
     queryKey: ["restaurants", "candidates", filter, "relax"],
@@ -180,8 +253,32 @@ export function CandidateFilterForm({
   });
 
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.container}>
-      <Text style={styles.lead}>条件はすべて任意です。選ぶほど候補が絞られます。</Text>
+    <>
+      <ScrollView style={styles.screen} contentContainerStyle={styles.container}>
+        <Text style={styles.lead}>条件はすべて任意です。選ぶほど候補が絞られます。</Text>
+
+        {(favorites?.length ?? 0) > 0 && (
+          <SavedFilterStrip
+            label="お気に入り条件"
+            items={favorites!}
+            buildLabel={(item) => item.name ?? describeCandidateFilter(item.criteria, tags ?? [])}
+            icon="star"
+            iconColor={colors.star}
+            onPressItem={applySaved}
+            onDeleteItem={confirmDeleteFavorite}
+          />
+        )}
+
+        {(history?.length ?? 0) > 0 && (
+          <SavedFilterStrip
+            label="条件履歴"
+            items={history!}
+            buildLabel={(item) => describeCandidateFilter(item.criteria, tags ?? [])}
+            icon="time-outline"
+            iconColor="#6B7280"
+            onPressItem={applySaved}
+          />
+        )}
 
       {areas.length > 0 && (
         <FilterSection label="エリア">
@@ -326,6 +423,13 @@ export function CandidateFilterForm({
         </View>
       )}
 
+      {!isEmptyCandidateFilter(filter) && (
+        <Pressable style={styles.saveFavoriteLink} onPress={() => setFavoriteNameInput("")}>
+          <Ionicons name="star-outline" size={14} color={colors.goldDeep} />
+          <Text style={styles.saveFavoriteLabel}>この条件をお気に入りに保存</Text>
+        </Pressable>
+      )}
+
       {aboveSubmit}
 
       <View style={styles.footer}>
@@ -334,11 +438,101 @@ export function CandidateFilterForm({
         )}
         <Button
           label={submitLabel}
-          onPress={onSubmit}
+          onPress={handleSubmit}
           disabled={!pool || pool.length === 0 || submitting}
         />
       </View>
-    </ScrollView>
+      </ScrollView>
+
+      <Modal
+        visible={favoriteNameInput !== null}
+        animationType="fade"
+        transparent
+        onRequestClose={() => setFavoriteNameInput(null)}
+      >
+        <View style={styles.favoriteBackdrop}>
+          <View style={styles.favoriteCard}>
+            <Text style={styles.favoriteTitle}>お気に入り条件として保存</Text>
+            <Text style={styles.favoriteCriteria}>
+              {describeCandidateFilter(filter, tags ?? [])}
+            </Text>
+            <TextInput
+              style={styles.favoriteInput}
+              value={favoriteNameInput ?? ""}
+              onChangeText={setFavoriteNameInput}
+              placeholder="例: 金曜夜の候補"
+              autoFocus
+            />
+            <View style={styles.favoriteActions}>
+              <Button
+                label="キャンセル"
+                variant="secondary"
+                onPress={() => setFavoriteNameInput(null)}
+              />
+              <Button
+                label="保存"
+                onPress={() =>
+                  addFavoriteMutation.mutate({
+                    name: favoriteNameInput ?? "",
+                    target: filter,
+                  })
+                }
+                disabled={addFavoriteMutation.isPending || !(favoriteNameInput ?? "").trim()}
+              />
+            </View>
+          </View>
+        </View>
+      </Modal>
+    </>
+  );
+}
+
+function SavedFilterStrip({
+  label,
+  items,
+  buildLabel,
+  icon,
+  iconColor,
+  onPressItem,
+  onDeleteItem,
+}: {
+  label: string;
+  items: SavedSearch<CandidateFilter>[];
+  buildLabel: (item: SavedSearch<CandidateFilter>) => string;
+  icon: React.ComponentProps<typeof Ionicons>["name"];
+  iconColor: string;
+  onPressItem: (item: SavedSearch<CandidateFilter>) => void;
+  onDeleteItem?: (item: SavedSearch<CandidateFilter>) => void;
+}) {
+  return (
+    <View style={styles.strip}>
+      <Text style={styles.stripLabel}>{label}</Text>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+        <View style={styles.stripChips}>
+          {items.map((item) => (
+            <View key={item.id} style={styles.stripChip}>
+              <Pressable style={styles.stripChipMain} onPress={() => onPressItem(item)}>
+                <Ionicons name={icon} size={13} color={iconColor} />
+                <Text style={styles.stripChipLabel} numberOfLines={1}>
+                  {buildLabel(item)}
+                </Text>
+              </Pressable>
+              {onDeleteItem && (
+                <Pressable
+                  style={styles.stripDeleteButton}
+                  onPress={() => onDeleteItem(item)}
+                  hitSlop={6}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${buildLabel(item)}を削除`}
+                >
+                  <Ionicons name="close" size={13} color={colors.faint} />
+                </Pressable>
+              )}
+            </View>
+          ))}
+        </View>
+      </ScrollView>
+    </View>
   );
 }
 
@@ -503,6 +697,31 @@ const styles = StyleSheet.create({
   screen: { flex: 1 },
   container: { padding: 20, gap: 16, paddingBottom: 32 },
   lead: { fontSize: 13, color: "#6B7280" },
+  strip: { gap: 6 },
+  stripLabel: { fontSize: 12, fontWeight: "700", color: "#6B7280" },
+  stripChips: { flexDirection: "row", gap: 8 },
+  stripChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    borderWidth: 1,
+    borderColor: "#E5E7EB",
+    backgroundColor: "#FFFFFF",
+    borderRadius: 999,
+    maxWidth: 230,
+    overflow: "hidden",
+  },
+  stripChipMain: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    paddingLeft: 12,
+    paddingVertical: 7,
+    flexShrink: 1,
+  },
+  stripChipLabel: { fontSize: 13, fontWeight: "600", color: "#374151", flexShrink: 1 },
+  stripDeleteButton: { paddingHorizontal: 10, paddingVertical: 8 },
+  saveFavoriteLink: { flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start" },
+  saveFavoriteLabel: { fontSize: 13, fontWeight: "600", color: colors.goldDeep },
   section: { gap: 8 },
   sectionLabel: { fontSize: 13, fontWeight: "700", color: "#374151" },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
@@ -558,4 +777,29 @@ const styles = StyleSheet.create({
   relaxText: { fontSize: 14, fontWeight: "700", color: colors.primaryDark },
   footer: { gap: 8, marginTop: 8 },
   count: { fontSize: 13, fontWeight: "700", color: "#374151", textAlign: "center" },
+  favoriteBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(17, 24, 39, 0.45)",
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 24,
+  },
+  favoriteCard: {
+    alignSelf: "stretch",
+    backgroundColor: "#FFFFFF",
+    borderRadius: 16,
+    padding: 20,
+    gap: 12,
+  },
+  favoriteTitle: { fontSize: 16, fontWeight: "800" },
+  favoriteCriteria: { fontSize: 13, color: "#6B7280" },
+  favoriteInput: {
+    borderWidth: 1,
+    borderColor: "#E5E7EB",
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    fontSize: 15,
+  },
+  favoriteActions: { gap: 8 },
 });

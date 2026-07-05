@@ -138,13 +138,14 @@ export interface RestaurantSearchSort {
 }
 
 export type SavedSearchKind = "history" | "favorite";
+export type SavedConditionCriteria = RestaurantSearchCriteria | CandidateFilter;
 
 /** 検索履歴/お気に入り条件セット (docs/database/schema.md `saved_searches`)。 */
-export interface SavedSearch {
+export interface SavedSearch<TCriteria extends SavedConditionCriteria = RestaurantSearchCriteria> {
   id: string;
   kind: SavedSearchKind;
   name?: string; // favoriteのみ
-  criteria: RestaurantSearchCriteria;
+  criteria: TCriteria;
   createdAt: string;
   updatedAt: string; // 履歴は再利用時に更新して新しい順を保つ
 }

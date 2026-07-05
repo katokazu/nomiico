@@ -2,7 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
 import { useState } from "react";
-import { Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { colors, hofSurface } from "@/ui/theme";
 
@@ -17,6 +17,7 @@ import type { CandidateFilter, Restaurant } from "@/domain/models";
 import { scoreCandidates } from "@/domain/scoring";
 import { Button } from "@/ui/Button";
 import { CandidateFilterForm } from "@/ui/CandidateFilterForm";
+import { RestaurantImage } from "@/ui/RestaurantImage";
 import { RatingBadges, StatusIcons } from "@/ui/RestaurantIndicators";
 
 /**
@@ -374,9 +375,12 @@ function CandidateRow({
           <Text style={styles.rankBadgeText}>{rank + 1}</Text>
         </View>
       )}
-      {!!restaurant.thumbnailUrl && (
-        <Image source={{ uri: restaurant.thumbnailUrl }} style={styles.candidateThumb} />
-      )}
+      <RestaurantImage
+        uri={restaurant.thumbnailUrl}
+        style={styles.candidateThumb}
+        iconSize={16}
+        showLabel={false}
+      />
       <View style={styles.candidateBody}>
         <View style={styles.candidateTitleLine}>
           <Text style={styles.candidateName}>{restaurant.name}</Text>
@@ -472,9 +476,12 @@ function ResultView({
             disabled={deciding || !(tie && isWinner)}
             onPress={() => onDecide(restaurant.id)}
           >
-            {!!restaurant.thumbnailUrl && (
-              <Image source={{ uri: restaurant.thumbnailUrl }} style={styles.candidateThumb} />
-            )}
+            <RestaurantImage
+              uri={restaurant.thumbnailUrl}
+              style={styles.candidateThumb}
+              iconSize={16}
+              showLabel={false}
+            />
             <View style={styles.candidateBody}>
               <View style={styles.candidateTitleLine}>
                 <Text style={styles.candidateName}>{restaurant.name}</Text>

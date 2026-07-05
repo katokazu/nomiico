@@ -138,15 +138,20 @@ interface UserSettings {
 
 ## SavedSearchRepository
 
-探すタブの検索履歴とお気に入り条件セット（[search-tab](../specs/search-tab.md)）。
+探すタブの検索履歴とお気に入り条件セット（[search-tab](../specs/search-tab.md)）、
+および決定モード共通フォームの条件履歴/お気に入り条件（[decide-flow](../specs/decide-flow.md)）。
 
-| メソッド                                             | 用途                                                             |
-| ---------------------------------------------------- | ---------------------------------------------------------------- |
-| `listHistory(): Promise<SavedSearch[]>`              | 検索履歴（新しい順、最大 10 件）                                 |
-| `addHistory(criteria): Promise<void>`                | 履歴追加。空条件は無視、同一条件は時刻更新、上限超過の古い分は削除 |
-| `listFavorites(): Promise<SavedSearch[]>`            | お気に入り条件セット（新しい順）                                 |
-| `addFavorite(name, criteria): Promise<SavedSearch>`  | 名前付きで条件を保存                                             |
-| `deleteFavorite(id): Promise<void>`                  | お気に入り削除                                                   |
+| メソッド                                                               | 用途                                                             |
+| ---------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| `listHistory(): Promise<SavedSearch[]>`                                | 探すタブの検索履歴（新しい順、最大 10 件）                       |
+| `addHistory(criteria): Promise<void>`                                  | 検索履歴追加。空条件は無視、同一条件は時刻更新、上限超過の古い分は削除 |
+| `listFavorites(): Promise<SavedSearch[]>`                              | 探すタブのお気に入り条件セット（新しい順）                       |
+| `addFavorite(name, criteria): Promise<SavedSearch>`                    | 探すタブの条件を名前付きで保存                                   |
+| `listDecisionHistory(): Promise<SavedSearch<CandidateFilter>[]>`       | 決定モードの条件履歴（新しい順、最大 10 件）                     |
+| `addDecisionHistory(criteria): Promise<void>`                          | 決定条件履歴追加。空条件は無視、同一条件は時刻更新               |
+| `listDecisionFavorites(): Promise<SavedSearch<CandidateFilter>[]>`     | 決定モードのお気に入り条件セット（新しい順）                     |
+| `addDecisionFavorite(name, criteria): Promise<SavedSearch<CandidateFilter>>` | 決定条件を名前付きで保存                                  |
+| `deleteFavorite(id): Promise<void>`                                    | お気に入り削除（検索/決定共通）                                  |
 
 ## TagRepository
 

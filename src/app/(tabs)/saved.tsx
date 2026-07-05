@@ -28,6 +28,11 @@ export default function SavedScreen() {
         data={restaurants ?? []}
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.list}
+        ListHeaderComponent={
+          (restaurants?.length ?? 0) > 0 ? (
+            <Text style={styles.listTitle}>最近保存したお店</Text>
+          ) : null
+        }
         renderItem={({ item }) => <RestaurantListRow restaurant={item} />}
       />
     </View>
@@ -38,4 +43,5 @@ const styles = StyleSheet.create({
   container: { flex: 1, padding: 20, gap: 16 },
   empty: { fontSize: 14, color: "#6B7280", textAlign: "center", marginTop: 40 },
   list: { gap: 10 },
+  listTitle: { fontSize: 16, fontWeight: "800", color: "#374151", marginBottom: 2 },
 });

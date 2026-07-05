@@ -185,6 +185,7 @@ export default function SearchScreen() {
           iconColor={colors.star}
           onPressItem={applySaved}
           onLongPressItem={confirmDeleteFavorite}
+          onDeleteItem={confirmDeleteFavorite}
         />
       )}
 
@@ -374,6 +375,7 @@ function SavedSearchStrip({
   iconColor,
   onPressItem,
   onLongPressItem,
+  onDeleteItem,
 }: {
   label: string;
   items: SavedSearch[];
@@ -382,6 +384,7 @@ function SavedSearchStrip({
   iconColor: string;
   onPressItem: (item: SavedSearch) => void;
   onLongPressItem?: (item: SavedSearch) => void;
+  onDeleteItem?: (item: SavedSearch) => void;
 }) {
   return (
     <View style={styles.strip}>
@@ -389,17 +392,29 @@ function SavedSearchStrip({
       <ScrollView horizontal showsHorizontalScrollIndicator={false}>
         <View style={styles.stripChips}>
           {items.map((item) => (
-            <Pressable
-              key={item.id}
-              style={styles.stripChip}
-              onPress={() => onPressItem(item)}
-              onLongPress={onLongPressItem ? () => onLongPressItem(item) : undefined}
-            >
-              <Ionicons name={icon} size={13} color={iconColor} />
-              <Text style={styles.stripChipLabel} numberOfLines={1}>
-                {buildLabel(item)}
-              </Text>
-            </Pressable>
+            <View key={item.id} style={styles.stripChip}>
+              <Pressable
+                style={styles.stripChipMain}
+                onPress={() => onPressItem(item)}
+                onLongPress={onLongPressItem ? () => onLongPressItem(item) : undefined}
+              >
+                <Ionicons name={icon} size={13} color={iconColor} />
+                <Text style={styles.stripChipLabel} numberOfLines={1}>
+                  {buildLabel(item)}
+                </Text>
+              </Pressable>
+              {onDeleteItem && (
+                <Pressable
+                  style={styles.stripDeleteButton}
+                  onPress={() => onDeleteItem(item)}
+                  hitSlop={6}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${buildLabel(item)}を削除`}
+                >
+                  <Ionicons name="close" size={13} color={colors.faint} />
+                </Pressable>
+              )}
+            </View>
           ))}
         </View>
       </ScrollView>
@@ -537,16 +552,23 @@ const styles = StyleSheet.create({
   stripChip: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 5,
     borderWidth: 1,
     borderColor: "#E5E7EB",
     backgroundColor: "#FFFFFF",
     borderRadius: 999,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
     maxWidth: 220,
+    overflow: "hidden",
   },
-  stripChipLabel: { fontSize: 13, fontWeight: "600", color: "#374151" },
+  stripChipMain: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    paddingLeft: 12,
+    paddingVertical: 7,
+    flexShrink: 1,
+  },
+  stripChipLabel: { fontSize: 13, fontWeight: "600", color: "#374151", flexShrink: 1 },
+  stripDeleteButton: { paddingHorizontal: 10, paddingVertical: 8 },
   count: { fontSize: 12, fontWeight: "700", color: "#6B7280" },
   countRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   sortButton: {

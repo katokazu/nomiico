@@ -2,7 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useQuery } from "@tanstack/react-query";
 import * as Linking from "expo-linking";
 import { router, useLocalSearchParams } from "expo-router";
-import { Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { hofSurface } from "@/ui/theme";
 
@@ -10,6 +10,7 @@ import { localSqliteRepository } from "@/data/sqlite";
 import { priceRangeLabel } from "@/domain/priceRange";
 import { buildExternalMapUrl } from "@/services/externalMap";
 import { Button } from "@/ui/Button";
+import { RestaurantImage } from "@/ui/RestaurantImage";
 import { RatingSummaryRows, StatusIcons } from "@/ui/RestaurantIndicators";
 import { TagChip } from "@/ui/TagChip";
 
@@ -53,13 +54,7 @@ export default function DecideResultScreen() {
           router.push({ pathname: "/restaurant-preview" as never, params: { id: restaurant.id } })
         }
       >
-        {restaurant.thumbnailUrl ? (
-          <Image source={{ uri: restaurant.thumbnailUrl }} style={styles.cardImage} />
-        ) : (
-          <View style={[styles.cardImage, styles.cardPlaceholder]}>
-            <Ionicons name="restaurant-outline" size={44} color="#9CA3AF" />
-          </View>
-        )}
+        <RestaurantImage uri={restaurant.thumbnailUrl} style={styles.cardImage} iconSize={44} />
         <View style={styles.cardBody}>
           <RatingSummaryRows restaurant={restaurant} />
           <View style={styles.titleLine}>
@@ -124,11 +119,6 @@ const styles = StyleSheet.create({
   },
   cardHof: { ...hofSurface },
   cardImage: { height: 160, width: "100%" },
-  cardPlaceholder: {
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "#E5E7EB",
-  },
   cardBody: { padding: 18, gap: 8 },
   titleLine: { flexDirection: "row", alignItems: "center", gap: 8 },
   title: { fontSize: 24, fontWeight: "800", flexShrink: 1 },

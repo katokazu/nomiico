@@ -1,11 +1,12 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
-import { Alert, Image, Pressable, StyleSheet, Text, View } from "react-native";
+import { Alert, Pressable, StyleSheet, Text, View } from "react-native";
 
 import { cardSurface, hofSurface } from "@/ui/theme";
 
 import { localSqliteRepository } from "@/data/sqlite";
 import type { Restaurant } from "@/domain/models";
+import { RestaurantImage } from "@/ui/RestaurantImage";
 import { RatingBadges, StatusIcons } from "@/ui/RestaurantIndicators";
 
 /**
@@ -42,9 +43,12 @@ export function RestaurantListRow({ restaurant }: { restaurant: Restaurant }) {
       onLongPress={confirmDelete}
       disabled={deleteMutation.isPending}
     >
-      {!!restaurant.thumbnailUrl && (
-        <Image source={{ uri: restaurant.thumbnailUrl }} style={styles.thumbnail} />
-      )}
+      <RestaurantImage
+        uri={restaurant.thumbnailUrl}
+        style={styles.thumbnail}
+        iconSize={18}
+        showLabel={false}
+      />
       <View style={styles.rowMain}>
         <View style={styles.rowTitleLine}>
           <Text style={styles.rowTitle}>{restaurant.name}</Text>

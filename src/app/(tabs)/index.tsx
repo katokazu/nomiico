@@ -2,13 +2,14 @@ import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Image, Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { localSqliteRepository } from "@/data/sqlite";
 import type { Restaurant } from "@/domain/models";
 import type { ScoredRestaurant } from "@/domain/scoring";
 import { isSameLocalDay, pickTodaysOne } from "@/domain/todayPick";
 import { Button } from "@/ui/Button";
+import { RestaurantImage } from "@/ui/RestaurantImage";
 import { RestaurantRegistrationActions } from "@/ui/RestaurantRegistrationActions";
 import { StarRating } from "@/ui/StarRating";
 import { TagChip } from "@/ui/TagChip";
@@ -305,23 +306,16 @@ function HeroCard({
       style={[styles.hero, restaurant.hallOfFame && styles.heroHof]}
       onPress={() => router.push({ pathname: "/restaurant/[id]", params: { id: restaurant.id } })}
     >
-      {restaurant.thumbnailUrl ? (
-        <View>
-          <Image source={{ uri: restaurant.thumbnailUrl }} style={styles.heroImage} />
-          <View style={styles.heroOverlay}>
-            {desireBadge}
-            <Text style={styles.heroName}>{restaurant.name}</Text>
-          </View>
-        </View>
-      ) : (
-        // OGP画像が無い店は店名+ジャンルのカラーヘッダーで成立させる
-        // (docs/specs/home-and-decision-ux.md #エッジケース)。
-        <View style={styles.heroFallback}>
+      <View>
+        <RestaurantImage uri={restaurant.thumbnailUrl} style={styles.heroImage} iconSize={44} />
+        <View style={styles.heroOverlay}>
           {desireBadge}
           <Text style={styles.heroName}>{restaurant.name}</Text>
-          {!!restaurant.genre && <Text style={styles.heroGenre}>{restaurant.genre}</Text>}
+          {!!restaurant.genre && !restaurant.thumbnailUrl && (
+            <Text style={styles.heroGenre}>{restaurant.genre}</Text>
+          )}
         </View>
-      )}
+      </View>
       <View style={styles.heroBody}>
         {facts.map(([key, value]) => (
           <View key={key} style={styles.factRow}>
@@ -441,12 +435,6 @@ const styles = StyleSheet.create({
     justifyContent: "flex-end",
     padding: 14,
     backgroundColor: "rgba(0,0,0,0.30)",
-  },
-  heroFallback: {
-    padding: 18,
-    paddingVertical: 20,
-    gap: 8,
-    backgroundColor: "#3D332C",
   },
   heroBadge: {
     alignSelf: "flex-start",

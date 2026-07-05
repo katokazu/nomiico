@@ -3,7 +3,6 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
 import { useState } from "react";
 import {
-  Image,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -30,6 +29,7 @@ import { scoreCandidates } from "@/domain/scoring";
 import { useDecisionSessionStore } from "@/state/decisionSessionStore";
 import { Button } from "@/ui/Button";
 import { CandidateFilterForm } from "@/ui/CandidateFilterForm";
+import { RestaurantImage } from "@/ui/RestaurantImage";
 import { RatingBadges, RatingSummaryRows, StatusIcons } from "@/ui/RestaurantIndicators";
 import { TagChip } from "@/ui/TagChip";
 
@@ -274,9 +274,12 @@ function FinalistsView({
             disabled={deciding}
             onPress={() => onDecide(restaurant.id)}
           >
-            {!!restaurant.thumbnailUrl && (
-              <Image source={{ uri: restaurant.thumbnailUrl }} style={styles.finalistThumb} />
-            )}
+            <RestaurantImage
+              uri={restaurant.thumbnailUrl}
+              style={styles.finalistThumb}
+              iconSize={18}
+              showLabel={false}
+            />
             <View style={styles.finalistBody}>
               <View style={styles.finalistTitleLine}>
                 <Text style={styles.finalistName}>{restaurant.name}</Text>
@@ -402,13 +405,7 @@ function SwipeCardContent({ restaurant }: { restaurant: Restaurant }) {
 
   return (
     <View style={[styles.tallCard, restaurant.hallOfFame && styles.rowHof]}>
-      {restaurant.thumbnailUrl ? (
-        <Image source={{ uri: restaurant.thumbnailUrl }} style={styles.tallCardImage} />
-      ) : (
-        <View style={[styles.tallCardImage, styles.tallCardPlaceholder]}>
-          <Ionicons name="restaurant-outline" size={56} color="#9CA3AF" />
-        </View>
-      )}
+      <RestaurantImage uri={restaurant.thumbnailUrl} style={styles.tallCardImage} iconSize={56} />
       <View style={styles.cardBody}>
         <RatingSummaryRows restaurant={restaurant} />
         <View style={styles.cardTitleLine}>
@@ -439,9 +436,7 @@ function RestaurantCard({ restaurant }: { restaurant: Restaurant }) {
       style={[styles.card, restaurant.hallOfFame && styles.rowHof]}
       onPress={() => openPreview(restaurant.id)}
     >
-      {restaurant.thumbnailUrl && (
-        <Image source={{ uri: restaurant.thumbnailUrl }} style={styles.cardImage} />
-      )}
+      <RestaurantImage uri={restaurant.thumbnailUrl} style={styles.cardImage} iconSize={44} />
       <View style={styles.cardBody}>
         <RatingSummaryRows restaurant={restaurant} />
         <View style={styles.cardTitleLine}>
@@ -502,11 +497,6 @@ const styles = StyleSheet.create({
     elevation: 4,
   },
   tallCardImage: { flex: 1, width: "100%" },
-  tallCardPlaceholder: {
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "#E5E7EB",
-  },
   swipeBadge: {
     position: "absolute",
     top: 24,

@@ -161,6 +161,8 @@ PK (restaurant_id, tag_id)。インデックス `idx_restaurant_tags_tag` (tag_i
 ### saved_searches
 
 探すタブの検索履歴とお気に入り条件セット（[search-tab](../specs/search-tab.md)、[ADR 0007](../adr/0007-search-tab.md)）。
+決定モード共通フォームの条件履歴/お気に入り条件も同じテーブルに保存し、`criteria_key` に
+`decision:` 接頭辞を付けて検索条件と分離する。
 
 | カラム       | 型   | 制約         | 説明                                                                           |
 | ------------ | ---- | ------------ | ------------------------------------------------------------------------------ |
@@ -168,8 +170,8 @@ PK (restaurant_id, tag_id)。インデックス `idx_restaurant_tags_tag` (tag_i
 | owner_id     | TEXT | NOT NULL, FK |                                                                                |
 | kind         | TEXT | NOT NULL     | enum: `history`（検索履歴）/ `favorite`（お気に入り条件セット）                |
 | name         | TEXT | NULL可       | お気に入りの表示名（`favorite` のみ）                                          |
-| criteria     | TEXT | NOT NULL     | 正準化済み検索条件の JSON（`src/domain/searchCriteria.ts` の `normalizeCriteria`） |
-| criteria_key | TEXT | NOT NULL     | 履歴の重複判定用の正準キー（正準化 JSON 文字列）                               |
+| criteria     | TEXT | NOT NULL     | 正準化済み条件の JSON（検索は `normalizeCriteria`、決定条件は `normalizeCandidateFilter`） |
+| criteria_key | TEXT | NOT NULL     | 履歴の重複判定用の正準キー（決定条件は `decision:` + 正準化 JSON 文字列）          |
 | created_at   | TEXT | NOT NULL     |                                                                                |
 | updated_at   | TEXT | NOT NULL     | 履歴は同一条件の再検索で更新し、新しい順の並びを保つ                           |
 

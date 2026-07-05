@@ -1,10 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { router } from "expo-router";
-import { FlatList, Image, Pressable, StyleSheet, Text, View } from "react-native";
+import { FlatList, Pressable, StyleSheet, Text, View } from "react-native";
 
 import { localSqliteRepository } from "@/data/sqlite";
 import type { Restaurant, Visit } from "@/domain/models";
 import { Button } from "@/ui/Button";
+import { RestaurantImage } from "@/ui/RestaurantImage";
 import { StarRating } from "@/ui/StarRating";
 import { cardSurface, hofSurface } from "@/ui/theme";
 
@@ -91,7 +92,7 @@ function VisitCard({ visit, restaurant }: { visit: Visit; restaurant: Restaurant
       }
     >
       <View style={styles.cardHeader}>
-        {!!imageUri && <Image source={{ uri: imageUri }} style={styles.thumbnail} />}
+        <RestaurantImage uri={imageUri} style={styles.thumbnail} iconSize={18} showLabel={false} />
         <View style={styles.cardTitleBlock}>
           <Text style={styles.date}>{dateLabel(visit.visitedAt)}</Text>
           <Text style={styles.name}>{restaurant?.name ?? "削除されたお店"}</Text>

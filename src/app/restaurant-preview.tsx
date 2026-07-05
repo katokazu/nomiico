@@ -2,11 +2,12 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Linking from "expo-linking";
 import { useLocalSearchParams } from "expo-router";
 import { useEffect } from "react";
-import { Image, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { localSqliteRepository } from "@/data/sqlite";
 import { priceRangeLabel } from "@/domain/priceRange";
 import { Button } from "@/ui/Button";
+import { RestaurantImage } from "@/ui/RestaurantImage";
 import { StatusIcons } from "@/ui/RestaurantIndicators";
 import { StarRating } from "@/ui/StarRating";
 import { TagChip } from "@/ui/TagChip";
@@ -60,9 +61,7 @@ export default function RestaurantPreviewScreen() {
 
   return (
     <ScrollView contentContainerStyle={styles.container}>
-      {!!restaurant.thumbnailUrl && (
-        <Image source={{ uri: restaurant.thumbnailUrl }} style={styles.image} />
-      )}
+      <RestaurantImage uri={restaurant.thumbnailUrl} style={styles.image} iconSize={44} />
 
       <View style={styles.header}>
         <View style={styles.titleLine}>

@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Linking from "expo-linking";
 import { Stack, router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
-import { Alert, Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { colors } from "@/ui/theme";
 
@@ -12,6 +12,7 @@ import type { Restaurant } from "@/domain/models";
 import { priceRangeLabel } from "@/domain/priceRange";
 import { buildExternalMapUrl } from "@/services/externalMap";
 import { Button } from "@/ui/Button";
+import { RestaurantImage } from "@/ui/RestaurantImage";
 import { StarRating } from "@/ui/StarRating";
 import { TagChip } from "@/ui/TagChip";
 import { VisitCard } from "@/ui/VisitCard";
@@ -156,9 +157,7 @@ export default function RestaurantDetailScreen() {
 
       <ScrollView contentContainerStyle={styles.container}>
         {/* 登録画像(共有元サムネイル or 撮影/ギャラリーの写真)。 */}
-        {!!restaurant.thumbnailUrl && (
-          <Image source={{ uri: restaurant.thumbnailUrl }} style={styles.image} />
-        )}
+        <RestaurantImage uri={restaurant.thumbnailUrl} style={styles.image} iconSize={48} />
 
         {/* 基本情報: 店名・住所・連携元URLをまとめて置く。店名タップでGoogleマップへ。 */}
         <View style={styles.header}>

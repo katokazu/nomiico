@@ -2,7 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
-import { Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { colors, hofSurface } from "@/ui/theme";
 
@@ -18,6 +18,7 @@ import type { CandidateFilter } from "@/domain/models";
 import { buildSuggestionReasons, scoreCandidates, type ScoredRestaurant } from "@/domain/scoring";
 import { Button } from "@/ui/Button";
 import { CandidateFilterForm } from "@/ui/CandidateFilterForm";
+import { RestaurantImage } from "@/ui/RestaurantImage";
 import { RatingSummaryRows, StatusIcons } from "@/ui/RestaurantIndicators";
 import { TagChip } from "@/ui/TagChip";
 
@@ -242,13 +243,7 @@ function GachaSpinner({
     <View style={styles.spinnerContainer}>
       <Text style={styles.spinnerTitle}>抽選中…</Text>
       <View style={styles.spinnerCard}>
-        {restaurant.thumbnailUrl ? (
-          <Image source={{ uri: restaurant.thumbnailUrl }} style={styles.spinnerImage} />
-        ) : (
-          <View style={[styles.spinnerImage, styles.spinnerPlaceholder]}>
-            <Ionicons name="restaurant-outline" size={44} color="#9CA3AF" />
-          </View>
-        )}
+        <RestaurantImage uri={restaurant.thumbnailUrl} style={styles.spinnerImage} iconSize={44} />
         <View style={styles.spinnerBody}>
           <Text style={styles.spinnerName} numberOfLines={1}>
             {restaurant.name}
@@ -294,9 +289,7 @@ function SingleResultView({
           router.push({ pathname: "/restaurant-preview" as never, params: { id: restaurant.id } })
         }
       >
-        {restaurant.thumbnailUrl && (
-          <Image source={{ uri: restaurant.thumbnailUrl }} style={styles.cardImage} />
-        )}
+        <RestaurantImage uri={restaurant.thumbnailUrl} style={styles.cardImage} iconSize={44} />
         <View style={styles.cardBody}>
           <RatingSummaryRows restaurant={restaurant} />
           <View style={styles.cardTitleLine}>
@@ -372,9 +365,7 @@ function TripleResultView({
               })
             }
           >
-            {restaurant.thumbnailUrl && (
-              <Image source={{ uri: restaurant.thumbnailUrl }} style={styles.tripleImage} />
-            )}
+            <RestaurantImage uri={restaurant.thumbnailUrl} style={styles.tripleImage} />
             <View style={styles.tripleBody}>
               <RatingSummaryRows restaurant={restaurant} />
               <View style={styles.cardTitleLine}>
@@ -473,11 +464,6 @@ const styles = StyleSheet.create({
     elevation: 4,
   },
   spinnerImage: { height: 150, width: "100%" },
-  spinnerPlaceholder: {
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "#E5E7EB",
-  },
   spinnerBody: { padding: 18, gap: 4, alignItems: "center" },
   spinnerName: { fontSize: 22, fontWeight: "800" },
   spinnerGenre: { fontSize: 13, color: "#6B7280" },

@@ -60,6 +60,12 @@ export interface SavedSearchRepository {
   /** お気に入り条件セット。新しい順。 */
   listFavorites(): Promise<SavedSearch[]>;
   addFavorite(name: string, criteria: RestaurantSearchCriteria): Promise<SavedSearch>;
+  /** 決定モード共通フォームの条件履歴。検索条件とは分離して保持する。 */
+  listDecisionHistory(): Promise<SavedSearch<CandidateFilter>[]>;
+  addDecisionHistory(criteria: CandidateFilter): Promise<void>;
+  /** 決定モード共通フォームのお気に入り条件。 */
+  listDecisionFavorites(): Promise<SavedSearch<CandidateFilter>[]>;
+  addDecisionFavorite(name: string, criteria: CandidateFilter): Promise<SavedSearch<CandidateFilter>>;
   deleteFavorite(id: string): Promise<void>;
 }
 

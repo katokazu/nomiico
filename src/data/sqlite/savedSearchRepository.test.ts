@@ -66,4 +66,37 @@ describe("SqliteSavedSearchRepository", () => {
     expect(await repo.listHistory()).toHaveLength(1);
     expect(await repo.listFavorites()).toHaveLength(1);
   });
+
+  it("keeps decision condition history separate from search history", async () => {
+    const repo = await makeRepo();
+    await repo.addHistory({ area: "渋谷" });
+    await repo.addDecisionHistory({ area: "渋谷", excludeVisited: true });
+
+    expect((await repo.listHistory()).map((h) => h.criteria)).toEqual([{ area: "渋谷" }]);
+    expect((await repo.listDecisionHistory()).map((h) => h.criteria)).toEqual([
+      { area: "渋谷", excludeVisited: true },
+    ]);
+  });
+
+  it("saves and deletes favorite decision condition sets", async () => {
+    const repo = await makeRepo();
+    const favorite = await repo.addDecisionFavorite("未訪問ランチ", {
+      budgetMax: 2000,
+      tagIds: ["lunch", "friend", "lunch"],
+      excludeVisited: true,
+      desireLevelMin: 4,
+    });
+
+    expect(favorite.criteria).toEqual({
+      budgetMax: 2000,
+      tagIds: ["friend", "lunch"],
+      excludeVisited: true,
+      desireLevelMin: 4,
+    });
+    expect((await repo.listDecisionFavorites()).map((f) => f.name)).toEqual(["未訪問ランチ"]);
+    expect(await repo.listFavorites()).toEqual([]);
+
+    await repo.deleteFavorite(favorite.id);
+    expect(await repo.listDecisionFavorites()).toEqual([]);
+  });
 });

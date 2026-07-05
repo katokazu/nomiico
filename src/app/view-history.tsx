@@ -1,10 +1,11 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Stack, router } from "expo-router";
-import { Alert, FlatList, Image, Pressable, StyleSheet, Text, View } from "react-native";
+import { Alert, FlatList, Pressable, StyleSheet, Text, View } from "react-native";
 
 import { localSqliteRepository } from "@/data/sqlite";
 import type { ViewHistoryEntry } from "@/domain/models";
+import { RestaurantImage } from "@/ui/RestaurantImage";
 import { StatusIcons } from "@/ui/RestaurantIndicators";
 import { colors, hofSurface } from "@/ui/theme";
 
@@ -87,9 +88,12 @@ function HistoryRow({
       style={[styles.row, restaurant.hallOfFame && styles.rowHof]}
       onPress={() => router.push({ pathname: "/restaurant/[id]", params: { id: restaurant.id } })}
     >
-      {!!restaurant.thumbnailUrl && (
-        <Image source={{ uri: restaurant.thumbnailUrl }} style={styles.thumbnail} />
-      )}
+      <RestaurantImage
+        uri={restaurant.thumbnailUrl}
+        style={styles.thumbnail}
+        iconSize={18}
+        showLabel={false}
+      />
       <View style={styles.rowMain}>
         <View style={styles.rowTitleLine}>
           <Text style={styles.rowTitle} numberOfLines={1}>
