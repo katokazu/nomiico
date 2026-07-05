@@ -23,7 +23,7 @@ export default function SettingsScreen() {
         <Text style={styles.rowLabel}>ダークモード</Text>
         <Switch
           value={mode === "dark"}
-          onValueChange={(next) => setMode(next ? "dark" : "light", "/settings")}
+          onValueChange={(next) => setMode(next ? "dark" : "light")}
           trackColor={{ false: colors.border, true: colors.primary }}
           thumbColor={colors.surface}
         />

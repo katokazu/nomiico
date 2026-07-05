@@ -2,7 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { localSqliteRepository } from "@/data/sqlite";
 import type { Restaurant } from "@/domain/models";
@@ -104,54 +104,61 @@ export default function HomeScreen() {
   const poolCount = result && result.kind !== "empty" ? result.poolCount : 0;
 
   return (
-    <View style={styles.container}>
-      <View style={styles.header}>
-        <View>
-          <Text style={styles.date}>{formatToday(new Date())}</Text>
-          <Text style={styles.title}>今日の一店</Text>
+    <View style={styles.screen}>
+      {/* 内容が縦に収まらない場合(バナー+ヒーロー+モード)に見切れないようスクロール可能にする。
+          収まる場合は modes の marginTop:auto で「気分で選ぶ」を下端に留める。 */}
+      <ScrollView
+        contentContainerStyle={styles.container}
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={styles.header}>
+          <View>
+            <Text style={styles.date}>{formatToday(new Date())}</Text>
+            <Text style={styles.title}>今日の一店</Text>
+          </View>
+          {poolCount > 0 && <Text style={styles.pool}>{poolCount}店から抽選</Text>}
         </View>
-        {poolCount > 0 && <Text style={styles.pool}>{poolCount}店から抽選</Text>}
-      </View>
 
-      <RecordPromptBanner />
+        <RecordPromptBanner />
 
-      {!isLoading && result?.kind === "empty" && <ColdStartCard />}
-      {!isLoading && result?.kind === "exhausted" && <ExhaustedCard />}
-      {!isLoading && result?.kind === "picked" && (
-        <HeroCard
-          pick={result.pick}
-          deciding={decideMutation.isPending}
-          onDecide={() => decideMutation.mutate(result.pick.restaurant)}
-          onSkip={() => skipMutation.mutate(result.pick.restaurant)}
-        />
-      )}
+        {!isLoading && result?.kind === "empty" && <ColdStartCard />}
+        {!isLoading && result?.kind === "exhausted" && <ExhaustedCard />}
+        {!isLoading && result?.kind === "picked" && (
+          <HeroCard
+            pick={result.pick}
+            deciding={decideMutation.isPending}
+            onDecide={() => decideMutation.mutate(result.pick.restaurant)}
+            onSkip={() => skipMutation.mutate(result.pick.restaurant)}
+          />
+        )}
 
-      <View style={styles.modes}>
-        <Text style={styles.modesLabel}>気分で選ぶ</Text>
-        <View style={styles.modeButtons}>
-          <ModeButton
-            icon="dice"
-            label="ガチャ"
-            caption="運にまかせる"
-            accent={colors.gacha}
-            onPress={() => router.push("/decide/gacha")}
-          />
-          <ModeButton
-            icon="swap-horizontal"
-            label="スワイプ"
-            caption="直感で絞る"
-            accent={colors.swipe}
-            onPress={() => router.push("/decide/swipe")}
-          />
-          <ModeButton
-            icon="people"
-            label="みんなで"
-            caption="全員で決める"
-            accent={colors.together}
-            onPress={() => router.push("/decide/together")}
-          />
+        <View style={styles.modes}>
+          <Text style={styles.modesLabel}>気分で選ぶ</Text>
+          <View style={styles.modeButtons}>
+            <ModeButton
+              icon="dice"
+              label="ガチャ"
+              caption="運にまかせる"
+              accent={colors.gacha}
+              onPress={() => router.push("/decide/gacha")}
+            />
+            <ModeButton
+              icon="swap-horizontal"
+              label="スワイプ"
+              caption="直感で絞る"
+              accent={colors.swipe}
+              onPress={() => router.push("/decide/swipe")}
+            />
+            <ModeButton
+              icon="people"
+              label="みんなで"
+              caption="全員で決める"
+              accent={colors.together}
+              onPress={() => router.push("/decide/together")}
+            />
+          </View>
         </View>
-      </View>
+      </ScrollView>
 
       {toast && (
         <View style={styles.toast}>
@@ -389,7 +396,10 @@ function lastSuggestedLabel(iso: string): string {
 
 const styles = themedStyles((c) =>
   StyleSheet.create({
-    container: { flex: 1, padding: 20, gap: 14, backgroundColor: c.background },
+    screen: { flex: 1, backgroundColor: c.background },
+    // flexGrow:1 で内容が短いときは画面を満たし(modesが下端に張り付く)、
+    // 長いときはスクロールする。
+    container: { flexGrow: 1, padding: 20, gap: 14 },
     header: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end" },
     date: { fontSize: 12, color: c.faint, fontWeight: "700" },
     title: { fontSize: 22, fontWeight: "800", marginTop: 2, color: c.ink },
