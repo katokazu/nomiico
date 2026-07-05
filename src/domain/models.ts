@@ -61,6 +61,7 @@ export interface Restaurant {
   memo?: string; // 店舗メモ(訪問記録のメモとは別。行く前に見返す自由記述)
   desireLevel: number; // 1..5
   favoriteLevel: number; // 0..5 (0=未評価。行った後の「お気に入り度」)
+  personalRating: number; // 0..5 (0=未評価。星マークの「個人的評価」)
   hallOfFame: boolean; // 殿堂入り
   visited: boolean;
   visitCount: number;

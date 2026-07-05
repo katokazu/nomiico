@@ -13,6 +13,8 @@ import {
   View,
 } from "react-native";
 
+import { colors } from "@/ui/theme";
+
 import { localSqliteRepository } from "@/data/sqlite";
 import type { Revisit, Visit } from "@/domain/models";
 import { Button } from "@/ui/Button";
@@ -260,7 +262,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     alignItems: "center",
   },
-  segmentOn: { backgroundColor: "#208AEF", borderColor: "#208AEF" },
+  segmentOn: { backgroundColor: colors.primary, borderColor: colors.primary },
   segmentLabel: { fontSize: 13, color: "#374151", fontWeight: "700" },
   segmentLabelOn: { color: "#FFFFFF" },
 });

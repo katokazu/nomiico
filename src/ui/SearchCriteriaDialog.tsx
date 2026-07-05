@@ -2,6 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState, type ReactNode } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
+import { colors } from "@/ui/theme";
+
 import { localSqliteRepository } from "@/data/sqlite";
 import type { RestaurantSearchCriteria } from "@/domain/models";
 import { BUDGET_FILTER_OPTIONS } from "@/domain/priceRange";
@@ -276,8 +278,8 @@ const styles = StyleSheet.create({
     borderColor: "#D1D5DB",
     backgroundColor: "#FFFFFF",
   },
-  chipSelected: { borderColor: "#208AEF", backgroundColor: "#EBF5FE" },
+  chipSelected: { borderColor: colors.primary, backgroundColor: colors.primarySoft },
   chipLabel: { fontSize: 13, fontWeight: "600", color: "#4B5563" },
-  chipLabelSelected: { color: "#1170C7" },
+  chipLabelSelected: { color: colors.primaryDark },
   footer: { paddingHorizontal: 20, paddingTop: 12, gap: 10 },
 });

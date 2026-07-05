@@ -4,6 +4,8 @@ import { router } from "expo-router";
 import { useState } from "react";
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
+import { colors } from "@/ui/theme";
+
 import { localSqliteRepository } from "@/data/sqlite";
 import {
   RANKING_PICK_LIMIT,
@@ -519,9 +521,9 @@ const styles = StyleSheet.create({
     padding: 16,
     gap: 4,
   },
-  variantCardSelected: { borderColor: "#208AEF", backgroundColor: "#EBF5FE" },
+  variantCardSelected: { borderColor: colors.primary, backgroundColor: colors.primarySoft },
   variantLabel: { fontSize: 16, fontWeight: "700" },
-  variantLabelSelected: { color: "#1170C7" },
+  variantLabelSelected: { color: colors.primaryDark },
   variantDescription: { fontSize: 13, color: "#6B7280" },
   stepperRow: { flexDirection: "row", alignItems: "center", gap: 16 },
   stepperButton: {
@@ -550,8 +552,8 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     paddingHorizontal: 14,
   },
-  candidateRowHof: { backgroundColor: "#FEF9C3" },
-  candidateRowSelected: { borderColor: "#208AEF", backgroundColor: "#EBF5FE" },
+  candidateRowHof: { backgroundColor: colors.goldSoft },
+  candidateRowSelected: { borderColor: colors.primary, backgroundColor: colors.primarySoft },
   candidateThumb: { width: 44, height: 44, borderRadius: 10, backgroundColor: "#E5E7EB" },
   candidateBody: { flex: 1, gap: 2 },
   candidateTitleLine: { flexDirection: "row", alignItems: "center", gap: 6 },
@@ -561,12 +563,12 @@ const styles = StyleSheet.create({
     width: 24,
     height: 24,
     borderRadius: 12,
-    backgroundColor: "#208AEF",
+    backgroundColor: colors.primary,
     alignItems: "center",
     justifyContent: "center",
   },
   rankBadgeText: { fontSize: 13, fontWeight: "800", color: "#FFFFFF" },
-  tallyText: { fontSize: 13, fontWeight: "700", color: "#1170C7" },
+  tallyText: { fontSize: 13, fontWeight: "700", color: colors.primaryDark },
   actions: { gap: 10 },
   link: { alignSelf: "center", paddingVertical: 6 },
   linkText: { fontSize: 14, fontWeight: "600", color: "#6B7280" },

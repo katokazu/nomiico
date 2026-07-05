@@ -37,18 +37,21 @@ export function RestaurantRegistrationActions({ title }: RestaurantRegistrationA
       {!!title && <Text style={styles.title}>{title}</Text>}
       <Button
         label="カメラで撮影して登録"
+        icon="camera-outline"
         variant="secondary"
         onPress={() => startFromPicker(pickImageFromCamera)}
         disabled={picking}
       />
       <Button
         label="保存済み画像から登録"
+        icon="images-outline"
         variant="secondary"
         onPress={() => startFromPicker(pickImageFromLibrary)}
         disabled={picking}
       />
       <Button
         label="シンプルに新規追加"
+        icon="create-outline"
         variant="secondary"
         onPress={() => router.push("/restaurant-form")}
         disabled={picking}

@@ -2,6 +2,8 @@ import { Ionicons } from "@expo/vector-icons";
 import { useState } from "react";
 import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
 
+import { colors } from "@/ui/theme";
+
 /**
  * ローカル日付(YYYY-MM-DD)のカレンダー入力。タップでモーダルの月カレンダーを開き、
  * 日付タップで確定する。ネイティブモジュールに依存しない自前実装
@@ -251,10 +253,10 @@ const styles = StyleSheet.create({
     borderRadius: 999,
   },
   dayCellToday: { borderWidth: 1, borderColor: "#93C5FD" },
-  dayCellSelected: { backgroundColor: "#208AEF" },
+  dayCellSelected: { backgroundColor: colors.primary },
   dayLabel: { fontSize: 14, color: "#111827" },
   dayLabelDisabled: { color: "#D1D5DB" },
   dayLabelSelected: { color: "#FFFFFF", fontWeight: "700" },
   todayButton: { alignSelf: "center", paddingVertical: 10, paddingHorizontal: 16 },
-  todayButtonLabel: { fontSize: 14, fontWeight: "700", color: "#1170C7" },
+  todayButtonLabel: { fontSize: 14, fontWeight: "700", color: colors.primaryDark },
 });

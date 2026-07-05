@@ -74,6 +74,7 @@ export const restaurants = sqliteTable(
     memo: text("memo"), // 店舗メモ(訪問記録のメモとは別。行く前に見返す自由記述)
     desireLevel: integer("desire_level").notNull().default(3),
     favoriteLevel: integer("favorite_level").notNull().default(0),
+    personalRating: integer("personal_rating").notNull().default(0),
     hallOfFame: integer("hall_of_fame").notNull().default(0),
     visited: integer("visited").notNull().default(0),
     visitCount: integer("visit_count").notNull().default(0),

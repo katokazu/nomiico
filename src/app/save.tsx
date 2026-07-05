@@ -91,6 +91,7 @@ export default function SaveCompleteScreen() {
         <StarRating
           value={restaurant.desireLevel}
           onChange={(level) => desireLevelMutation.mutate(level)}
+          symbol="walk"
         />
       </View>
       <Button

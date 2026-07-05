@@ -61,6 +61,7 @@ export interface ManualFormInput {
   thumbnailUrl?: string;
   desireLevel?: number;
   favoriteLevel?: number;
+  personalRating?: number;
   hallOfFame?: boolean;
   visited?: boolean;
   genre?: string;
@@ -89,6 +90,7 @@ function validatedManualPatch(input: ManualFormInput) {
     thumbnailUrl: input.thumbnailUrl?.trim() || undefined,
     desireLevel: input.desireLevel,
     favoriteLevel: input.favoriteLevel,
+    personalRating: input.personalRating,
     hallOfFame: input.hallOfFame,
     visited: input.visited,
     genre: input.genre?.trim() || undefined,
@@ -122,6 +124,7 @@ export async function saveManual(
     patch.priceRange !== undefined ||
     patch.memo !== undefined ||
     patch.favoriteLevel !== undefined ||
+    patch.personalRating !== undefined ||
     patch.hallOfFame !== undefined ||
     patch.visited !== undefined;
   if (hasExtras) {
@@ -133,6 +136,7 @@ export async function saveManual(
       priceRange: patch.priceRange,
       memo: patch.memo,
       favoriteLevel: patch.favoriteLevel,
+      personalRating: patch.personalRating,
       hallOfFame: patch.hallOfFame,
       visited: patch.visited,
     });

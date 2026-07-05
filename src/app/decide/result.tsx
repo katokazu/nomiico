@@ -4,6 +4,8 @@ import * as Linking from "expo-linking";
 import { router, useLocalSearchParams } from "expo-router";
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
+import { colors } from "@/ui/theme";
+
 import { localSqliteRepository } from "@/data/sqlite";
 import { priceRangeLabel } from "@/domain/priceRange";
 import { buildExternalMapUrl } from "@/services/externalMap";
@@ -117,7 +119,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 8 },
     elevation: 4,
   },
-  cardHof: { backgroundColor: "#FEF9C3" },
+  cardHof: { backgroundColor: colors.goldSoft },
   cardImage: { height: 160, width: "100%" },
   cardPlaceholder: {
     alignItems: "center",

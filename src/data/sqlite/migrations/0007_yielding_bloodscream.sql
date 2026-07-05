@@ -1,0 +1,1 @@
+ALTER TABLE `restaurants` ADD `personal_rating` integer DEFAULT 0 NOT NULL;

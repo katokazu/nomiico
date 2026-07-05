@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { router, useLocalSearchParams } from "expo-router";
+import { Stack, router, useLocalSearchParams } from "expo-router";
 import { useMemo, useState } from "react";
 import {
   ActivityIndicator,
@@ -27,6 +27,7 @@ import { StarRating } from "@/ui/StarRating";
 import { TagChip } from "@/ui/TagChip";
 import { TagSelector, type CreateTagDraft } from "@/ui/TagSelector";
 import { ToggleBadge } from "@/ui/ToggleBadge";
+import { colors, radii } from "@/ui/theme";
 
 /**
  * 手動登録/編集の共通フォーム (docs/specs/home-and-decision-ux.md #手動登録編集フォーム)。
@@ -95,6 +96,7 @@ function RestaurantFormBody({
   );
   const [desireLevel, setDesireLevel] = useState(initial?.desireLevel ?? 3);
   const [favoriteLevel, setFavoriteLevel] = useState(initial?.favoriteLevel ?? 0);
+  const [personalRating, setPersonalRating] = useState(initial?.personalRating ?? 0);
   const [hallOfFame, setHallOfFame] = useState(initial?.hallOfFame ?? false);
   const [visited, setVisited] = useState(initial?.visited ?? false);
   const [memo, setMemo] = useState(initial?.memo ?? "");
@@ -182,6 +184,7 @@ function RestaurantFormBody({
         thumbnailUrl,
         desireLevel,
         favoriteLevel,
+        personalRating,
         hallOfFame,
         visited,
         genre,
@@ -241,11 +244,30 @@ function RestaurantFormBody({
       ],
     );
 
+  const saving =
+    mutation.isPending || createTagMutation.isPending || createGenreMutation.isPending;
+
   return (
     <KeyboardAvoidingView
       style={styles.flex}
       behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
+      {/* フォームが長くなったため、スクロール位置に関わらず保存できるヘッダボタンを置く。 */}
+      <Stack.Screen
+        options={{
+          title: id ? "お店を編集" : "お店を登録",
+          headerRight: () => (
+            <Pressable
+              onPress={() => mutation.mutate()}
+              disabled={saving}
+              hitSlop={8}
+              style={[styles.headerSave, saving && styles.headerSaveDisabled]}
+            >
+              <Text style={styles.headerSaveLabel}>保存</Text>
+            </Pressable>
+          ),
+        }}
+      />
       <ScrollView contentContainerStyle={styles.container}>
         <Text style={styles.title}>{id ? "お店を編集" : "お店を登録"}</Text>
 
@@ -312,21 +334,28 @@ function RestaurantFormBody({
             hitSlop={8}
             style={styles.urlAdd}
           >
-            <Ionicons name="add-circle-outline" size={18} color="#1170C7" />
+            <Ionicons name="add-circle-outline" size={18} color={colors.primary} />
             <Text style={styles.urlAddLabel}>URLを追加</Text>
           </Pressable>
         </View>
 
         <View style={styles.field}>
           <Text style={styles.label}>行きたい度</Text>
-          <StarRating value={desireLevel} onChange={setDesireLevel} />
+          <StarRating value={desireLevel} onChange={setDesireLevel} symbol="walk" />
         </View>
 
         <View style={styles.field}>
           <Text style={styles.label}>
-            お気に入り度 <Text style={styles.optional}>行った後の評価。同じ星をタップで解除</Text>
+            お気に入り度 <Text style={styles.optional}>行った後の評価。同じハートをタップで解除</Text>
           </Text>
           <StarRating value={favoriteLevel} onChange={setFavoriteLevel} allowClear symbol="heart" />
+        </View>
+
+        <View style={styles.field}>
+          <Text style={styles.label}>
+            個人的評価 <Text style={styles.optional}>自分にとっての総合点。同じ星をタップで解除</Text>
+          </Text>
+          <StarRating value={personalRating} onChange={setPersonalRating} allowClear />
         </View>
 
         <View style={styles.field}>
@@ -335,14 +364,16 @@ function RestaurantFormBody({
               icon="trophy"
               label="殿堂入り"
               active={hallOfFame}
-              activeColor="#D97706"
+              activeColor="#FFC93C"
+              activeFgColor="#7A5200"
+              activeBorderColor="#E8B004"
               onPress={() => setHallOfFame((current) => !current)}
             />
             <ToggleBadge
               icon="checkmark-circle"
               label="訪問済み"
               active={visited}
-              activeColor="#059669"
+              activeColor={colors.success}
               onPress={() => setVisited((current) => !current)}
             />
           </View>
@@ -457,10 +488,9 @@ function RestaurantFormBody({
 
         <Button
           label={id ? "変更を保存" : "このお店を保存"}
+          icon="checkmark"
           onPress={() => mutation.mutate()}
-          disabled={
-            mutation.isPending || createTagMutation.isPending || createGenreMutation.isPending
-          }
+          disabled={saving}
         />
 
         {!!id && !!initial && (
@@ -489,27 +519,29 @@ const styles = StyleSheet.create({
   optional: { fontSize: 12, color: "#9CA3AF", fontWeight: "400" },
   input: {
     borderWidth: 1,
-    borderColor: "#E5E7EB",
-    borderRadius: 10,
+    borderColor: colors.border,
+    borderRadius: radii.sm,
     paddingHorizontal: 14,
     paddingVertical: 12,
     fontSize: 15,
+    backgroundColor: colors.surface,
   },
   memo: { minHeight: 88, textAlignVertical: "top" },
   urlRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   urlInput: { flex: 1 },
   urlRemove: { padding: 2 },
   urlAdd: { flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start" },
-  urlAddLabel: { fontSize: 14, fontWeight: "600", color: "#1170C7" },
+  urlAddLabel: { fontSize: 14, fontWeight: "600", color: colors.primary },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   chip: {
     borderWidth: 1,
-    borderColor: "#E5E7EB",
+    borderColor: colors.border,
     borderRadius: 999,
     paddingHorizontal: 14,
     paddingVertical: 8,
+    backgroundColor: colors.surface,
   },
-  chipOn: { backgroundColor: "#208AEF", borderColor: "#208AEF" },
+  chipOn: { backgroundColor: colors.primary, borderColor: colors.primary },
   chipLabel: { fontSize: 13, color: "#374151" },
   chipLabelOn: { color: "#FFFFFF", fontWeight: "600" },
   toggleRow: { flexDirection: "row", gap: 12, justifyContent: "center" },
@@ -521,7 +553,15 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingVertical: 8,
   },
-  deleteLabel: { fontSize: 14, fontWeight: "600", color: "#DC2626" },
+  deleteLabel: { fontSize: 14, fontWeight: "600", color: colors.danger },
+  headerSave: {
+    backgroundColor: colors.primary,
+    paddingVertical: 6,
+    paddingHorizontal: 14,
+    borderRadius: 999,
+  },
+  headerSaveDisabled: { opacity: 0.5 },
+  headerSaveLabel: { fontSize: 14, fontWeight: "700", color: "#FFFFFF" },
 });
 
 function sceneOrder(name: string): number {
