@@ -1,13 +1,12 @@
 import { Ionicons } from "@expo/vector-icons";
-import { router } from "expo-router";
-import { Pressable, StyleSheet, Switch, Text, View } from "react-native";
+import { StyleSheet, Switch, Text, View } from "react-native";
 
 import { useThemeMode } from "@/ui/ThemeContext";
 import { colors, themedStyles } from "@/ui/theme";
 
 /**
  * 設定画面 (docs/specs/home-and-decision-ux.md #設定とその入口)。
- * ホーム右上の歯車から入る(タブは増やさない)。
+ * ホーム右上の歯車から入る。閲覧履歴は独立タブに置く。
  *
  * TODO(実装): 通知(ON/OFF・時間帯・頻度)、データ(CSV取り込み・エクスポート)、
  * アカウント連携(MVPは将来プレースホルダのみ)、アプリ情報。
@@ -30,11 +29,6 @@ export default function SettingsScreen() {
       </View>
       <Text style={styles.section}>通知</Text>
       <Text style={styles.section}>データ</Text>
-      <Pressable style={styles.row} onPress={() => router.push("/view-history" as never)}>
-        <Ionicons name="time-outline" size={20} color={colors.sub} />
-        <Text style={styles.rowLabel}>閲覧履歴</Text>
-        <Ionicons name="chevron-forward" size={16} color={colors.faint} />
-      </Pressable>
       <Text style={styles.section}>アカウント連携</Text>
       <Text style={styles.section}>アプリ情報</Text>
     </View>

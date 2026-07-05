@@ -1,6 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Stack, router } from "expo-router";
+import { router, useNavigation } from "expo-router";
+import { useCallback, useEffect } from "react";
 import { Alert, FlatList, Pressable, StyleSheet, Text, View } from "react-native";
 
 import { localSqliteRepository } from "@/data/sqlite";
@@ -10,12 +11,13 @@ import { StatusIcons } from "@/ui/RestaurantIndicators";
 import { colors, hofSurface, themedStyles } from "@/ui/theme";
 
 /**
- * 閲覧履歴。店舗詳細/プレビューを開いた店を新しい順に最大100件表示する。
+ * 閲覧履歴タブ。店舗詳細/プレビューを開いた店を新しい順に最大100件表示する。
  * 行タップで店舗詳細へ戻れる(見返し→決定の導線)。ゴミ箱アイコンで1件削除、
  * ヘッダー右の「すべて削除」で全削除できる。履歴の削除は店舗自体には影響しない。
  */
-export default function ViewHistoryScreen() {
+export default function HistoryScreen() {
   const queryClient = useQueryClient();
+  const navigation = useNavigation();
 
   const { data: entries, isLoading } = useQuery({
     queryKey: ["viewHistory"],
@@ -33,25 +35,34 @@ export default function ViewHistoryScreen() {
     mutationFn: () => localSqliteRepository.viewHistory.clear(),
     onSuccess: invalidate,
   });
+  const clearHistory = clearMutation.mutate;
+  const isClearing = clearMutation.isPending;
 
-  const confirmClear = () =>
+  const confirmClear = useCallback(() => {
     Alert.alert("閲覧履歴をすべて削除", "閲覧履歴をすべて削除しますか？お店自体は消えません。", [
       { text: "キャンセル", style: "cancel" },
-      { text: "すべて削除", style: "destructive", onPress: () => clearMutation.mutate() },
+      { text: "すべて削除", style: "destructive", onPress: () => clearHistory() },
     ]);
+  }, [clearHistory]);
+
+  useEffect(() => {
+    navigation.setOptions({
+      headerRight: () =>
+        (entries?.length ?? 0) > 0 ? (
+          <Pressable
+            onPress={confirmClear}
+            hitSlop={10}
+            disabled={isClearing}
+            style={styles.clearAllButton}
+          >
+            <Text style={styles.clearAll}>すべて削除</Text>
+          </Pressable>
+        ) : null,
+    });
+  }, [navigation, entries?.length, confirmClear, isClearing]);
 
   return (
     <View style={styles.container}>
-      <Stack.Screen
-        options={{
-          headerRight: () =>
-            (entries?.length ?? 0) > 0 ? (
-              <Pressable onPress={confirmClear} hitSlop={10} disabled={clearMutation.isPending}>
-                <Text style={styles.clearAll}>すべて削除</Text>
-              </Pressable>
-            ) : null,
-        }}
-      />
       {!isLoading && (entries?.length ?? 0) === 0 && (
         <Text style={styles.empty}>閲覧履歴はまだありません。</Text>
       )}
@@ -104,12 +115,7 @@ function HistoryRow({
         {meta.length > 0 && <Text style={styles.rowMeta}>{meta}</Text>}
         <Text style={styles.rowViewedAt}>{viewedAtLabel(entry.viewedAt)}</Text>
       </View>
-      <Pressable
-        onPress={onRemove}
-        disabled={removing}
-        hitSlop={8}
-        style={styles.removeButton}
-      >
+      <Pressable onPress={onRemove} disabled={removing} hitSlop={8} style={styles.removeButton}>
         <Ionicons name="trash-outline" size={18} color={colors.faint} />
       </Pressable>
     </Pressable>
@@ -131,6 +137,7 @@ function viewedAtLabel(iso: string): string {
 const styles = themedStyles((c) =>
   StyleSheet.create({
     container: { flex: 1, padding: 20 },
+    clearAllButton: { marginRight: 16, paddingHorizontal: 4, paddingVertical: 4 },
     clearAll: { fontSize: 14, fontWeight: "600", color: c.danger },
     empty: { fontSize: 14, color: c.sub, textAlign: "center", marginTop: 40 },
     list: { gap: 10, paddingBottom: 24 },

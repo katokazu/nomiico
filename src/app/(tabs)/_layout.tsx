@@ -5,8 +5,8 @@ import { Pressable, type ColorValue } from "react-native";
 import { colors } from "@/ui/theme";
 
 /**
- * タブは ホーム/保存/探す/記録 の4つ (docs/adr/0007-search-tab.md)。
- * 設定はタブを増やさずホーム右上の歯車から入る。
+ * タブは ホーム/保存/探す/履歴/記録 の5つ。
+ * 設定はホーム右上の歯車から入る。
  */
 
 type IoniconName = React.ComponentProps<typeof Ionicons>["name"];
@@ -58,6 +58,14 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="search"
         options={{ title: "探す", tabBarIcon: tabIcon("search", "search-outline") }}
+      />
+      <Tabs.Screen
+        name="history"
+        options={{
+          title: "閲覧履歴",
+          tabBarLabel: "履歴",
+          tabBarIcon: tabIcon("time", "time-outline"),
+        }}
       />
       <Tabs.Screen
         name="records"

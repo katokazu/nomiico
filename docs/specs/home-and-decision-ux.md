@@ -6,7 +6,8 @@
 保存タブ・記録（思い出）タブ・スキップ後の挙動は [mockups/saved-record-skip.html](../../mockups/saved-record-skip.html) にある。
 店舗詳細・手動登録/編集・設定・通知許可・空状態（コールドスタート/スワイプ0件）は [mockups/detail-input-settings.html](../../mockups/detail-input-settings.html) にある。
 
-関連する判断記録は [adr/0006-home-as-daily-pick.md](../adr/0006-home-as-daily-pick.md) を参照。
+関連する判断記録は [adr/0006-home-as-daily-pick.md](../adr/0006-home-as-daily-pick.md)、
+[adr/0007-search-tab.md](../adr/0007-search-tab.md)、[adr/0008-view-history-tab.md](../adr/0008-view-history-tab.md) を参照。
 
 ## 目的
 
@@ -99,6 +100,13 @@
 - `revisit`（また行きたい）と残した店は思い出カードから再決定でき、再浮上のきっかけにする。
 - 記録が0件のときは入力を急かさず、「今日の一店を見る」へ誘導する空状態を出す。
 
+### 履歴タブ（閲覧履歴）
+
+- 店舗詳細/プレビューを開いた店を新しい順に表示し、最近気になった店へ戻れるようにする。
+- 閲覧履歴は「データ管理」ではなく、直近の関心から候補を思い出す導線として扱う。
+- 行タップで店舗詳細へ遷移する。個別削除と全削除を持つが、削除されるのは履歴だけで店舗自体には影響しない。
+- 同一店舗は最新閲覧に集約し、上限100件を保持する（[database/schema.md](../database/schema.md) `view_history`）。
+
 ### 店舗詳細
 
 - 保存リスト・各カードのタップ先。全データを見返す**表示専用**の画面で、行きたい度・お気に入り度・殿堂入り・訪問済みの変更は編集フォームに集約する（詳細画面では変更できない）。
@@ -125,8 +133,8 @@
 
 ### 設定とその入口
 
-- タブは ホーム/保存/記録 の3つを維持し、設定は**ホーム右上の歯車アイコン**から入る（タブを増やさない）。
-- 設定の内容: 通知（ON/OFF・時間帯・頻度。[resurfacing](resurfacing.md)）、データ（[CSV取り込み](csv-import.md)・エクスポート）、アカウント連携（MVPは将来プレースホルダのみ。[ADR 0003](../adr/0003-anonymous-auth-upgrade.md)）、アプリ情報。
+- タブは **ホーム / 保存 / 探す / 履歴 / 記録** の5つとし、設定は**ホーム右上の歯車アイコン**から入る。
+- 設定の内容: 通知（ON/OFF・時間帯・頻度。[resurfacing](resurfacing.md)）、データ（[CSV取り込み](csv-import.md)・エクスポート）、アカウント連携（MVPは将来プレースホルダのみ。[ADR 0003](../adr/0003-anonymous-auth-upgrade.md)）、アプリ情報。閲覧履歴は設定配下ではなく履歴タブに置く。
 - **通知許可**は初回起動では求めず、**初めて保存できた後に文脈付きシート**で要求する（[resurfacing](resurfacing.md)「初回保存より後」）。「あとで」を選べ、設定からいつでもオンにできる。
 
 ### 空状態

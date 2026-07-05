@@ -32,6 +32,8 @@ src/
       _layout.tsx
       index.tsx             # ホーム「今日の一店」
       saved.tsx              # 保存タブ
+      search.tsx             # 探すタブ
+      history.tsx            # 閲覧履歴タブ
       records.tsx             # 記録タブ（思い出）
     decide/
       gacha.tsx

@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { router, useNavigation } from "expo-router";
+import { useNavigation } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import {
   Alert,
@@ -237,14 +237,6 @@ export default function SearchScreen() {
           <Ionicons name="options-outline" size={18} color={colors.primaryDark} />
           <Text style={styles.detailButtonLabel}>詳細</Text>
           {!isEmptyCriteria(detailCriteria) && <View style={styles.detailBadge} />}
-        </Pressable>
-        {/* 最近見た店から選び直す導線 (閲覧履歴)。 */}
-        <Pressable
-          style={styles.historyButton}
-          onPress={() => router.push("/view-history" as never)}
-          hitSlop={4}
-        >
-          <Ionicons name="time-outline" size={20} color={colors.primaryDark} />
         </Pressable>
       </View>
 
@@ -648,13 +640,6 @@ const styles = themedStyles((c) =>
       paddingVertical: 10,
     },
     detailButtonLabel: { fontSize: 14, fontWeight: "700", color: c.primaryDark },
-    historyButton: {
-      borderWidth: 1,
-      borderColor: c.primary,
-      borderRadius: 12,
-      paddingHorizontal: 10,
-      paddingVertical: 10,
-    },
     detailBadge: {
       width: 8,
       height: 8,
