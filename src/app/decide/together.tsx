@@ -33,15 +33,18 @@ import { RatingBadges, StatusIcons } from "@/ui/RestaurantIndicators";
 
 type TogetherVariant = "vote" | "ranking";
 type Stage = "filter" | "setup" | "play" | "handoff" | "result";
+type TogetherCandidateLimit = 3 | 5;
 
 const MIN_PARTICIPANTS = 2;
 const MAX_PARTICIPANTS = 12;
+const TOGETHER_CANDIDATE_LIMIT_OPTIONS: TogetherCandidateLimit[] = [3, 5];
 
 export default function TogetherScreen() {
   const queryClient = useQueryClient();
   const [filter, setFilter] = useState<CandidateFilter>({});
   const [variant, setVariant] = useState<TogetherVariant>("vote");
   const [participantCount, setParticipantCount] = useState(3);
+  const [candidateLimit, setCandidateLimit] = useState<TogetherCandidateLimit>(3);
   const [stage, setStage] = useState<Stage>("filter");
   const [sessionId, setSessionId] = useState<string | null>(null);
   /** セッション候補(スコア降順)。スナップショットの永続化はRepository側。 */
@@ -56,10 +59,14 @@ export default function TogetherScreen() {
     mutationFn: async () => {
       const session = await localSqliteRepository.decisions.startSession(variant, filter, {
         participantCount,
+        candidateLimit,
       });
       const pool = await localSqliteRepository.restaurants.pickCandidates(filter);
       const scored = scoreCandidates(pool, { now: new Date(), selectedTagIds: filter.tagIds });
-      const list = [...scored].sort((a, b) => b.score - a.score).map((item) => item.restaurant);
+      const list = [...scored]
+        .sort((a, b) => b.score - a.score)
+        .slice(0, candidateLimit)
+        .map((item) => item.restaurant);
       return { sessionId: session.id, candidates: list };
     },
     onSuccess: (started) => {
@@ -149,9 +156,16 @@ export default function TogetherScreen() {
         filter={filter}
         onChangeFilter={setFilter}
         submitLabel="この条件でみんなで決める"
-        buildCountText={(count) => `${count}店から選びます`}
+        buildCountText={(count) =>
+          count > candidateLimit
+            ? `${count}店のうちスコア上位${candidateLimit}店で決めます`
+            : `${count}店で決めます`
+        }
         onSubmit={() => setStage("setup")}
         submitting={false}
+        aboveSubmit={
+          <CandidateLimitSelector limit={candidateLimit} onChange={setCandidateLimit} />
+        }
       />
     );
   }
@@ -338,6 +352,42 @@ function VariantCard({
   );
 }
 
+/** みんなで回す候補数。人数より先に必ず3件/5件へ絞り、選択疲れを避ける。 */
+function CandidateLimitSelector({
+  limit,
+  onChange,
+}: {
+  limit: TogetherCandidateLimit;
+  onChange: (limit: TogetherCandidateLimit) => void;
+}) {
+  return (
+    <View style={styles.limitSection}>
+      <Text style={styles.sectionLabel}>候補数</Text>
+      <View style={styles.limitRow}>
+        {TOGETHER_CANDIDATE_LIMIT_OPTIONS.map((option) => {
+          const selected = limit === option;
+          return (
+            <Pressable
+              key={option}
+              style={[styles.limitOption, selected && styles.limitOptionSelected]}
+              onPress={() => onChange(option)}
+            >
+              <Ionicons
+                name={option === 3 ? "triangle-outline" : "apps-outline"}
+                size={18}
+                color={selected ? colors.primaryDark : colors.faint}
+              />
+              <Text style={[styles.limitOptionLabel, selected && styles.limitOptionLabelSelected]}>
+                {option}件
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
 /**
  * 候補行。得票/得点は累積表示する (docs/specs/home-and-decision-ux.md #経路4)。
  * 行タップは選択なので、店舗プレビューは右端のアイコンから開く。
@@ -521,6 +571,23 @@ const styles = themedStyles((c) =>
     winnerName: { fontSize: 26, fontWeight: "800", textAlign: "center", marginBottom: 8, color: c.ink },
     body: { fontSize: 13, color: c.sub },
     sectionLabel: { fontSize: 13, fontWeight: "700", color: c.body, marginTop: 8 },
+    limitSection: { gap: 8 },
+    limitRow: { flexDirection: "row", gap: 10 },
+    limitOption: {
+      flex: 1,
+      minHeight: 48,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 8,
+      borderWidth: 1.5,
+      borderColor: c.border,
+      borderRadius: 14,
+      backgroundColor: c.surface,
+    },
+    limitOptionSelected: { borderColor: c.primary, backgroundColor: c.primarySoft },
+    limitOptionLabel: { fontSize: 15, fontWeight: "800", color: c.sub },
+    limitOptionLabelSelected: { color: c.primaryDark },
     variantCard: {
       backgroundColor: c.surface,
       borderRadius: 14,

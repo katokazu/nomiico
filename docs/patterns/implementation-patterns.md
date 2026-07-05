@@ -189,7 +189,9 @@ pending` で永続化）。提示キューはドメイン純関数 `buildSwipeQu
 - 画面は `src/app/decide/together.tsx`。条件選択（共通フォーム）→決め方・人数の設定→
   回し決め→結果の 4 段階をローカル state（`stage`）で切り替える。参加者進行は画面ローカルで
   完結するため Zustand ストアは使わない（swipe のキュー/履歴とは形が合わない）。
-- 「はじめる」で `decisions.startSession("vote"|"ranking", filter, { participantCount })`
+- 条件選択では候補数を 3 件 / 5 件から選べるようにし、既定は 3 件。`pickCandidates` の母集合を
+  `scoreCandidates` でスコア降順に並べ、選択された候補数ぶんだけ回し決めに出す。
+- 「はじめる」で `decisions.startSession("vote"|"ranking", filter, { participantCount, candidateLimit })`
   （候補スナップショット永続化は Repository 側）。人数は 2〜12 人のステッパー、既定 3 人。
   候補 1 件は回さず即確定提示（docs/specs/decide-flow.md #edge-cases）。
 - 集計は画面ローカルの `tally`（Record）へ即時反映し、DB 書き込み（`castVote` /

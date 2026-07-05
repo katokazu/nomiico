@@ -80,7 +80,7 @@
 
 ## モード 4: みんなで / 回し決め (vote / ranking)
 
-1 台のスマホを友人間で回し、順番にタップする。招待リンク・アカウント・同期サーバー不要（[home-and-decision-ux](home-and-decision-ux.md) §経路4）。`startSession('vote'|'ranking', filter, { participantCount })` で開始し、母数は他モードと同じ `pickCandidates` か保存タブからの手選択集合。
+1 台のスマホを友人間で回し、順番にタップする。招待リンク・アカウント・同期サーバー不要（[home-and-decision-ux](home-and-decision-ux.md) §経路4）。条件指定画面で候補数を 3 件 / 5 件から選び、既定は 3 件とする。`startSession('vote'|'ranking', filter, { participantCount, candidateLimit })` で開始し、母数は他モードと同じ `pickCandidates` か保存タブからの手選択集合を使うが、実際に回し決めで提示・永続化する候補はスコア降順の上位 N 件に絞る。
 
 ### 投票制 (vote)
 

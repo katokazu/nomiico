@@ -213,7 +213,7 @@ OGP 補完は同期では行わず、作成行を遅延補完キューへ積む�
 
 | メソッド                                                      | 用途                                                                                         |
 | ------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| `startSession(mode, filter, opts?): Promise<DecisionSession>` | セッション開始（候補をスナップショット保存）。vote/ranking は `opts.participantCount` を渡す |
+| `startSession(mode, filter, opts?): Promise<DecisionSession>` | セッション開始（候補をスナップショット保存）。vote/ranking は `opts.participantCount` を渡し、必要に応じて `opts.candidateLimit` でスコア上位 N 件に絞る |
 | `getSession(id): Promise<DecisionSession>`                    | 取得                                                                                         |
 | `recordSwipe(sessionId, restaurantId, result): Promise<void>` | swipe 結果記録                                                                               |
 | `keptCandidates(sessionId): Promise<Restaurant[]>`            | swipe で残った最終候補集合                                                                   |

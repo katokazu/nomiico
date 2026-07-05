@@ -41,6 +41,10 @@ export class SqliteDecisionRepository implements DecisionRepository {
 
     const candidates = await this.restaurantRepository.pickCandidates(filter);
     const scored = scoreCandidates(candidates, { now: new Date(), selectedTagIds: filter.tagIds });
+    const sessionScored =
+      opts?.candidateLimit !== undefined
+        ? [...scored].sort((a, b) => b.score - a.score).slice(0, opts.candidateLimit)
+        : scored;
 
     const now = nowIso();
     const sessionId = newId();
@@ -57,9 +61,9 @@ export class SqliteDecisionRepository implements DecisionRepository {
       })
       .returning();
 
-    if (scored.length > 0) {
+    if (sessionScored.length > 0) {
       await this.db.insert(decisionCandidates).values(
-        scored.map(({ restaurant, score }) => ({
+        sessionScored.map(({ restaurant, score }) => ({
           id: newId(),
           sessionId,
           restaurantId: restaurant.id,

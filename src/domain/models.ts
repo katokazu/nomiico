@@ -219,6 +219,7 @@ export interface DecisionSession {
 
 export interface StartSessionOptions {
   participantCount?: number; // vote/ranking用
+  candidateLimit?: number; // vote/rankingなど、セッション候補数を明示的に絞る場合
 }
 
 export interface ImportBatch {
