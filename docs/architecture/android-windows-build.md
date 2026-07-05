@@ -31,7 +31,13 @@ PowerShell（管理者権限不要、ユーザースコープ）:
 
 ## 2. `android/local.properties`
 
-`npx expo prebuild` は `local.properties` を自動生成しないことがあるため、`android/` 生成後に手動で用意する（`.gitignore` 対象、マシンごとに必要）。
+`npx expo prebuild` は `local.properties` を自動生成しないことがあるため、このプロジェクトでは `scripts/ensureAndroidLocalProperties.js` で `ANDROID_HOME` / `ANDROID_SDK_ROOT` から生成する。`android/` は `.gitignore` 対象なので、このファイルもマシンごとに生成される。
+
+```powershell
+npm run android:prepare
+```
+
+生成内容の例:
 
 ```properties
 sdk.dir=C:\\Users\\<user>\\AppData\\Local\\Android\\Sdk
@@ -41,7 +47,7 @@ sdk.dir=C:\\Users\\<user>\\AppData\\Local\\Android\\Sdk
 
 ```powershell
 npm install
-npx expo prebuild --platform android   # android/ を生成(既存の場合は --clean で再生成)
+npm run android:prepare                # android/ と local.properties を用意
 cd android
 .\gradlew.bat assembleDebug -PreactNativeArchitectures=arm64-v8a
 ```
@@ -57,7 +63,7 @@ adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 adb shell am start -n com.katokazu.nomiico/.MainActivity
 ```
 
-`npx expo run:android` でも同等のビルド→インストール→起動が一括で行える（`package.json` の `android` スクリプトはこちらを指す。`expo start --android` は Expo Go 起動のみでネイティブモジュールを含むフルビルドにはならないので使わない）。
+`npm run android` で `android:prepare` の後に `npx expo run:android` を実行し、ビルド→インストール→起動を一括で行える。`expo start --android` は Expo Go 起動のみでネイティブモジュールを含むフルビルドにはならないので使わない。
 
 ## 4. 既知の問題: ninja の "manifest still dirty" ループ（Windows 固有）
 
