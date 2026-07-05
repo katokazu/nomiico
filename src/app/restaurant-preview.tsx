@@ -102,13 +102,16 @@ export default function RestaurantPreviewScreen() {
         </View>
       </View>
 
-      {!!restaurant.sourceUrl && (
-        <Button
-          label="連携元を開く"
-          variant="secondary"
-          onPress={() => Linking.openURL(restaurant.sourceUrl!)}
-        />
-      )}
+      {[restaurant.sourceUrl, ...(restaurant.extraUrls ?? [])]
+        .filter((url): url is string => !!url)
+        .map((url) => (
+          <Button
+            key={url}
+            label={`連携元を開く (${hostLabel(url)})`}
+            variant="secondary"
+            onPress={() => Linking.openURL(url)}
+          />
+        ))}
     </ScrollView>
   );
 }
@@ -116,6 +119,15 @@ export default function RestaurantPreviewScreen() {
 function dateLabel(iso: string): string {
   const date = new Date(iso);
   return `${date.getFullYear()}/${date.getMonth() + 1}/${date.getDate()}`;
+}
+
+/** URLボタンの見分け用にホスト名だけを出す。URLとして不正なら先頭を切って出す。 */
+function hostLabel(url: string): string {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return url.slice(0, 24);
+  }
 }
 
 const styles = StyleSheet.create({

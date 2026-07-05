@@ -8,6 +8,7 @@ import { Alert, Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } fr
 import { localSqliteRepository } from "@/data/sqlite";
 import type { Restaurant } from "@/domain/models";
 import { priceRangeLabel } from "@/domain/priceRange";
+import { buildExternalMapUrl } from "@/services/externalMap";
 import { Button } from "@/ui/Button";
 import { StarRating } from "@/ui/StarRating";
 import { TagChip } from "@/ui/TagChip";
@@ -146,9 +147,16 @@ export default function RestaurantDetailScreen() {
           <Image source={{ uri: restaurant.thumbnailUrl }} style={styles.image} />
         )}
 
-        {/* 基本情報: 店名・住所・連携元URLをまとめて置く。 */}
+        {/* 基本情報: 店名・住所・連携元URLをまとめて置く。店名タップでGoogleマップへ。 */}
         <View style={styles.header}>
-          <Text style={styles.title}>{restaurant.name}</Text>
+          <Pressable
+            style={styles.titleRow}
+            onPress={() => Linking.openURL(buildExternalMapUrl(restaurant))}
+            hitSlop={4}
+          >
+            <Text style={styles.title}>{restaurant.name}</Text>
+            <Ionicons name="map-outline" size={20} color="#1170C7" style={styles.titleMapIcon} />
+          </Pressable>
           {!!meta && <Text style={styles.meta}>{meta}</Text>}
           {!!restaurant.address && (
             <View style={styles.infoRow}>
@@ -156,19 +164,22 @@ export default function RestaurantDetailScreen() {
               <Text style={styles.infoText}>{restaurant.address}</Text>
             </View>
           )}
-          {!!restaurant.sourceUrl && (
-            <Pressable
-              style={styles.infoRow}
-              onPress={() => Linking.openURL(restaurant.sourceUrl!)}
-              hitSlop={4}
-            >
-              <Ionicons name="link-outline" size={16} color="#1170C7" />
-              <Text style={styles.linkText} numberOfLines={1}>
-                {restaurant.sourceUrl}
-              </Text>
-              <Ionicons name="open-outline" size={14} color="#1170C7" />
-            </Pressable>
-          )}
+          {[restaurant.sourceUrl, ...(restaurant.extraUrls ?? [])]
+            .filter((url): url is string => !!url)
+            .map((url) => (
+              <Pressable
+                key={url}
+                style={styles.infoRow}
+                onPress={() => Linking.openURL(url)}
+                hitSlop={4}
+              >
+                <Ionicons name="link-outline" size={16} color="#1170C7" />
+                <Text style={styles.linkText} numberOfLines={1}>
+                  {url}
+                </Text>
+                <Ionicons name="open-outline" size={14} color="#1170C7" />
+              </Pressable>
+            ))}
 
           {/* 評価・状態は表示専用。変更は編集フォームから (docs/specs/home-and-decision-ux.md)。 */}
           <View style={styles.ratingRow}>
@@ -387,7 +398,9 @@ const styles = StyleSheet.create({
   emptyText: { fontSize: 14, color: "#6B7280", textAlign: "center" },
   image: { width: "100%", height: 200, borderRadius: 16, backgroundColor: "#E5E7EB" },
   header: { gap: 8 },
-  title: { fontSize: 26, fontWeight: "800" },
+  titleRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  title: { fontSize: 26, fontWeight: "800", flexShrink: 1 },
+  titleMapIcon: { marginTop: 4 },
   meta: { fontSize: 14, color: "#6B7280" },
   infoRow: { flexDirection: "row", alignItems: "center", gap: 6 },
   infoText: { fontSize: 14, color: "#374151", flexShrink: 1 },

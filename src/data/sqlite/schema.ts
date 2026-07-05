@@ -63,6 +63,8 @@ export const restaurants = sqliteTable(
     sourceUrl: text("source_url"),
     sourceType: text("source_type").notNull(),
     normalizedUrl: text("normalized_url"),
+    extraUrls: text("extra_urls"), // 2件目以降のURL(JSON配列)。1件目はsource_url
+
     thumbnailUrl: text("thumbnail_url"),
     genre: text("genre"),
     area: text("area"),

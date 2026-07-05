@@ -43,6 +43,13 @@
       "when": 1783190382868,
       "tag": "0005_silly_shocker",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1783232986695,
+      "tag": "0006_secret_warhawk",
+      "breakpoints": true
     }
   ]
 }

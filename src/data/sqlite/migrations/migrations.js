@@ -7,6 +7,7 @@ import m0002 from './0002_rating_and_tag_color.sql';
 import m0003 from './0003_young_vivisector.sql';
 import m0004 from './0004_first_ender_wiggin.sql';
 import m0005 from './0005_silly_shocker.sql';
+import m0006 from './0006_secret_warhawk.sql';
 
   export default {
     journal,
@@ -16,7 +17,8 @@ m0001,
 m0002,
 m0003,
 m0004,
-m0005
+m0005,
+m0006
     }
   }
   

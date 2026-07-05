@@ -55,7 +55,8 @@ export async function saveFromUrl(
 /** 手動登録/編集フォームの入力 (docs/specs/home-and-decision-ux.md #手動登録編集フォーム)。店名のみ必須。 */
 export interface ManualFormInput {
   name: string;
-  sourceUrl?: string;
+  /** URL欄(複数可)。空欄は保存時に除外し、先頭がsourceUrl・残りがextraUrlsになる。 */
+  sourceUrls?: string[];
   sourceType?: SourceType;
   thumbnailUrl?: string;
   desireLevel?: number;
@@ -74,12 +75,16 @@ function validatedManualPatch(input: ManualFormInput) {
   if (!name) {
     throw new ValidationError("店名を入力してください");
   }
-  const sourceUrl = input.sourceUrl?.trim() || undefined;
+  // 値が入っている欄だけを生き残らせる。先頭が代表URL(sourceUrl)、残りはextraUrls。
+  const urls = (input.sourceUrls ?? []).map((url) => url.trim()).filter(Boolean);
+  const sourceUrl = urls[0];
+  const extraUrls = urls.slice(1);
   // thumbnailUrl/genre/area/address/priceRangeは空でもキーごと渡す(undefined=クリア。
   // RestaurantRepository.updateのNULL上書き規約)。
   return {
     name,
     sourceUrl,
+    extraUrls,
     sourceType: input.sourceType,
     thumbnailUrl: input.thumbnailUrl?.trim() || undefined,
     desireLevel: input.desireLevel,
@@ -110,6 +115,7 @@ export async function saveManual(
   });
 
   const hasExtras =
+    patch.extraUrls.length > 0 ||
     patch.genre !== undefined ||
     patch.area !== undefined ||
     patch.address !== undefined ||
@@ -120,6 +126,7 @@ export async function saveManual(
     patch.visited !== undefined;
   if (hasExtras) {
     return restaurantRepository.update(created.id, {
+      extraUrls: patch.extraUrls,
       genre: patch.genre,
       area: patch.area,
       address: patch.address,

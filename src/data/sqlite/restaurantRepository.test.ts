@@ -38,6 +38,27 @@ describe("SqliteRestaurantRepository", () => {
     expect(created.name).toBe("名称未設定");
   });
 
+  it("stores and clears extra urls, and clears source url with an explicit key", async () => {
+    const repo = await makeRepo();
+    const created = await repo.create({
+      sourceUrl: "https://example.com/shop",
+      sourceType: "web",
+    });
+
+    const withExtras = await repo.update(created.id, {
+      extraUrls: ["https://tabelog.com/tokyo/A1301/", "https://www.instagram.com/p/abc/"],
+    });
+    expect(withExtras.extraUrls).toEqual([
+      "https://tabelog.com/tokyo/A1301/",
+      "https://www.instagram.com/p/abc/",
+    ]);
+
+    const cleared = await repo.update(created.id, { sourceUrl: undefined, extraUrls: [] });
+    expect(cleared.sourceUrl).toBeUndefined();
+    expect(cleared.normalizedUrl).toBeUndefined();
+    expect(cleared.extraUrls).toBeUndefined();
+  });
+
   it("finds an existing restaurant by normalized url instead of creating a duplicate", async () => {
     const repo = await makeRepo();
     const created = await repo.create({

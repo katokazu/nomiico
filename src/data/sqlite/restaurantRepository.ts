@@ -107,9 +107,15 @@ export class SqliteRestaurantRepository implements RestaurantRepository {
     const values: Partial<typeof restaurants.$inferInsert> = { updatedAt: nowIso() };
 
     if (patch.name !== undefined) values.name = patch.name;
-    if (patch.sourceUrl !== undefined) {
-      values.sourceUrl = patch.sourceUrl;
-      values.normalizedUrl = safeNormalizeUrl(patch.sourceUrl);
+    // URLは編集フォームで全欄空にでき、キーが渡されたらundefined=クリアとして扱う
+    // (thumbnailUrl等と同じNULL上書き規約)。
+    if ("sourceUrl" in patch) {
+      values.sourceUrl = patch.sourceUrl ?? null;
+      values.normalizedUrl = safeNormalizeUrl(patch.sourceUrl) ?? null;
+    }
+    if ("extraUrls" in patch) {
+      values.extraUrls =
+        patch.extraUrls && patch.extraUrls.length > 0 ? JSON.stringify(patch.extraUrls) : null;
     }
     // 任意メタ(画像/ジャンル/エリア/住所/予算)はキーが渡されたら値で上書きし、undefinedならNULLへ
     // 戻す。編集フォームで「削除/未選択に戻す」を成立させるため(lastSuggestedAtと同じ規約)。

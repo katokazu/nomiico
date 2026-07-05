@@ -39,7 +39,7 @@
 | 種別 | フィールド |
 |---|---|
 | 識別 | `id`, `owner_id` |
-| 一次情報 | `name`(暫定可), `source_url`, `source_type`, `normalized_url` |
+| 一次情報 | `name`(暫定可), `source_url`, `extra_urls`(2件目以降のURL、JSON配列), `source_type`, `normalized_url` |
 | 補完メタ | `thumbnail_url`, `genre`, `area`, `nearest_station`, `address`, `price_range`, `raw_metadata` |
 | 状態 | `desire_level`(1..5), `favorite_level`(0..5, 0=未評価), `hall_of_fame`, `visited`, `visit_count`, `archived` |
 | 取込 | `import_batch_id`（CSV 一括取り込み元、[csv-import](../specs/csv-import.md)） |
@@ -52,6 +52,7 @@
 ## Notes
 
 - `source_url` はメタデータ取得失敗時も必ず保持する一次情報。
+- URLは複数登録できる。1件目が `source_url`（重複判定・連携元の代表）、2件目以降は `extra_urls`（JSON配列）。編集フォームでは1つのURL欄リストとして扱い、保存時に空欄を除いた先頭が `source_url` になる。
 - メタデータ欠損は保存をブロックしない（正常系）。
 - タグ・訪問履歴は別モデル（[tag](tag.md) / [visit](visit.md)）。
 - `normalized_url` は重複判定キー（[save-flow](../specs/save-flow.md)）。

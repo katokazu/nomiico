@@ -1,0 +1,1 @@
+ALTER TABLE `restaurants` ADD `extra_urls` text;

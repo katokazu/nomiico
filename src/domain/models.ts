@@ -49,6 +49,7 @@ export interface Restaurant {
   id: string;
   name: string;
   sourceUrl?: string;
+  extraUrls?: string[]; // 2件目以降のURL。1件目はsourceUrl(重複判定・連携元の代表)
   sourceType: SourceType;
   normalizedUrl?: string;
   thumbnailUrl?: string;
