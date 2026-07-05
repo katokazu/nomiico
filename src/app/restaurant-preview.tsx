@@ -59,6 +59,8 @@ export default function RestaurantPreviewScreen() {
   ]
     .filter(Boolean)
     .join(" / ");
+  const sceneTags = restaurant.tags.filter((tag) => tag.category === "situation");
+  const generalTags = restaurant.tags.filter((tag) => tag.category !== "situation");
 
   return (
     <ScrollView contentContainerStyle={styles.container}>
@@ -71,11 +73,28 @@ export default function RestaurantPreviewScreen() {
         </View>
         {!!meta && <Text style={styles.meta}>{meta}</Text>}
         {!!restaurant.address && <Text style={styles.meta}>{restaurant.address}</Text>}
-        {restaurant.tags.length > 0 && (
-          <View style={styles.tagRow}>
-            {restaurant.tags.map((tag) => (
-              <TagChip key={tag.id} tag={tag} size="sm" />
-            ))}
+        {(sceneTags.length > 0 || generalTags.length > 0) && (
+          <View style={styles.tagGroups}>
+            {sceneTags.length > 0 && (
+              <View style={styles.tagGroup}>
+                <Text style={styles.tagGroupLabel}>シーン</Text>
+                <View style={styles.tagRow}>
+                  {sceneTags.map((tag) => (
+                    <TagChip key={tag.id} tag={tag} size="sm" />
+                  ))}
+                </View>
+              </View>
+            )}
+            {generalTags.length > 0 && (
+              <View style={styles.tagGroup}>
+                <Text style={styles.tagGroupLabel}>タグ</Text>
+                <View style={styles.tagRow}>
+                  {generalTags.map((tag) => (
+                    <TagChip key={tag.id} tag={tag} size="sm" />
+                  ))}
+                </View>
+              </View>
+            )}
           </View>
         )}
       </View>
@@ -161,7 +180,10 @@ const styles = themedStyles((c) =>
     titleLine: { flexDirection: "row", alignItems: "center", gap: 8 },
     title: { fontSize: 24, fontWeight: "800", flexShrink: 1, color: c.ink },
     meta: { fontSize: 14, color: c.sub },
-    tagRow: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 4 },
+    tagGroups: { gap: 8, marginTop: 4 },
+    tagGroup: { gap: 5 },
+    tagGroupLabel: { fontSize: 12, color: c.sub, fontWeight: "700" },
+    tagRow: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
     memoBox: { backgroundColor: c.surfaceAlt, borderRadius: 12, padding: 14 },
     memoText: { fontSize: 14, color: c.body, lineHeight: 20 },
     ratings: { gap: 10 },

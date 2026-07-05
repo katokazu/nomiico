@@ -133,6 +133,8 @@ export default function RestaurantDetailScreen() {
 
   const recentVisits = (visits ?? []).slice(0, RECENT_VISITS_LIMIT);
   const hiddenVisitCount = (visits?.length ?? 0) - recentVisits.length;
+  const sceneTags = restaurant.tags.filter((tag) => tag.category === "situation");
+  const generalTags = restaurant.tags.filter((tag) => tag.category !== "situation");
 
   return (
     <View style={styles.screen}>
@@ -243,12 +245,23 @@ export default function RestaurantDetailScreen() {
           </View>
         )}
 
-        {/* タグは付加情報なので基本情報・評価より後ろに置く。 */}
-        {restaurant.tags.length > 0 && (
+        {/* シーン/タグは付加情報なので基本情報・評価より後ろに置く。 */}
+        {sceneTags.length > 0 && (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>シーン</Text>
+            <View style={styles.tagRow}>
+              {sceneTags.map((tag) => (
+                <TagChip key={tag.id} tag={tag} size="sm" />
+              ))}
+            </View>
+          </View>
+        )}
+
+        {generalTags.length > 0 && (
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>タグ</Text>
             <View style={styles.tagRow}>
-              {restaurant.tags.map((tag) => (
+              {generalTags.map((tag) => (
                 <TagChip key={tag.id} tag={tag} size="sm" />
               ))}
             </View>
