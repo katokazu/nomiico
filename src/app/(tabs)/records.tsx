@@ -6,6 +6,7 @@ import { localSqliteRepository } from "@/data/sqlite";
 import type { Restaurant, Visit } from "@/domain/models";
 import { Button } from "@/ui/Button";
 import { StarRating } from "@/ui/StarRating";
+import { cardSurface, hofSurface } from "@/ui/theme";
 
 /**
  * 記録タブ「思い出」(docs/specs/home-and-decision-ux.md #記録タブ思い出)。
@@ -84,7 +85,7 @@ function VisitCard({ visit, restaurant }: { visit: Visit; restaurant: Restaurant
   const imageUri = visit.photoUri ?? restaurant?.thumbnailUrl;
   return (
     <Pressable
-      style={styles.card}
+      style={[styles.card, restaurant?.hallOfFame && styles.cardHof]}
       onPress={() =>
         router.push({ pathname: "/visit-form" as never, params: { visitId: visit.id } })
       }
@@ -132,7 +133,8 @@ const styles = StyleSheet.create({
   empty: { fontSize: 14, color: "#6B7280", textAlign: "center", lineHeight: 21 },
   list: { gap: 10, paddingVertical: 20 },
   month: { fontSize: 13, color: "#6B7280", fontWeight: "800", marginTop: 8 },
-  card: { backgroundColor: "#F9FAFB", borderRadius: 12, padding: 14, gap: 8 },
+  card: { ...cardSurface, borderRadius: 12, padding: 14, gap: 8 },
+  cardHof: { ...hofSurface },
   cardHeader: { flexDirection: "row", justifyContent: "space-between", gap: 12 },
   thumbnail: { width: 56, height: 56, borderRadius: 10, backgroundColor: "#E5E7EB" },
   cardTitleBlock: { flex: 1, gap: 3 },

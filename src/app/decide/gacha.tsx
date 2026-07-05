@@ -18,7 +18,7 @@ import type { CandidateFilter } from "@/domain/models";
 import { buildSuggestionReasons, scoreCandidates, type ScoredRestaurant } from "@/domain/scoring";
 import { Button } from "@/ui/Button";
 import { CandidateFilterForm } from "@/ui/CandidateFilterForm";
-import { RatingSummaryRows } from "@/ui/RestaurantIndicators";
+import { RatingSummaryRows, StatusIcons } from "@/ui/RestaurantIndicators";
 import { TagChip } from "@/ui/TagChip";
 
 /**
@@ -299,7 +299,10 @@ function SingleResultView({
         )}
         <View style={styles.cardBody}>
           <RatingSummaryRows restaurant={restaurant} />
-          <Text style={styles.cardName}>{restaurant.name}</Text>
+          <View style={styles.cardTitleLine}>
+            <Text style={styles.cardName}>{restaurant.name}</Text>
+            <StatusIcons restaurant={restaurant} size={18} />
+          </View>
           {meta.length > 0 && <Text style={styles.cardMeta}>{meta}</Text>}
           {reasons.length > 0 && (
             <View style={styles.reasons}>
@@ -374,7 +377,10 @@ function TripleResultView({
             )}
             <View style={styles.tripleBody}>
               <RatingSummaryRows restaurant={restaurant} />
-              <Text style={styles.tripleName}>{restaurant.name}</Text>
+              <View style={styles.cardTitleLine}>
+                <Text style={styles.tripleName}>{restaurant.name}</Text>
+                <StatusIcons restaurant={restaurant} size={16} />
+              </View>
               {meta.length > 0 && <Text style={styles.cardMeta}>{meta}</Text>}
               <Button
                 label="ここにする"
@@ -411,7 +417,8 @@ const styles = StyleSheet.create({
   cardHof: { ...hofSurface },
   cardImage: { height: 150, width: "100%" },
   cardBody: { padding: 18, gap: 8 },
-  cardName: { fontSize: 24, fontWeight: "800" },
+  cardTitleLine: { flexDirection: "row", alignItems: "center", gap: 8 },
+  cardName: { fontSize: 24, fontWeight: "800", flexShrink: 1 },
   cardMeta: { fontSize: 13, color: "#6B7280" },
   reasons: { marginTop: 4, gap: 2 },
   reason: { fontSize: 13, color: "#374151" },
@@ -434,7 +441,7 @@ const styles = StyleSheet.create({
   },
   tripleImage: { height: 110, width: "100%" },
   tripleBody: { padding: 14, gap: 8 },
-  tripleName: { fontSize: 19, fontWeight: "800" },
+  tripleName: { fontSize: 19, fontWeight: "800", flexShrink: 1 },
   modeSection: { gap: 8 },
   modeSectionLabel: { fontSize: 13, fontWeight: "700", color: "#374151" },
   modeRow: { flexDirection: "row", gap: 10 },

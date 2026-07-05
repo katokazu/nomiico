@@ -10,7 +10,7 @@ import { localSqliteRepository } from "@/data/sqlite";
 import { priceRangeLabel } from "@/domain/priceRange";
 import { buildExternalMapUrl } from "@/services/externalMap";
 import { Button } from "@/ui/Button";
-import { RatingSummaryRows } from "@/ui/RestaurantIndicators";
+import { RatingSummaryRows, StatusIcons } from "@/ui/RestaurantIndicators";
 import { TagChip } from "@/ui/TagChip";
 
 /**
@@ -62,7 +62,10 @@ export default function DecideResultScreen() {
         )}
         <View style={styles.cardBody}>
           <RatingSummaryRows restaurant={restaurant} />
-          <Text style={styles.title}>{restaurant.name}</Text>
+          <View style={styles.titleLine}>
+            <Text style={styles.title}>{restaurant.name}</Text>
+            <StatusIcons restaurant={restaurant} size={18} />
+          </View>
           {meta.length > 0 && <Text style={styles.meta}>{meta}</Text>}
           {!!restaurant.address && (
             <View style={styles.addressRow}>
@@ -127,7 +130,8 @@ const styles = StyleSheet.create({
     backgroundColor: "#E5E7EB",
   },
   cardBody: { padding: 18, gap: 8 },
-  title: { fontSize: 24, fontWeight: "800" },
+  titleLine: { flexDirection: "row", alignItems: "center", gap: 8 },
+  title: { fontSize: 24, fontWeight: "800", flexShrink: 1 },
   meta: { fontSize: 13, color: "#6B7280" },
   addressRow: { flexDirection: "row", alignItems: "center", gap: 4 },
   address: { fontSize: 13, color: "#6B7280", flexShrink: 1 },

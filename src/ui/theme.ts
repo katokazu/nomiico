@@ -63,6 +63,21 @@ export const radii = {
 } as const;
 
 /**
+ * 通常アイテムの面スタイル。保存/探す/記録の一覧で、白地が背景に沈まないよう
+ * 薄い境界線とごく弱い影を付ける。
+ */
+export const cardSurface = {
+  backgroundColor: colors.surface,
+  borderWidth: 1,
+  borderColor: colors.border,
+  shadowColor: "#000000",
+  shadowOpacity: 0.06,
+  shadowRadius: 7,
+  shadowOffset: { width: 0, height: 2 },
+  elevation: 1,
+} as const;
+
+/**
  * 殿堂入りアイテムの面スタイル。背景が暖色のため薄黄色だけでは溶け込む。
  * 薄い金の枠線+ごく弱いシャドウで境界を立たせる(一覧行・候補行・結果カードで共用)。
  */

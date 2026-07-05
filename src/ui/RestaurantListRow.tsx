@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
 import { Alert, Image, Pressable, StyleSheet, Text, View } from "react-native";
 
-import { hofSurface } from "@/ui/theme";
+import { cardSurface, hofSurface } from "@/ui/theme";
 
 import { localSqliteRepository } from "@/data/sqlite";
 import type { Restaurant } from "@/domain/models";
@@ -68,11 +68,11 @@ function daysAgoLabel(createdAt: string): string {
 
 const styles = StyleSheet.create({
   row: {
+    ...cardSurface,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     gap: 12,
-    backgroundColor: "#F9FAFB",
     borderRadius: 12,
     padding: 14,
   },

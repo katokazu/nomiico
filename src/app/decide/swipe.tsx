@@ -20,7 +20,7 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 
-import { hofSurface } from "@/ui/theme";
+import { cardSurface, hofSurface } from "@/ui/theme";
 
 import { SWIPE_QUEUE_LIMIT } from "@/config/scoring";
 import { localSqliteRepository } from "@/data/sqlite";
@@ -411,7 +411,10 @@ function SwipeCardContent({ restaurant }: { restaurant: Restaurant }) {
       )}
       <View style={styles.cardBody}>
         <RatingSummaryRows restaurant={restaurant} />
-        <Text style={styles.cardName}>{restaurant.name}</Text>
+        <View style={styles.cardTitleLine}>
+          <Text style={styles.cardName}>{restaurant.name}</Text>
+          <StatusIcons restaurant={restaurant} size={18} />
+        </View>
         {meta.length > 0 && <Text style={styles.cardMeta}>{meta}</Text>}
         {restaurant.tags.length > 0 && (
           <View style={styles.tags}>
@@ -441,7 +444,10 @@ function RestaurantCard({ restaurant }: { restaurant: Restaurant }) {
       )}
       <View style={styles.cardBody}>
         <RatingSummaryRows restaurant={restaurant} />
-        <Text style={styles.cardName}>{restaurant.name}</Text>
+        <View style={styles.cardTitleLine}>
+          <Text style={styles.cardName}>{restaurant.name}</Text>
+          <StatusIcons restaurant={restaurant} size={18} />
+        </View>
         {meta.length > 0 && <Text style={styles.cardMeta}>{meta}</Text>}
         {restaurant.tags.length > 0 && (
           <View style={styles.tags}>
@@ -540,7 +546,8 @@ const styles = StyleSheet.create({
   },
   cardImage: { height: 150, width: "100%" },
   cardBody: { padding: 18, gap: 8 },
-  cardName: { fontSize: 24, fontWeight: "800" },
+  cardTitleLine: { flexDirection: "row", alignItems: "center", gap: 8 },
+  cardName: { fontSize: 24, fontWeight: "800", flexShrink: 1 },
   cardMeta: { fontSize: 13, color: "#6B7280" },
   tags: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 6 },
   actions: { gap: 10 },
@@ -550,10 +557,10 @@ const styles = StyleSheet.create({
   link: { alignSelf: "center", paddingVertical: 6 },
   linkText: { fontSize: 14, fontWeight: "600", color: "#6B7280" },
   finalistRow: {
+    ...cardSurface,
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
-    backgroundColor: "#FFFFFF",
     borderRadius: 14,
     paddingVertical: 14,
     paddingHorizontal: 16,

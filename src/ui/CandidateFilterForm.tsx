@@ -269,7 +269,9 @@ export function CandidateFilterForm({
 
       <FilterSection label="評価で絞る">
         <View style={styles.ratingRanges}>
-          <Text style={styles.ratingHint}>0は未評価を含みます。下限0・上限5は指定なしです。</Text>
+          <Text style={styles.ratingHint}>
+            左端の薄いアイコンが0です。下限0・上限5は指定なしです。
+          </Text>
           {RATING_RANGE_METRICS.map((metric) => (
             <RatingRangeRow
               key={metric.minKey}
@@ -370,6 +372,7 @@ const RATING_RANGE_METRICS = [
   {
     label: "行きたい度",
     icon: "walk" as const,
+    offIcon: "walk-outline" as const,
     color: colors.walk,
     minKey: "desireLevelMin" as const,
     maxKey: "desireLevelMax" as const,
@@ -377,6 +380,7 @@ const RATING_RANGE_METRICS = [
   {
     label: "お気に入り度",
     icon: "heart" as const,
+    offIcon: "heart-outline" as const,
     color: colors.heart,
     minKey: "favoriteLevelMin" as const,
     maxKey: "favoriteLevelMax" as const,
@@ -384,13 +388,14 @@ const RATING_RANGE_METRICS = [
   {
     label: "個人的評価",
     icon: "star" as const,
+    offIcon: "star-outline" as const,
     color: colors.star,
     minKey: "personalRatingMin" as const,
     maxKey: "personalRatingMax" as const,
   },
 ];
 
-const RATING_STEPS = [0, 1, 2, 3, 4, 5];
+const RATING_STEPS = [1, 2, 3, 4, 5];
 
 /**
  * 1指標分の評価レンジ選択。下限0/上限5は「指定なし」としてundefinedに落とす。
@@ -430,37 +435,57 @@ function RatingRangeRow({
           </Text>
         )}
       </View>
-      <RatingBoundChips label="下限" selected={effectiveMin} onPick={pickMin} />
-      <RatingBoundChips label="上限" selected={effectiveMax} onPick={pickMax} />
+      <RatingBoundPicker label="下限" metric={metric} selected={effectiveMin} onPick={pickMin} />
+      <RatingBoundPicker label="上限" metric={metric} selected={effectiveMax} onPick={pickMax} />
     </View>
   );
 }
 
-function RatingBoundChips({
+function RatingBoundPicker({
   label,
+  metric,
   selected,
   onPick,
 }: {
   label: string;
+  metric: (typeof RATING_RANGE_METRICS)[number];
   selected: number;
   onPick: (value: number) => void;
 }) {
   return (
     <View style={styles.ratingBoundRow}>
       <Text style={styles.ratingBoundLabel}>{label}</Text>
-      {RATING_STEPS.map((step) => (
-        <Pressable
-          key={step}
-          onPress={() => onPick(step)}
-          style={[styles.ratingChip, selected === step && styles.ratingChipSelected]}
-        >
-          <Text
-            style={[styles.ratingChipLabel, selected === step && styles.ratingChipLabelSelected]}
+      <Pressable
+        onPress={() => onPick(0)}
+        hitSlop={4}
+        accessibilityRole="button"
+        accessibilityLabel={`${metric.label}${label}を0にする`}
+        style={[styles.ratingZeroButton, selected === 0 && styles.ratingZeroButtonSelected]}
+      >
+        <Ionicons
+          name={metric.offIcon}
+          size={18}
+          color={selected === 0 ? metric.color : colors.ratingOff}
+        />
+      </Pressable>
+      <View style={styles.ratingMeter}>
+        {RATING_STEPS.map((step) => (
+          <Pressable
+            key={step}
+            onPress={() => onPick(step)}
+            hitSlop={4}
+            accessibilityRole="button"
+            accessibilityLabel={`${metric.label}${label}を${step}にする`}
+            style={styles.ratingIconButton}
           >
-            {step}
-          </Text>
-        </Pressable>
-      ))}
+            <Ionicons
+              name={step <= selected ? metric.icon : metric.offIcon}
+              size={20}
+              color={step <= selected ? metric.color : colors.ratingOff}
+            />
+          </Pressable>
+        ))}
+      </View>
     </View>
   );
 }
@@ -500,19 +525,27 @@ const styles = StyleSheet.create({
   ratingSummary: { fontSize: 13, fontWeight: "700", color: colors.primaryDark },
   ratingBoundRow: { flexDirection: "row", alignItems: "center", gap: 6 },
   ratingBoundLabel: { width: 32, fontSize: 12, fontWeight: "600", color: "#6B7280" },
-  ratingChip: {
-    width: 34,
-    height: 32,
+  ratingZeroButton: {
+    width: 30,
+    height: 30,
     alignItems: "center",
     justifyContent: "center",
-    borderRadius: 8,
+    borderRadius: 15,
     borderWidth: 1,
     borderColor: "#D1D5DB",
     backgroundColor: "#FFFFFF",
   },
-  ratingChipSelected: { borderColor: colors.primary, backgroundColor: colors.primarySoft },
-  ratingChipLabel: { fontSize: 13, fontWeight: "600", color: "#4B5563" },
-  ratingChipLabelSelected: { color: colors.primaryDark },
+  ratingZeroButtonSelected: {
+    borderColor: colors.primaryBorder,
+    backgroundColor: colors.primarySoft,
+  },
+  ratingMeter: { flexDirection: "row", alignItems: "center", gap: 2 },
+  ratingIconButton: {
+    width: 28,
+    height: 30,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   empty: { backgroundColor: "#F3F4F6", borderRadius: 16, padding: 16, gap: 10 },
   emptyTitle: { fontSize: 15, fontWeight: "700" },
   emptyBody: { fontSize: 13, color: "#4B5563" },
