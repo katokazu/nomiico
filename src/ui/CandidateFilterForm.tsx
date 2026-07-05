@@ -139,15 +139,15 @@ export function CandidateFilterForm({
   const queryClient = useQueryClient();
   const [favoriteNameInput, setFavoriteNameInput] = useState<string | null>(null);
 
-  // フィルタ選択肢の導出元(未アーカイブ全体)。エリア/ジャンルは保存済みデータのdistinct値。
-  const { data: allPool } = useQuery({
-    queryKey: ["restaurants", "candidates", {}],
-    queryFn: () => localSqliteRepository.restaurants.pickCandidates({}),
+  // フィルタ選択肢はDBのdistinctで導出し、店舗全件を画面へ持ち上げない。
+  const { data: filterOptions } = useQuery({
+    queryKey: ["restaurants", "candidate-filter-options"],
+    queryFn: () => localSqliteRepository.restaurants.listCandidateFilterOptions(),
   });
 
-  const { data: pool, isLoading } = useQuery({
-    queryKey: ["restaurants", "candidates", filter],
-    queryFn: () => localSqliteRepository.restaurants.pickCandidates(filter),
+  const { data: candidateCount, isLoading } = useQuery({
+    queryKey: ["restaurants", "candidates", filter, "count"],
+    queryFn: () => localSqliteRepository.restaurants.countCandidates(filter),
   });
 
   const { data: tags } = useQuery({
@@ -208,8 +208,8 @@ export function CandidateFilterForm({
     [genreMaster],
   );
 
-  const areas = useMemo(() => distinct((allPool ?? []).map((r) => r.area)), [allPool]);
-  const genres = useMemo(() => distinct((allPool ?? []).map((r) => r.genre)), [allPool]);
+  const areas = filterOptions?.areas ?? [];
+  const genres = filterOptions?.genres ?? [];
 
   const recordHistory = (target: CandidateFilter) => {
     if (!isEmptyCandidateFilter(target)) {
@@ -241,7 +241,7 @@ export function CandidateFilterForm({
   // 候補ゼロ時: 各条件(訪問状態の絞り込みを含む)を1つ外した場合の件数を計算して緩和を提案する。
   const { data: relaxSuggestions } = useQuery({
     queryKey: ["restaurants", "candidates", filter, "relax"],
-    enabled: pool?.length === 0,
+    enabled: candidateCount === 0,
     queryFn: async () => {
       const suggestions: RelaxSuggestion[] = [];
       for (const rule of Object.values(RELAX_RULES)) {
@@ -249,7 +249,7 @@ export function CandidateFilterForm({
           continue;
         }
         const nextFilter = rule.strip(filter);
-        const count = (await localSqliteRepository.restaurants.pickCandidates(nextFilter)).length;
+        const count = await localSqliteRepository.restaurants.countCandidates(nextFilter);
         if (count > 0) {
           suggestions.push({ label: `${rule.label}条件を外す`, count, nextFilter });
         }
@@ -421,7 +421,7 @@ export function CandidateFilterForm({
         />
       </FilterSection>
 
-      {pool?.length === 0 && (
+      {candidateCount === 0 && (
         <View style={styles.empty}>
           <Text style={styles.emptyTitle}>この条件に合う候補がありません</Text>
           {(relaxSuggestions ?? []).map((suggestion) => (
@@ -454,13 +454,13 @@ export function CandidateFilterForm({
       {aboveSubmit}
 
       <View style={styles.footer}>
-        {!isLoading && pool && pool.length > 0 && (
-          <Text style={styles.count}>{buildCountText(pool.length)}</Text>
+        {!isLoading && candidateCount !== undefined && candidateCount > 0 && (
+          <Text style={styles.count}>{buildCountText(candidateCount)}</Text>
         )}
         <Button
           label={submitLabel}
           onPress={handleSubmit}
-          disabled={!pool || pool.length === 0 || submitting}
+          disabled={!candidateCount || submitting}
         />
       </View>
       </ScrollView>
@@ -709,10 +709,6 @@ function RatingBoundPicker({
       </View>
     </View>
   );
-}
-
-function distinct(values: (string | undefined)[]): string[] {
-  return [...new Set(values.filter((value): value is string => !!value))];
 }
 
 function sceneOrder(name: string): number {

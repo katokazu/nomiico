@@ -1,8 +1,23 @@
-import { and, asc, desc, eq, gte, inArray, isNull, lte, or, sql, type SQL } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  lte,
+  or,
+  sql,
+  type SQL,
+} from "drizzle-orm";
 
 import type { RestaurantRepository } from "@/data/repository";
 import type {
   CandidateFilter,
+  CandidateFilterOptions,
+  CandidateQueryOptions,
   ListQuery,
   Restaurant,
   RestaurantSearchCriteria,
@@ -37,6 +52,7 @@ export class SqliteRestaurantRepository implements RestaurantRepository {
         id,
         ownerId,
         name: input.name?.trim() || "名称未設定",
+        searchName: normalizeSearchText(input.name?.trim() || "名称未設定"),
         sourceUrl: input.sourceUrl,
         sourceType: input.sourceType,
         normalizedUrl: safeNormalizeUrl(input.sourceUrl),
@@ -107,7 +123,10 @@ export class SqliteRestaurantRepository implements RestaurantRepository {
     const ownerId = await this.ownerId();
     const values: Partial<typeof restaurants.$inferInsert> = { updatedAt: nowIso() };
 
-    if (patch.name !== undefined) values.name = patch.name;
+    if (patch.name !== undefined) {
+      values.name = patch.name;
+      values.searchName = normalizeSearchText(patch.name);
+    }
     // URLは編集フォームで全欄空にでき、キーが渡されたらundefined=クリアとして扱う
     // (thumbnailUrl等と同じNULL上書き規約)。
     if ("sourceUrl" in patch) {
@@ -178,9 +197,132 @@ export class SqliteRestaurantRepository implements RestaurantRepository {
       .where(and(eq(restaurants.id, id), eq(restaurants.ownerId, ownerId)));
   }
 
-  async pickCandidates(filter: CandidateFilter): Promise<Restaurant[]> {
+  async pickCandidates(
+    filter: CandidateFilter,
+    options: CandidateQueryOptions = {},
+  ): Promise<Restaurant[]> {
+    const ownerId = await this.ownerId();
+    const conditions = await this.buildCandidateConditions(ownerId, filter);
+    if (!conditions) {
+      return [];
+    }
+
+    const query = this.db
+      .select()
+      .from(restaurants)
+      .where(and(...conditions))
+      .$dynamic();
+
+    if (options.orderBy === "decisionPrefilter") {
+      query.orderBy(...buildDecisionPrefilterOrderBy());
+    }
+    if (options.limit !== undefined) {
+      query.limit(options.limit);
+    }
+
+    const rows = await query;
+
+    return toRestaurantsWithTags(this.db, rows);
+  }
+
+  async countCandidates(filter: CandidateFilter): Promise<number> {
+    const ownerId = await this.ownerId();
+    const conditions = await this.buildCandidateConditions(ownerId, filter);
+    if (!conditions) {
+      return 0;
+    }
+
+    const [row] = await this.db
+      .select({ count: sql<number>`count(*)` })
+      .from(restaurants)
+      .where(and(...conditions));
+    return Number(row?.count ?? 0);
+  }
+
+  async listCandidateFilterOptions(): Promise<CandidateFilterOptions> {
+    const ownerId = await this.ownerId();
+    const baseConditions = [eq(restaurants.ownerId, ownerId), eq(restaurants.archived, 0)];
+    const areaRows = await this.db
+      .selectDistinct({ value: restaurants.area })
+      .from(restaurants)
+      .where(and(...baseConditions, isNotNull(restaurants.area)))
+      .orderBy(asc(restaurants.area));
+    const genreRows = await this.db
+      .selectDistinct({ value: restaurants.genre })
+      .from(restaurants)
+      .where(and(...baseConditions, isNotNull(restaurants.genre)))
+      .orderBy(asc(restaurants.genre));
+
+    return {
+      areas: areaRows.map((row) => row.value).filter((value): value is string => !!value),
+      genres: genreRows.map((row) => row.value).filter((value): value is string => !!value),
+    };
+  }
+
+  async search(
+    criteria: RestaurantSearchCriteria,
+    sort?: RestaurantSearchSort,
+  ): Promise<Restaurant[]> {
     const ownerId = await this.ownerId();
     const conditions = [eq(restaurants.ownerId, ownerId), eq(restaurants.archived, 0)];
+    const nameQuery = normalizeSearchText(criteria.nameQuery);
+    if (nameQuery) {
+      // lower(name)を毎回計算せず、保存時に作る検索用カラムへ部分一致する。
+      conditions.push(sql`instr(${restaurants.searchName}, ${nameQuery}) > 0`);
+    }
+    if (criteria.area) {
+      conditions.push(eq(restaurants.area, criteria.area));
+    }
+    if (criteria.genre) {
+      conditions.push(eq(restaurants.genre, criteria.genre));
+    }
+    if (criteria.budgetMax !== undefined) {
+      // pickCandidatesと同じベストエフォート比較。未入力は除外しない。
+      conditions.push(
+        or(
+          isNull(restaurants.priceRange),
+          sql`CAST(${restaurants.priceRange} AS INTEGER) <= ${criteria.budgetMax}`,
+        )!,
+      );
+    }
+    if (criteria.tagIds && criteria.tagIds.length > 0) {
+      const taggedIds = await this.restaurantIdsWithAnyTag(criteria.tagIds);
+      if (taggedIds.length === 0) {
+        return [];
+      }
+      conditions.push(inArray(restaurants.id, taggedIds));
+    }
+    if (criteria.visitedOnly) {
+      conditions.push(eq(restaurants.visited, 1));
+    } else if (criteria.excludeVisited) {
+      conditions.push(eq(restaurants.visited, 0));
+    }
+    if (criteria.hallOfFameOnly) {
+      conditions.push(eq(restaurants.hallOfFame, 1));
+    }
+
+    const rows = await this.db
+      .select()
+      .from(restaurants)
+      .where(and(...conditions))
+      .orderBy(...buildSearchOrderBy(sort));
+
+    return toRestaurantsWithTags(this.db, rows);
+  }
+
+  private async restaurantIdsWithAnyTag(tagIds: string[]): Promise<string[]> {
+    const rows = await this.db
+      .select({ restaurantId: restaurantTags.restaurantId })
+      .from(restaurantTags)
+      .where(inArray(restaurantTags.tagId, tagIds));
+    return [...new Set(rows.map((row) => row.restaurantId))];
+  }
+
+  private async buildCandidateConditions(
+    ownerId: string,
+    filter: CandidateFilter,
+  ): Promise<SQL[] | null> {
+    const conditions: SQL[] = [eq(restaurants.ownerId, ownerId), eq(restaurants.archived, 0)];
     // 訪問済みは既定で含む。visitedOnlyは訪問済みだけ、excludeVisitedは未訪問だけに絞る。
     // 殿堂入り指定時は既存挙動を保ち、訪問済み除外を適用しない(殿堂入りは訪問済みが前提)。
     if (filter.visitedOnly) {
@@ -209,7 +351,11 @@ export class SqliteRestaurantRepository implements RestaurantRepository {
       );
     }
     if (filter.tagIds && filter.tagIds.length > 0) {
-      conditions.push(inArray(restaurants.id, await this.restaurantIdsWithAnyTag(filter.tagIds)));
+      const taggedIds = await this.restaurantIdsWithAnyTag(filter.tagIds);
+      if (taggedIds.length === 0) {
+        return null;
+      }
+      conditions.push(inArray(restaurants.id, taggedIds));
     }
     // 評価レンジ(0..5、両端含む)。0は未評価(favorite/rating=0)も含むため下限0は条件にしない。
     if (filter.desireLevelMin !== undefined) {
@@ -230,67 +376,7 @@ export class SqliteRestaurantRepository implements RestaurantRepository {
     if (filter.personalRatingMax !== undefined) {
       conditions.push(lte(restaurants.personalRating, filter.personalRatingMax));
     }
-
-    const rows = await this.db
-      .select()
-      .from(restaurants)
-      .where(and(...conditions));
-
-    return toRestaurantsWithTags(this.db, rows);
-  }
-
-  async search(
-    criteria: RestaurantSearchCriteria,
-    sort?: RestaurantSearchSort,
-  ): Promise<Restaurant[]> {
-    const ownerId = await this.ownerId();
-    const conditions = [eq(restaurants.ownerId, ownerId), eq(restaurants.archived, 0)];
-    if (criteria.nameQuery) {
-      // LIKEのワイルドカード解釈を避けつつASCIIのみ大文字小文字を無視する部分一致。
-      conditions.push(sql`instr(lower(${restaurants.name}), lower(${criteria.nameQuery})) > 0`);
-    }
-    if (criteria.area) {
-      conditions.push(eq(restaurants.area, criteria.area));
-    }
-    if (criteria.genre) {
-      conditions.push(eq(restaurants.genre, criteria.genre));
-    }
-    if (criteria.budgetMax !== undefined) {
-      // pickCandidatesと同じベストエフォート比較。未入力は除外しない。
-      conditions.push(
-        or(
-          isNull(restaurants.priceRange),
-          sql`CAST(${restaurants.priceRange} AS INTEGER) <= ${criteria.budgetMax}`,
-        )!,
-      );
-    }
-    if (criteria.tagIds && criteria.tagIds.length > 0) {
-      conditions.push(inArray(restaurants.id, await this.restaurantIdsWithAnyTag(criteria.tagIds)));
-    }
-    if (criteria.visitedOnly) {
-      conditions.push(eq(restaurants.visited, 1));
-    } else if (criteria.excludeVisited) {
-      conditions.push(eq(restaurants.visited, 0));
-    }
-    if (criteria.hallOfFameOnly) {
-      conditions.push(eq(restaurants.hallOfFame, 1));
-    }
-
-    const rows = await this.db
-      .select()
-      .from(restaurants)
-      .where(and(...conditions))
-      .orderBy(...buildSearchOrderBy(sort));
-
-    return toRestaurantsWithTags(this.db, rows);
-  }
-
-  private async restaurantIdsWithAnyTag(tagIds: string[]): Promise<string[]> {
-    const rows = await this.db
-      .select({ restaurantId: restaurantTags.restaurantId })
-      .from(restaurantTags)
-      .where(inArray(restaurantTags.tagId, tagIds));
-    return [...new Set(rows.map((row) => row.restaurantId))];
+    return conditions;
   }
 }
 
@@ -327,6 +413,23 @@ function buildSearchOrderBy(sort?: RestaurantSearchSort): SQL[] {
     default:
       return [direction(restaurants.updatedAt)];
   }
+}
+
+function buildDecisionPrefilterOrderBy(): SQL[] {
+  return [
+    desc(restaurants.hallOfFame),
+    desc(restaurants.desireLevel),
+    desc(restaurants.favoriteLevel),
+    desc(restaurants.personalRating),
+    // 未提案(NULL)を先にし、提案済みは古いものから戻す。
+    sql`${restaurants.lastSuggestedAt} IS NOT NULL`,
+    asc(restaurants.lastSuggestedAt),
+    asc(restaurants.createdAt),
+  ];
+}
+
+function normalizeSearchText(value: string | undefined): string {
+  return (value ?? "").normalize("NFKC").trim().toLocaleLowerCase();
 }
 
 function safeNormalizeUrl(sourceUrl: string | undefined): string | undefined {

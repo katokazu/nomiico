@@ -89,6 +89,18 @@ export interface ListQuery {
   sortBy?: "createdAt" | "desireLevel" | "lastVisitedAt";
 }
 
+export interface CandidateQueryOptions {
+  /** DB側で返す候補数を制限する。決定モードの事前候補プールに使う。 */
+  limit?: number;
+  /** JSスコアリング前の概算優先順。高評価・未提案・古い保存を上に寄せる。 */
+  orderBy?: "decisionPrefilter";
+}
+
+export interface CandidateFilterOptions {
+  areas: string[];
+  genres: string[];
+}
+
 export interface CandidateFilter {
   area?: string;
   genre?: string;

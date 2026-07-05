@@ -325,6 +325,10 @@ export default function SearchScreen() {
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.list}
         keyboardShouldPersistTaps="handled"
+        initialNumToRender={12}
+        maxToRenderPerBatch={12}
+        windowSize={7}
+        removeClippedSubviews
         renderItem={({ item }) => (
           <RestaurantListRow
             restaurant={item}

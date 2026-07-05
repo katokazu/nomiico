@@ -4,6 +4,7 @@ import { router } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
+import { DECISION_PREFILTER_LIMIT } from "@/config/scoring";
 import { colors, hofSurface, themedStyles } from "@/ui/theme";
 
 import { localSqliteRepository } from "@/data/sqlite";
@@ -47,8 +48,12 @@ export default function GachaScreen() {
   const [spinning, setSpinning] = useState(false);
 
   const { data: pool } = useQuery({
-    queryKey: ["restaurants", "candidates", filter],
-    queryFn: () => localSqliteRepository.restaurants.pickCandidates(filter),
+    queryKey: ["restaurants", "candidates", filter, "decision-prefilter"],
+    queryFn: () =>
+      localSqliteRepository.restaurants.pickCandidates(filter, {
+        limit: DECISION_PREFILTER_LIMIT,
+        orderBy: "decisionPrefilter",
+      }),
   });
 
   const scored = useMemo(
@@ -61,7 +66,9 @@ export default function GachaScreen() {
   const spinMutation = useMutation({
     mutationFn: async () => {
       // 候補スナップショットの永続化はRepository側。抽選自体は画面でドメイン純関数を使う。
-      const session = await localSqliteRepository.decisions.startSession("gacha", filter);
+      const session = await localSqliteRepository.decisions.startSession("gacha", filter, {
+        candidateLimit: DECISION_PREFILTER_LIMIT,
+      });
       return session.id;
     },
     onSuccess: (sessionId) => {
@@ -146,7 +153,11 @@ export default function GachaScreen() {
       filter={filter}
       onChangeFilter={setFilter}
       submitLabel="この条件で回す"
-      buildCountText={(count) => `${count}店から抽選します`}
+      buildCountText={(count) =>
+        count > DECISION_PREFILTER_LIMIT
+          ? `${count}店のうち有力候補${DECISION_PREFILTER_LIMIT}店から抽選します`
+          : `${count}店から抽選します`
+      }
       onSubmit={() => spinMutation.mutate()}
       submitting={spinMutation.isPending}
       aboveSubmit={<PickModeSelector mode={pickMode} onChange={setPickMode} />}

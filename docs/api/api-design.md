@@ -146,7 +146,9 @@ interface UserSettings {
 | `update(id, patch): Promise<Restaurant>`                         | 部分更新（手動補完・行きたい度変更等）                       |
 | `setArchived(id, archived): Promise<void>`                       | アーカイブ切替                                               |
 | `delete(id): Promise<void>`                                      | 物理削除（明示操作のみ）                                     |
-| `pickCandidates(filter: CandidateFilter): Promise<Restaurant[]>` | 決定用の候補集合（archived 除外、訪問済みは既定で含む）       |
+| `pickCandidates(filter: CandidateFilter, opts?): Promise<Restaurant[]>` | 決定用の候補集合（archived 除外、訪問済みは既定で含む）。`opts.limit` と `opts.orderBy = "decisionPrefilter"` でDB側の概算優先順による候補プール制限ができる |
+| `countCandidates(filter: CandidateFilter): Promise<number>` | 決定用候補の件数。条件フォームの件数表示・緩和提案で全件ロードを避ける |
+| `listCandidateFilterOptions(): Promise<{ areas: string[]; genres: string[] }>` | 決定条件フォームの選択肢をDBの distinct から返す |
 | `search(criteria: RestaurantSearchCriteria): Promise<Restaurant[]>` | 探すタブの検索（archived のみ除外、更新順。[search-tab](../specs/search-tab.md)） |
 
 ## SavedSearchRepository
@@ -213,7 +215,7 @@ OGP 補完は同期では行わず、作成行を遅延補完キューへ積む�
 
 | メソッド                                                      | 用途                                                                                         |
 | ------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| `startSession(mode, filter, opts?): Promise<DecisionSession>` | セッション開始（候補をスナップショット保存）。vote/ranking は `opts.participantCount` を渡し、必要に応じて `opts.candidateLimit` でスコア上位 N 件に絞る |
+| `startSession(mode, filter, opts?): Promise<DecisionSession>` | セッション開始（候補をスナップショット保存）。vote/ranking は `opts.participantCount` を渡し、必要に応じて `opts.candidateLimit` でDB候補プールを N 件に絞る |
 | `getSession(id): Promise<DecisionSession>`                    | 取得                                                                                         |
 | `recordSwipe(sessionId, restaurantId, result): Promise<void>` | swipe 結果記録                                                                               |
 | `keptCandidates(sessionId): Promise<Restaurant[]>`            | swipe で残った最終候補集合                                                                   |

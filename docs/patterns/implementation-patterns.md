@@ -135,8 +135,10 @@ src/
 
 - 抽選は純関数 `src/domain/todayPick.ts` の `pickTodaysOne(candidates, now)`。ローカル日付キーを
   シードにした決定的乱数（mulberry32）で `weightedRandomPick` を回すため、永続化なしで「1日1店」が成立する。
-- 母数は `restaurants.pickCandidates({})`（訪問済みも含む未アーカイブ全体）。`last_suggested_at` が
-  当日の店は当日の母数から外れ、全滅で `exhausted`（空状態）、保存ゼロで `empty`（コールドスタート）を返す。
+- 母数は `restaurants.pickCandidates({}, { limit: DECISION_PREFILTER_LIMIT, orderBy: "decisionPrefilter" })`
+  （訪問済みも含む未アーカイブ候補をDB側の概算優先順で絞る）。全体件数は
+  `restaurants.countCandidates({})` で別取得し、件数表示で全行ロードしない。`last_suggested_at` が
+  当日の店は当日の候補プールから外れ、全滅で `exhausted`（空状態）、保存ゼロで `empty`（コールドスタート）を返す。
 - スキップは `restaurants.update(id, { lastSuggestedAt: now })` → invalidate で差し替え。取り消しは
   スキップ前の値を書き戻す。「未提案」への復元のため、`update` は `lastSuggestedAt` キーが明示的に
   `undefined` で渡された場合に NULL クリアする（`"lastSuggestedAt" in patch` で判定）。
@@ -147,10 +149,11 @@ src/
 
 ## 決定モード共通: 条件選択フォーム
 
-- `src/ui/CandidateFilterForm.tsx` をガチャ/スワイプで共用する。フィルタ選択肢は保存済み
-  データから導出（エリア/ジャンルは未アーカイブ店舗の distinct 値、シーンは `situation`
+- `src/ui/CandidateFilterForm.tsx` をガチャ/スワイプで共用する。フィルタ選択肢は Repository の
+  `listCandidateFilterOptions()` でDBの distinct 値から導出（エリア/ジャンル、シーンは `situation`
   カテゴリのタグを `tagIds` として渡す。`f_context` にも効く）。人数は絞り込みに使える
   店舗データが無いため MVP では出さない。
+- 件数表示と候補ゼロ判定は `countCandidates(filter)` を使い、条件フォームのために候補全件をロードしない。
 - 候補ゼロ時は各フィルタ（訪問状態の絞り込みを含む）を 1 つ外した場合の件数を計算して
   「◯◯条件を外すと 5 店」を提示し、保存導線へフォールバックする（docs/specs/decide-flow.md #edge-cases）。
 - 送信ボタンのラベルと件数文言（`submitLabel` / `buildCountText`）だけをモード側が差し替える。
@@ -158,8 +161,9 @@ src/
 ## 決定モード「ガチャ」
 
 - 画面は `src/app/decide/gacha.tsx` の 1 ファイルで、条件選択→結果カードをローカル state（`result`）で切り替える。
-- 「この条件で回す」で `decisions.startSession("gacha", filter)`（候補スナップショット永続化・
-  既存 active の cancel は Repository 側）。抽選自体は画面側でドメイン純関数
+- 「この条件で回す」で `decisions.startSession("gacha", filter, { candidateLimit: DECISION_PREFILTER_LIMIT })`
+  （候補スナップショット永続化・既存 active の cancel は Repository 側）。抽選自体はDB側で同じ上限・概算優先順に
+  絞った候補プールに対して、画面側でドメイン純関数
   `scoreCandidates` → `weightedRandomPick` を実行する。「もう一回」は同一セッションのまま
   `rerollPick`（直前候補の重みを `REROLL_DECAY_FACTOR` 倍に減衰）。DB 書き込みは無い。
 - 「ここにする」で `decisions.complete`（`last_suggested_at` 更新込み）→ `decide/result` へ遷移
@@ -172,7 +176,7 @@ src/
 - 画面は `src/app/decide/swipe.tsx`。条件選択（共通フォーム）→カード振り分け→最終候補の
   3 段階で、進行中の一時状態（キュー・履歴）は `src/state/decisionSessionStore.ts`（Zustand）に持つ。
   画面ローカルは `filter` と途中終了フラグ（`ended`）のみ。
-- 「この条件でスワイプ」で `decisions.startSession("swipe", filter)`（候補は `swipe_result =
+- 「この条件でスワイプ」で `decisions.startSession("swipe", filter, { candidateLimit: SWIPE_QUEUE_LIMIT })`（候補は `swipe_result =
 pending` で永続化）。提示キューはドメイン純関数 `buildSwipeQueue`（スコア降順・既定
   `SWIPE_QUEUE_LIMIT` = 10 件。初期順は未決事項のため v1 はスコア順を採用）。
 - 振り分けはストアへ即時反映し、`recordSwipe`（kept/rejected）は後追いで書く。Undo は

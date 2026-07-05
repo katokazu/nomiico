@@ -63,8 +63,13 @@ export default function SwipeScreen() {
   const startMutation = useMutation({
     mutationFn: async () => {
       // 候補スナップショットの永続化はRepository側。キュー構築は画面でドメイン純関数を使う。
-      const session = await localSqliteRepository.decisions.startSession("swipe", filter);
-      const pool = await localSqliteRepository.restaurants.pickCandidates(filter);
+      const session = await localSqliteRepository.decisions.startSession("swipe", filter, {
+        candidateLimit: SWIPE_QUEUE_LIMIT,
+      });
+      const pool = await localSqliteRepository.restaurants.pickCandidates(filter, {
+        limit: SWIPE_QUEUE_LIMIT,
+        orderBy: "decisionPrefilter",
+      });
       const scored = scoreCandidates(pool, { now: new Date(), selectedTagIds: filter.tagIds });
       return { sessionId: session.id, queue: buildSwipeQueue(scored, SWIPE_QUEUE_LIMIT) };
     },

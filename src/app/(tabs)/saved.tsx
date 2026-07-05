@@ -29,6 +29,10 @@ export default function SavedScreen() {
         data={restaurants ?? []}
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.list}
+        initialNumToRender={12}
+        maxToRenderPerBatch={12}
+        windowSize={7}
+        removeClippedSubviews
         ListHeaderComponent={
           (restaurants?.length ?? 0) > 0 ? (
             <Text style={styles.listTitle}>最近保存したお店</Text>

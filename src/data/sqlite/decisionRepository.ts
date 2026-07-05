@@ -39,7 +39,12 @@ export class SqliteDecisionRepository implements DecisionRepository {
       .set({ status: "cancelled" })
       .where(and(eq(decisionSessions.ownerId, ownerId), eq(decisionSessions.status, "active")));
 
-    const candidates = await this.restaurantRepository.pickCandidates(filter);
+    const candidates = await this.restaurantRepository.pickCandidates(
+      filter,
+      opts?.candidateLimit !== undefined
+        ? { limit: opts.candidateLimit, orderBy: "decisionPrefilter" }
+        : undefined,
+    );
     const scored = scoreCandidates(candidates, { now: new Date(), selectedTagIds: filter.tagIds });
     const sessionScored =
       opts?.candidateLimit !== undefined

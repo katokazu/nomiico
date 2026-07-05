@@ -4,6 +4,7 @@ import { router } from "expo-router";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
+import { DECISION_PREFILTER_LIMIT } from "@/config/scoring";
 import { localSqliteRepository } from "@/data/sqlite";
 import type { Restaurant } from "@/domain/models";
 import type { ScoredRestaurant } from "@/domain/scoring";
@@ -38,8 +39,17 @@ export default function HomeScreen() {
 
   const { data: pool, isLoading } = useQuery({
     queryKey: ["restaurants", "today-pool"],
-    // 条件なし=訪問済みも含む全未アーカイブ店舗 (f_noveltyで減点)。
-    queryFn: () => localSqliteRepository.restaurants.pickCandidates({}),
+    // 条件なし=訪問済みも含む未アーカイブ店舗。数千件規模でも重くならないよう、
+    // DB側の概算優先順で候補プールを絞ってからJSスコアリングする。
+    queryFn: () =>
+      localSqliteRepository.restaurants.pickCandidates(
+        {},
+        { limit: DECISION_PREFILTER_LIMIT, orderBy: "decisionPrefilter" },
+      ),
+  });
+  const { data: totalCandidateCount } = useQuery({
+    queryKey: ["restaurants", "today-pool", "count"],
+    queryFn: () => localSqliteRepository.restaurants.countCandidates({}),
   });
 
   const result = useMemo(() => (pool ? pickTodaysOne(pool, new Date()) : undefined), [pool]);
@@ -80,7 +90,9 @@ export default function HomeScreen() {
     mutationFn: async (restaurant: Restaurant) => {
       // 今日の一店の即決もDecisionSessionとして記録する
       // (docs/specs/home-and-decision-ux.md #機能要件)。抽選ロジックが同型のgachaを使う。
-      const session = await localSqliteRepository.decisions.startSession("gacha", {});
+      const session = await localSqliteRepository.decisions.startSession("gacha", {}, {
+        candidateLimit: DECISION_PREFILTER_LIMIT,
+      });
       await localSqliteRepository.decisions.complete(session.id, restaurant.id);
       return session.id;
     },
@@ -101,7 +113,8 @@ export default function HomeScreen() {
     return () => clearTimeout(timer);
   }, [toast]);
 
-  const poolCount = result && result.kind !== "empty" ? result.poolCount : 0;
+  const poolCount =
+    totalCandidateCount ?? (result && result.kind !== "empty" ? result.poolCount : 0);
 
   return (
     <View style={styles.screen}>

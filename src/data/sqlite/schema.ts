@@ -60,6 +60,7 @@ export const restaurants = sqliteTable(
       .notNull()
       .references(() => appUser.id),
     name: text("name").notNull(),
+    searchName: text("search_name").notNull().default(""),
     sourceUrl: text("source_url"),
     sourceType: text("source_type").notNull(),
     normalizedUrl: text("normalized_url"),
@@ -94,6 +95,48 @@ export const restaurants = sqliteTable(
       table.ownerId,
       table.archived,
       table.visited,
+    ),
+    index("idx_restaurants_owner_archived_updated").on(
+      table.ownerId,
+      table.archived,
+      table.updatedAt,
+    ),
+    index("idx_restaurants_owner_archived_created").on(
+      table.ownerId,
+      table.archived,
+      table.createdAt,
+    ),
+    index("idx_restaurants_owner_archived_search_name").on(
+      table.ownerId,
+      table.archived,
+      table.searchName,
+    ),
+    index("idx_restaurants_owner_archived_area").on(table.ownerId, table.archived, table.area),
+    index("idx_restaurants_owner_archived_genre").on(table.ownerId, table.archived, table.genre),
+    index("idx_restaurants_owner_archived_hof").on(
+      table.ownerId,
+      table.archived,
+      table.hallOfFame,
+    ),
+    index("idx_restaurants_owner_archived_desire").on(
+      table.ownerId,
+      table.archived,
+      table.desireLevel,
+    ),
+    index("idx_restaurants_owner_archived_favorite").on(
+      table.ownerId,
+      table.archived,
+      table.favoriteLevel,
+    ),
+    index("idx_restaurants_owner_archived_rating").on(
+      table.ownerId,
+      table.archived,
+      table.personalRating,
+    ),
+    index("idx_restaurants_owner_archived_last_visited").on(
+      table.ownerId,
+      table.archived,
+      table.lastVisitedAt,
     ),
     index("idx_restaurants_normalized_url").on(table.ownerId, table.normalizedUrl),
   ],
@@ -147,6 +190,7 @@ export const restaurantTags = sqliteTable(
   (table) => [
     primaryKey({ columns: [table.restaurantId, table.tagId] }),
     index("idx_restaurant_tags_tag").on(table.tagId),
+    index("idx_restaurant_tags_tag_restaurant").on(table.tagId, table.restaurantId),
   ],
 );
 

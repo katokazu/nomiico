@@ -22,3 +22,9 @@ export const REROLL_DECAY_FACTOR = 0.2;
 
 /** swipeで一度にさばく既定枚数。母集合がこれ未満なら全件 (docs/specs/decide-flow.md #モード2)。 */
 export const SWIPE_QUEUE_LIMIT = 10;
+
+/**
+ * 決定モードでJSスコアリングへ渡す候補プールの上限。
+ * SQLite側で安い条件と概算優先順を使ってここまで絞り、数千件規模でも同期処理を重くしない。
+ */
+export const DECISION_PREFILTER_LIMIT = 500;

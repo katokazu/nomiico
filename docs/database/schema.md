@@ -56,6 +56,7 @@
 | id                | TEXT    | PK                                              | UUID                                                                       |
 | owner_id          | TEXT    | NOT NULL, FK app_user.id                        | 所有者                                                                     |
 | name              | TEXT    | NOT NULL                                        | 店名（未取得時は仮名 or URL ホスト名で暫定）                               |
+| search_name       | TEXT    | NOT NULL, default `''`                          | 店名検索用の正規化文字列（NFKC + lower）。検索時に毎行 `lower(name)` を計算しない |
 | source_url        | TEXT    | NULL可                                          | 連携元 URL（手動登録時は NULL 可）                                         |
 | source_type       | TEXT    | NOT NULL                                        | enum: `instagram`/`googlemap`/`tabelog`/`line`/`web`/`screenshot`/`manual` |
 | normalized_url    | TEXT    | NULL可                                          | 重複判定用に正規化した URL                                                 |
@@ -85,6 +86,16 @@
 
 - `idx_restaurants_owner` (owner_id)
 - `idx_restaurants_owner_archived_visited` (owner_id, archived, visited) — 候補抽出の主クエリ用
+- `idx_restaurants_owner_archived_updated` (owner_id, archived, updated_at) — 探すタブ既定ソート用
+- `idx_restaurants_owner_archived_created` (owner_id, archived, created_at) — 保存順/寝かせ候補用
+- `idx_restaurants_owner_archived_search_name` (owner_id, archived, search_name) — 店名検索用
+- `idx_restaurants_owner_archived_area` (owner_id, archived, area) — エリア条件用
+- `idx_restaurants_owner_archived_genre` (owner_id, archived, genre) — ジャンル条件用
+- `idx_restaurants_owner_archived_hof` (owner_id, archived, hall_of_fame) — 殿堂入り条件用
+- `idx_restaurants_owner_archived_desire` (owner_id, archived, desire_level) — 行きたい度ソート/候補プール用
+- `idx_restaurants_owner_archived_favorite` (owner_id, archived, favorite_level) — お気に入り度ソート用
+- `idx_restaurants_owner_archived_rating` (owner_id, archived, personal_rating) — 個人的評価ソート用
+- `idx_restaurants_owner_archived_last_visited` (owner_id, archived, last_visited_at) — 最終訪問日ソート用
 - `idx_restaurants_normalized_url` (owner_id, normalized_url) — 重複判定用
 
 ### tags
@@ -133,7 +144,7 @@
 | restaurant_id | TEXT | NOT NULL, FK restaurants.id ON DELETE CASCADE |      |
 | tag_id        | TEXT | NOT NULL, FK tags.id ON DELETE CASCADE        |      |
 
-PK (restaurant_id, tag_id)。インデックス `idx_restaurant_tags_tag` (tag_id)。
+PK (restaurant_id, tag_id)。インデックス `idx_restaurant_tags_tag` (tag_id)、`idx_restaurant_tags_tag_restaurant` (tag_id, restaurant_id)。
 
 ### visits
 

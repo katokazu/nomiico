@@ -92,6 +92,39 @@ describe("SqliteRestaurantRepository", () => {
     expect(results.map((r) => r.id)).toContain(shibuya.id);
   });
 
+  it("counts candidates and derives filter options without loading restaurant rows", async () => {
+    const repo = await makeRepo();
+    const shibuya = await repo.create({ name: "渋谷焼鳥", sourceType: "manual" });
+    await repo.update(shibuya.id, { area: "渋谷", genre: "焼鳥" });
+    const ginza = await repo.create({ name: "銀座寿司", sourceType: "manual" });
+    await repo.update(ginza.id, { area: "銀座", genre: "寿司", visited: true });
+
+    expect(await repo.countCandidates({})).toBe(2);
+    expect(await repo.countCandidates({ excludeVisited: true })).toBe(1);
+    expect(await repo.countCandidates({ area: "新宿" })).toBe(0);
+    await expect(repo.listCandidateFilterOptions()).resolves.toEqual({
+      areas: ["渋谷", "銀座"],
+      genres: ["寿司", "焼鳥"],
+    });
+  });
+
+  it("can limit candidates using the decision prefilter order", async () => {
+    const repo = await makeRepo();
+    const low = await repo.create({ name: "低スコア", sourceType: "manual", desireLevel: 1 });
+    const high = await repo.create({ name: "高スコア", sourceType: "manual", desireLevel: 5 });
+    const middle = await repo.create({ name: "中スコア", sourceType: "manual", desireLevel: 4 });
+
+    const candidates = await repo.pickCandidates(
+      {},
+      { limit: 2, orderBy: "decisionPrefilter" },
+    );
+
+    expect(candidates.map((candidate) => candidate.id).sort()).toEqual(
+      [high.id, middle.id].sort(),
+    );
+    expect(candidates.some((candidate) => candidate.id === low.id)).toBe(false);
+  });
+
   it("filters candidates to hall-of-fame only without excluding visited restaurants", async () => {
     const repo = await makeRepo();
     const legend = await repo.create({ name: "殿堂の店", sourceType: "manual" });
@@ -255,6 +288,18 @@ describe("SqliteRestaurantRepository", () => {
     expect((await repo.search({ nameQuery: "焼鳥", visitedOnly: true })).map((r) => r.id)).toEqual([
       visitedYakitori.id,
     ]);
+  });
+
+  it("keeps the normalized search name in sync when the restaurant name changes", async () => {
+    const repo = await makeRepo();
+    const restaurant = await repo.create({ name: "ＡＢＣバル", sourceType: "manual" });
+
+    expect((await repo.search({ nameQuery: "abc" })).map((r) => r.id)).toEqual([restaurant.id]);
+
+    await repo.update(restaurant.id, { name: "ピザ食堂" });
+
+    expect(await repo.search({ nameQuery: "abc" })).toHaveLength(0);
+    expect((await repo.search({ nameQuery: "ピザ" })).map((r) => r.id)).toEqual([restaurant.id]);
   });
 
   it("searches with attribute conditions (genre + hall of fame)", async () => {

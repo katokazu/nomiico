@@ -61,7 +61,10 @@ export default function TogetherScreen() {
         participantCount,
         candidateLimit,
       });
-      const pool = await localSqliteRepository.restaurants.pickCandidates(filter);
+      const pool = await localSqliteRepository.restaurants.pickCandidates(filter, {
+        limit: candidateLimit,
+        orderBy: "decisionPrefilter",
+      });
       const scored = scoreCandidates(pool, { now: new Date(), selectedTagIds: filter.tagIds });
       const list = [...scored]
         .sort((a, b) => b.score - a.score)
