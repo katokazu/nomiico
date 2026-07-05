@@ -12,7 +12,11 @@ export function normalizeCandidateFilter(filter: CandidateFilter): CandidateFilt
   if (filter.tagIds && filter.tagIds.length > 0) {
     normalized.tagIds = [...new Set(filter.tagIds)].sort();
   }
-  if (filter.excludeVisited) normalized.excludeVisited = true;
+  if (filter.visitedOnly) {
+    normalized.visitedOnly = true;
+  } else if (filter.excludeVisited) {
+    normalized.excludeVisited = true;
+  }
   if (filter.hallOfFame) normalized.hallOfFame = true;
   if (filter.desireLevelMin !== undefined) normalized.desireLevelMin = filter.desireLevelMin;
   if (filter.desireLevelMax !== undefined) normalized.desireLevelMax = filter.desireLevelMax;
@@ -52,7 +56,8 @@ export function describeCandidateFilter(filter: CandidateFilter, tags: Tag[]): s
     const option = BUDGET_FILTER_OPTIONS.find((o) => o.max === normalized.budgetMax);
     parts.push(option?.label ?? `〜${normalized.budgetMax}円`);
   }
-  if (normalized.excludeVisited) parts.push("未訪問のみ");
+  if (normalized.excludeVisited) parts.push("訪問済みを除く");
+  if (normalized.visitedOnly) parts.push("訪問済みのみ");
   if (normalized.hallOfFame) parts.push("殿堂入り");
   pushRange(parts, "行きたい度", normalized.desireLevelMin, normalized.desireLevelMax);
   pushRange(parts, "お気に入り度", normalized.favoriteLevelMin, normalized.favoriteLevelMax);

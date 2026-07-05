@@ -31,7 +31,7 @@ import { TagChip } from "@/ui/TagChip";
  *
  * 条件はすべて任意。エリア/ジャンルは未アーカイブ店舗のdistinct値、シーンはsituation
  * カテゴリのタグをtagIdsとして渡す。人数は絞り込みに使える店舗データが無いためMVPでは出さない。
- * 訪問済みは既定で含み、「訪問済みは除く」で除外できる。候補ゼロ時は各条件を1つ外した
+ * 訪問済みは既定で含み、「訪問済みを除く」または「訪問済みのみ」で絞れる。候補ゼロ時は各条件を1つ外した
  * 場合の件数を計算して緩和を提案し、保存導線へフォールバックする (#edge-cases)。
  */
 
@@ -45,6 +45,7 @@ type RelaxKey =
   | "tagIds"
   | "hallOfFame"
   | "excludeVisited"
+  | "visitedOnly"
   | "desireRange"
   | "favoriteRange"
   | "ratingRange";
@@ -80,9 +81,14 @@ const RELAX_RULES: Record<
     strip: ({ hallOfFame: _hallOfFame, ...rest }) => rest,
   },
   excludeVisited: {
-    label: "訪問済み除外",
+    label: "訪問済みを除く",
     isActive: (filter) => filter.excludeVisited !== undefined,
     strip: ({ excludeVisited: _excludeVisited, ...rest }) => rest,
+  },
+  visitedOnly: {
+    label: "訪問済みのみ",
+    isActive: (filter) => filter.visitedOnly !== undefined,
+    strip: ({ visitedOnly: _visitedOnly, ...rest }) => rest,
   },
   desireRange: {
     label: "行きたい度",
@@ -232,7 +238,7 @@ export function CandidateFilterForm({
     onSubmit();
   };
 
-  // 候補ゼロ時: 各条件(訪問済み除外を含む)を1つ外した場合の件数を計算して緩和を提案する。
+  // 候補ゼロ時: 各条件(訪問状態の絞り込みを含む)を1つ外した場合の件数を計算して緩和を提案する。
   const { data: relaxSuggestions } = useQuery({
     queryKey: ["restaurants", "candidates", filter, "relax"],
     enabled: pool?.length === 0,
@@ -385,10 +391,25 @@ export function CandidateFilterForm({
 
       <FilterSection label="その他">
         <Chip
-          label="訪問済みは除く"
+          label="訪問済みを除く"
           selected={!!filter.excludeVisited}
           onPress={() =>
-            onChangeFilter({ ...filter, excludeVisited: filter.excludeVisited ? undefined : true })
+            onChangeFilter({
+              ...filter,
+              excludeVisited: filter.excludeVisited ? undefined : true,
+              visitedOnly: undefined,
+            })
+          }
+        />
+        <Chip
+          label="訪問済みのみ"
+          selected={!!filter.visitedOnly}
+          onPress={() =>
+            onChangeFilter({
+              ...filter,
+              visitedOnly: filter.visitedOnly ? undefined : true,
+              excludeVisited: undefined,
+            })
           }
         />
         <Chip

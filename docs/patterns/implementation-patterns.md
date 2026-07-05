@@ -135,7 +135,7 @@ src/
 
 - 抽選は純関数 `src/domain/todayPick.ts` の `pickTodaysOne(candidates, now)`。ローカル日付キーを
   シードにした決定的乱数（mulberry32）で `weightedRandomPick` を回すため、永続化なしで「1日1店」が成立する。
-- 母数は `restaurants.pickCandidates({ includeVisited: true })`（未アーカイブ全体）。`last_suggested_at` が
+- 母数は `restaurants.pickCandidates({})`（訪問済みも含む未アーカイブ全体）。`last_suggested_at` が
   当日の店は当日の母数から外れ、全滅で `exhausted`（空状態）、保存ゼロで `empty`（コールドスタート）を返す。
 - スキップは `restaurants.update(id, { lastSuggestedAt: now })` → invalidate で差し替え。取り消しは
   スキップ前の値を書き戻す。「未提案」への復元のため、`update` は `lastSuggestedAt` キーが明示的に
@@ -151,7 +151,7 @@ src/
   データから導出（エリア/ジャンルは未アーカイブ店舗の distinct 値、シーンは `situation`
   カテゴリのタグを `tagIds` として渡す。`f_context` にも効く）。人数は絞り込みに使える
   店舗データが無いため MVP では出さない。
-- 候補ゼロ時は各フィルタ（訪問済み除外を含む）を 1 つ外した場合の件数を計算して
+- 候補ゼロ時は各フィルタ（訪問状態の絞り込みを含む）を 1 つ外した場合の件数を計算して
   「◯◯条件を外すと 5 店」を提示し、保存導線へフォールバックする（docs/specs/decide-flow.md #edge-cases）。
 - 送信ボタンのラベルと件数文言（`submitLabel` / `buildCountText`）だけをモード側が差し替える。
 

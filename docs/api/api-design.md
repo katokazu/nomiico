@@ -97,7 +97,20 @@ interface CandidateFilter {
   scene?: string;
   budgetMax?: number;
   tagIds?: string[];
-  includeVisited?: boolean; // 既定 false
+  excludeVisited?: boolean; // 訪問済みを除く。visitedOnlyとは排他
+  visitedOnly?: boolean; // 訪問済みのみ。excludeVisitedとは排他
+  hallOfFame?: boolean; // 殿堂入りのみ
+}
+
+interface RestaurantSearchCriteria {
+  nameQuery?: string;
+  area?: string;
+  genre?: string;
+  budgetMax?: number;
+  tagIds?: string[];
+  excludeVisited?: boolean; // 訪問済みを除く。visitedOnlyとは排他
+  visitedOnly?: boolean; // 訪問済みのみ。excludeVisitedとは排他
+  hallOfFameOnly?: boolean;
 }
 
 interface Visit {
@@ -133,7 +146,7 @@ interface UserSettings {
 | `update(id, patch): Promise<Restaurant>`                         | 部分更新（手動補完・行きたい度変更等）                       |
 | `setArchived(id, archived): Promise<void>`                       | アーカイブ切替                                               |
 | `delete(id): Promise<void>`                                      | 物理削除（明示操作のみ）                                     |
-| `pickCandidates(filter: CandidateFilter): Promise<Restaurant[]>` | 決定用の候補集合（archived/visited 除外既定）                |
+| `pickCandidates(filter: CandidateFilter): Promise<Restaurant[]>` | 決定用の候補集合（archived 除外、訪問済みは既定で含む）       |
 | `search(criteria: RestaurantSearchCriteria): Promise<Restaurant[]>` | 探すタブの検索（archived のみ除外、更新順。[search-tab](../specs/search-tab.md)） |
 
 ## SavedSearchRepository

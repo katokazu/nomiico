@@ -97,6 +97,7 @@ export interface CandidateFilter {
   budgetMax?: number;
   tagIds?: string[];
   excludeVisited?: boolean; // trueで訪問済みを除外。既定はすべて含む
+  visitedOnly?: boolean; // trueで訪問済みのみ。excludeVisitedとは排他
   hallOfFame?: boolean; // trueで殿堂入りのみ。訪問済み除外は適用しない
   // 評価レンジ(0..5、両端含む)。未指定の側は制限なし。0は未評価も含む。
   desireLevelMin?: number;
@@ -117,6 +118,7 @@ export interface RestaurantSearchCriteria {
   genre?: string;
   budgetMax?: number;
   tagIds?: string[]; // シーン等のタグ(いずれかを持つ)
+  excludeVisited?: boolean;
   visitedOnly?: boolean;
   hallOfFameOnly?: boolean;
 }

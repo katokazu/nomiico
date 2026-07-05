@@ -13,7 +13,7 @@ import { TagChip } from "@/ui/TagChip";
 /**
  * 探すタブの詳細検索ダイアログ (docs/specs/search-tab.md #詳細検索)。
  * 決定モードと同じ属性(エリア/ジャンル/シーン/予算)に、検索専用の
- * 訪問済みのみ/殿堂入りのみを加えたAND条件を組み立てて返す。
+ * 訪問状態(除外/のみ)/殿堂入りのみを加えたAND条件を組み立てて返す。
  * 店名(nameQuery)は画面側の検索バーが持つためここでは扱わない。
  */
 
@@ -187,10 +187,25 @@ function SearchCriteriaSheet({
 
           <Section label="その他">
             <Chip
+              label="訪問済みを除く"
+              selected={!!draft.excludeVisited}
+              onPress={() =>
+                setDraft({
+                  ...draft,
+                  excludeVisited: draft.excludeVisited ? undefined : true,
+                  visitedOnly: undefined,
+                })
+              }
+            />
+            <Chip
               label="訪問済みのみ"
               selected={!!draft.visitedOnly}
               onPress={() =>
-                setDraft({ ...draft, visitedOnly: draft.visitedOnly ? undefined : true })
+                setDraft({
+                  ...draft,
+                  visitedOnly: draft.visitedOnly ? undefined : true,
+                  excludeVisited: undefined,
+                })
               }
             />
             <Chip

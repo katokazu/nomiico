@@ -15,12 +15,12 @@
 
 全モードの起点は `pickCandidates(filter)`（[repository-contract](../api/api-design.md)）。
 
-- 既定で `archived = 1` を除外。訪問済みは既定で含み、フィルタ `excludeVisited` で除外できる。
-- フィルタ条件（任意・AND）: `area` / `genre` / `people` / `scene` / `budgetMax` / `tagIds` / `excludeVisited` / `hallOfFame` / 評価レンジ。
+- 既定で `archived = 1` を除外。訪問済みは既定で含み、フィルタ `excludeVisited` で「訪問済みを除く」、`visitedOnly` で「訪問済みのみ」に絞れる（UI上は排他）。
+- フィルタ条件（任意・AND）: `area` / `genre` / `people` / `scene` / `budgetMax` / `tagIds` / `excludeVisited` / `visitedOnly` / `hallOfFame` / 評価レンジ。
 - 評価レンジ: 行きたい度・お気に入り度・個人的評価それぞれに下限/上限（0〜5、両端含む）を指定できる（`desireLevelMin/Max` / `favoriteLevelMin/Max` / `personalRatingMin/Max`）。下限0・上限5は「指定なし」としてフィルタに含めない。0は未評価も含む。
 - `tagIds` はシーン(situation)タグと汎用タグの両方を受け、いずれかを持つ店に絞る（OR）。条件フォームには「シーン」「タグ」の 2 セクションとして出す。
 - ジャンルの選択肢はジャンルマスタ（[schema.md](../database/schema.md) `genres`）のアイコン/色付きチップで表示する。
-- `hallOfFame = true` は殿堂入り店のみに絞る。殿堂入りは訪問済みが前提のため、このとき訪問済み除外は適用しない。
+- `hallOfFame = true` は殿堂入り店のみに絞る。殿堂入りは訪問済みが前提のため、このとき訪問済み除外は適用しない。`visitedOnly` とは併用できる。
 - 条件を使ってガチャ/スワイプ/みんなでへ進んだ場合、その条件を「条件履歴」として保存する。空条件は保存しない。同一条件は履歴を増やさず新しい順へ更新する。
 - よく使う決定条件は名前を付けて「お気に入り条件」として保存できる。決定条件の履歴/お気に入りは探すタブの検索履歴とは分離して表示する。
 - 候補ゼロ時のフォールバック（後述 Edge Cases）。
@@ -112,7 +112,7 @@
 
 ## Edge Cases
 
-- **候補ゼロ**: フィルタ（訪問済み除外を含む）を段階的に緩める提案（「ジャンル条件を外すと 5 件」）。それでもゼロなら保存導線へ。
+- **候補ゼロ**: フィルタ（訪問状態の絞り込みを含む）を段階的に緩める提案（「ジャンル条件を外すと 5 件」）。それでもゼロなら保存導線へ。
 - **候補 1 件**: 抽選せず即提示。
 - **アプリ再起動でセッション中断**: `active` セッションを復帰提示。
 

@@ -42,7 +42,7 @@ export interface RestaurantRepository {
   update(id: string, patch: Partial<Restaurant>): Promise<Restaurant>;
   setArchived(id: string, archived: boolean): Promise<void>;
   delete(id: string): Promise<void>;
-  /** 決定用の候補集合。archived除外が既定。訪問済みは既定で含み、excludeVisitedで除外。 */
+  /** 決定用の候補集合。archived除外が既定。訪問済みは既定で含み、excludeVisited/visitedOnlyで絞る。 */
   pickCandidates(filter: CandidateFilter): Promise<Restaurant[]>;
   /**
    * 探すタブの検索。未アーカイブ全店舗(訪問済み含む)からAND条件で絞る。

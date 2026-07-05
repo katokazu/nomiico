@@ -18,7 +18,11 @@ export function normalizeCriteria(criteria: RestaurantSearchCriteria): Restauran
   if (criteria.tagIds && criteria.tagIds.length > 0) {
     normalized.tagIds = [...new Set(criteria.tagIds)].sort();
   }
-  if (criteria.visitedOnly) normalized.visitedOnly = true;
+  if (criteria.visitedOnly) {
+    normalized.visitedOnly = true;
+  } else if (criteria.excludeVisited) {
+    normalized.excludeVisited = true;
+  }
   if (criteria.hallOfFameOnly) normalized.hallOfFameOnly = true;
   return normalized;
 }
@@ -49,7 +53,8 @@ export function describeCriteria(criteria: RestaurantSearchCriteria, tags: Tag[]
     const option = BUDGET_FILTER_OPTIONS.find((o) => o.max === normalized.budgetMax);
     parts.push(option?.label ?? `〜${normalized.budgetMax}円`);
   }
-  if (normalized.visitedOnly) parts.push("訪問済み");
+  if (normalized.excludeVisited) parts.push("訪問済みを除く");
+  if (normalized.visitedOnly) parts.push("訪問済みのみ");
   if (normalized.hallOfFameOnly) parts.push("殿堂入り");
   return parts.length > 0 ? parts.join(" / ") : "条件なし";
 }

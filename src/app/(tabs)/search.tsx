@@ -34,7 +34,7 @@ import { SearchCriteriaDialog } from "@/ui/SearchCriteriaDialog";
  * 探すタブ (docs/specs/search-tab.md)。
  *
  * 初期表示は未アーカイブ全店舗の更新順一覧。既定は店名の部分一致検索で、
- * 詳細検索ダイアログからエリア/ジャンル/シーン/予算/訪問済み/殿堂入りをAND追加できる。
+ * 詳細検索ダイアログからエリア/ジャンル/シーン/予算/訪問状態/殿堂入りをAND追加できる。
  * 実行した条件は履歴(上限あり)へ、よく使う条件はお気に入りセットとして保存できる。
  */
 
@@ -590,6 +590,13 @@ function buildDetailChips(
       key: "visited",
       label: "訪問済みのみ",
       onRemove: () => remove({ visitedOnly: undefined }),
+    });
+  }
+  if (criteria.excludeVisited) {
+    chips.push({
+      key: "excludeVisited",
+      label: "訪問済みを除く",
+      onRemove: () => remove({ excludeVisited: undefined }),
     });
   }
   if (criteria.hallOfFameOnly) {

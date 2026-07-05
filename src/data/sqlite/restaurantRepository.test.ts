@@ -109,6 +109,10 @@ describe("SqliteRestaurantRepository", () => {
     const unvisitedOnly = await repo.pickCandidates({ excludeVisited: true });
     expect(unvisitedOnly.map((r) => r.id)).toEqual([normal.id]);
 
+    // visitedOnly指定時は訪問済みのみを返す
+    const visitedOnly = await repo.pickCandidates({ visitedOnly: true });
+    expect(visitedOnly.map((r) => r.id)).toEqual([legend.id]);
+
     // 殿堂入り指定時は訪問済み除外を適用しない(両立しないため)
     const hofWithExclude = await repo.pickCandidates({ hallOfFame: true, excludeVisited: true });
     expect(hofWithExclude.map((r) => r.id)).toEqual([legend.id]);
@@ -244,6 +248,13 @@ describe("SqliteRestaurantRepository", () => {
     const results = await repo.search({ nameQuery: "焼鳥" });
     // 更新順(desc): visitedYakitoriはupdateで新しくなっている
     expect(results.map((r) => r.id)).toEqual([visitedYakitori.id, yakitori.id]);
+
+    expect((await repo.search({ nameQuery: "焼鳥", excludeVisited: true })).map((r) => r.id)).toEqual([
+      yakitori.id,
+    ]);
+    expect((await repo.search({ nameQuery: "焼鳥", visitedOnly: true })).map((r) => r.id)).toEqual([
+      visitedYakitori.id,
+    ]);
   });
 
   it("searches with attribute conditions (genre + hall of fame)", async () => {

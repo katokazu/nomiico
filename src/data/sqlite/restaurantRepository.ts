@@ -181,9 +181,11 @@ export class SqliteRestaurantRepository implements RestaurantRepository {
   async pickCandidates(filter: CandidateFilter): Promise<Restaurant[]> {
     const ownerId = await this.ownerId();
     const conditions = [eq(restaurants.ownerId, ownerId), eq(restaurants.archived, 0)];
-    // 訪問済みは既定で含み、excludeVisited指定時のみ除外する。殿堂入り指定時は
-    // 除外を適用しない(殿堂入りは訪問済みが前提のため両立しない)。
-    if (filter.excludeVisited && !filter.hallOfFame) {
+    // 訪問済みは既定で含む。visitedOnlyは訪問済みだけ、excludeVisitedは未訪問だけに絞る。
+    // 殿堂入り指定時は既存挙動を保ち、訪問済み除外を適用しない(殿堂入りは訪問済みが前提)。
+    if (filter.visitedOnly) {
+      conditions.push(eq(restaurants.visited, 1));
+    } else if (filter.excludeVisited && !filter.hallOfFame) {
       conditions.push(eq(restaurants.visited, 0));
     }
     if (filter.hallOfFame) {
@@ -267,6 +269,8 @@ export class SqliteRestaurantRepository implements RestaurantRepository {
     }
     if (criteria.visitedOnly) {
       conditions.push(eq(restaurants.visited, 1));
+    } else if (criteria.excludeVisited) {
+      conditions.push(eq(restaurants.visited, 0));
     }
     if (criteria.hallOfFameOnly) {
       conditions.push(eq(restaurants.hallOfFame, 1));
