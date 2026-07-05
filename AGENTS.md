@@ -106,5 +106,12 @@ tally 集計・同点時のルーレット/手動決着）は実装済み。決�
 `tagIds` で OR 一致）。店舗詳細は登録画像を最上部に表示。タブ4つ・ホームの設定歯車・決定モード入口
 （等幅の大型タイル）は Ionicons アイコン付き。スワイプは左右フリック対応の縦長大型カード
 （gesture-handler + reanimated、`GestureHandlerRootView` をルート `_layout` に設置）。
-ガチャは「抽選中…」のカード高速切替→減速の抽選演出あり。構成は
+ガチャは「抽選中…」のカード高速切替→減速の抽選演出あり。決定画面（decide/result、
+全モード共通の合流先）は画像・評価・メタ・住所・タグ付きのサマリカード表示でタップでプレビューへ。
+スワイプは振り分け中の「中断してやり直す」でセッション cancel→条件選択へ戻れる。
+店舗詳細は店名タップで Google マップを開ける（buildExternalMapUrl）。URL は複数登録可
+（フォームの URL 欄リストで追加/削除、保存時に空欄を除いた先頭が source_url・残りが
+restaurants.extra_urls の JSON 配列。詳細/プレビューは全 URL を表示し、外部マップは全 URL から
+Google マップ URL を探す）。登録フォームの殿堂入り/訪問済みは中央寄せの正方形タイル
+（ToggleBadge）。構成は
 [docs/patterns/implementation-patterns.md](docs/patterns/implementation-patterns.md) を参照。

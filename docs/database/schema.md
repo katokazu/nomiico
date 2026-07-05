@@ -59,6 +59,7 @@
 | source_url        | TEXT    | NULL可                                          | 連携元 URL（手動登録時は NULL 可）                                         |
 | source_type       | TEXT    | NOT NULL                                        | enum: `instagram`/`googlemap`/`tabelog`/`line`/`web`/`screenshot`/`manual` |
 | normalized_url    | TEXT    | NULL可                                          | 重複判定用に正規化した URL                                                 |
+| extra_urls        | TEXT    | NULL可                                          | 2件目以降の URL（JSON 配列）。1件目は source_url                           |
 | thumbnail_url     | TEXT    | NULL可                                          | og:image 等                                                                |
 | genre             | TEXT    | NULL可                                          | ジャンル                                                                   |
 | area              | TEXT    | NULL可                                          | エリア（文字列）                                                           |

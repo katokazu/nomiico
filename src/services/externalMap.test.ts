@@ -17,6 +17,16 @@ describe("buildExternalMapUrl", () => {
     );
   });
 
+  it("finds a Google Maps link among extra urls", () => {
+    const mapUrl = "https://maps.app.goo.gl/xyz789";
+    const result = buildExternalMapUrl({
+      name: "ことぶき",
+      sourceUrl: "https://www.instagram.com/p/xyz/",
+      extraUrls: [mapUrl],
+    });
+    expect(result).toBe(mapUrl);
+  });
+
   it("ignores non-http(s) source urls", () => {
     const result = buildExternalMapUrl({
       name: "ことぶき",

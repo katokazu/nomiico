@@ -65,6 +65,7 @@
 4. `keptCandidates(sessionId)` が最終候補集合。
 5. 1 件なら即確定提示。複数ならルーレットへ。
 6. **取り消し（Undo）**: 直前のスワイプを 1 回戻せる（誤操作対策、[security/usability 改善案](../standards/security.md)）。
+7. **中断してやり直す**: 振り分けの途中でセッションを `cancel` し、条件選択からやり直せる。
 
 ## モード 3: ルーレット / 最終決定 (roulette)
 
@@ -95,7 +96,8 @@
 
 ## 完了後（Go）
 
-- 確定店の `source_url` を外部で開く（Googleマップ URL ならマップアプリ、それ以外はブラウザ）。
+- 決定画面（`decide/result`。全モード共通の合流先）は確定店のサマリカード（画像・行きたい度/お気に入り度・ジャンル/エリア/最寄駅/予算・住所・タグ）を表示し、タップで店舗プレビューを開ける。
+- 登録URL（`source_url` + `extra_urls`）に Googleマップ URL があればそれを外部で開き、なければ店名+エリアのマップ検索 URL を開く（`buildExternalMapUrl`）。
 - 「行ってきた」導線 → [post-visit フロー](user-flows.md#post-visit-flow)（軽い星評価）。
 
 ## Functional Requirements

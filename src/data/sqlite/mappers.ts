@@ -48,6 +48,7 @@ export function toRestaurant(row: RestaurantRow, restaurantTagsList: Tag[]): Res
     id: row.id,
     name: row.name,
     sourceUrl: row.sourceUrl ?? undefined,
+    extraUrls: row.extraUrls ? (JSON.parse(row.extraUrls) as string[]) : undefined,
     sourceType: row.sourceType as Restaurant["sourceType"],
     normalizedUrl: row.normalizedUrl ?? undefined,
     thumbnailUrl: row.thumbnailUrl ?? undefined,

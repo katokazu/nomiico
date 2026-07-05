@@ -3,15 +3,19 @@ import { detectSourceType } from "@/domain/urlNormalize";
 
 /**
  * 決定後の「行く」用の外部マップURLを組み立てる (docs/specs/decide-flow.md #完了後go)。
- * source_urlがGoogleマップURLならそのまま開き、それ以外は店名+エリアのマップ検索URLに落とす。
+ * 登録URL(source_url + extra_urls)にGoogleマップURLがあればそのまま開き、
+ * なければ店名+エリアのマップ検索URLに落とす。
  * 開いてよいのはhttp/httpsのみ (docs/standards/security.md)。
  */
 export function buildExternalMapUrl(
-  restaurant: Pick<Restaurant, "name" | "area" | "nearestStation" | "sourceUrl">,
+  restaurant: Pick<Restaurant, "name" | "area" | "nearestStation" | "sourceUrl" | "extraUrls">,
 ): string {
-  const sourceMapUrl = googleMapsUrlFromSource(restaurant.sourceUrl);
-  if (sourceMapUrl) {
-    return sourceMapUrl;
+  const registeredUrls = [restaurant.sourceUrl, ...(restaurant.extraUrls ?? [])];
+  for (const url of registeredUrls) {
+    const sourceMapUrl = googleMapsUrlFromSource(url);
+    if (sourceMapUrl) {
+      return sourceMapUrl;
+    }
   }
   const query = [restaurant.name, restaurant.area ?? restaurant.nearestStation]
     .filter(Boolean)

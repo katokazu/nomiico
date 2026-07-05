@@ -10,7 +10,7 @@ interface ToggleBadgeProps {
   disabled?: boolean;
 }
 
-/** 殿堂入り/訪問済みなどのON/OFFバッジボタン。 */
+/** 殿堂入り/訪問済みなどのON/OFFタイルボタン。アイコンを上に置いた正方形に近い形。 */
 export function ToggleBadge({
   icon,
   label,
@@ -24,30 +24,30 @@ export function ToggleBadge({
       onPress={onPress}
       disabled={disabled}
       style={[
-        styles.badge,
+        styles.tile,
         active && { backgroundColor: activeColor, borderColor: activeColor },
         disabled && styles.disabled,
       ]}
     >
-      <Ionicons name={icon} size={16} color={active ? "#FFFFFF" : "#9CA3AF"} />
+      <Ionicons name={icon} size={28} color={active ? "#FFFFFF" : "#9CA3AF"} />
       <Text style={[styles.label, active && styles.labelOn]}>{label}</Text>
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  badge: {
-    flexDirection: "row",
+  tile: {
+    width: 96,
+    height: 88,
     alignItems: "center",
-    gap: 6,
+    justifyContent: "center",
+    gap: 8,
     borderWidth: 1,
     borderColor: "#E5E7EB",
-    borderRadius: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
+    borderRadius: 14,
     backgroundColor: "#FFFFFF",
   },
-  label: { fontSize: 14, fontWeight: "600", color: "#6B7280" },
+  label: { fontSize: 13, fontWeight: "600", color: "#6B7280" },
   labelOn: { color: "#FFFFFF" },
   disabled: { opacity: 0.5 },
 });

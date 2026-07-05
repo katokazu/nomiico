@@ -37,7 +37,7 @@ describe("saveManual", () => {
     const repo = await makeRepo();
     const restaurant = await saveManual(repo, {
       name: "町中華",
-      sourceUrl: "https://tabelog.com/tokyo/A1301/A130101/13000000/",
+      sourceUrls: ["https://tabelog.com/tokyo/A1301/A130101/13000000/"],
       genre: "中華",
       area: "渋谷",
     });
@@ -45,6 +45,22 @@ describe("saveManual", () => {
     expect(restaurant.sourceType).toBe("tabelog");
     expect(restaurant.genre).toBe("中華");
     expect(restaurant.area).toBe("渋谷");
+  });
+
+  it("keeps only non-empty url fields: first becomes sourceUrl, rest extraUrls", async () => {
+    const repo = await makeRepo();
+    const restaurant = await saveManual(repo, {
+      name: "多URLの店",
+      sourceUrls: [
+        "  ",
+        "https://tabelog.com/tokyo/A1301/",
+        "",
+        "https://www.instagram.com/p/abc/",
+      ],
+    });
+
+    expect(restaurant.sourceUrl).toBe("https://tabelog.com/tokyo/A1301/");
+    expect(restaurant.extraUrls).toEqual(["https://www.instagram.com/p/abc/"]);
   });
 
   it("saves a camera or image based entry as screenshot with a thumbnail", async () => {
@@ -83,6 +99,22 @@ describe("updateManual", () => {
     await expect(updateManual(repo, created.id, { name: "" })).rejects.toBeInstanceOf(
       ValidationError,
     );
+  });
+
+  it("clears all urls when every url field is emptied", async () => {
+    const repo = await makeRepo();
+    const created = await saveManual(repo, {
+      name: "URL持ちの店",
+      sourceUrls: ["https://tabelog.com/tokyo/A1301/", "https://example.com/"],
+    });
+
+    const updated = await updateManual(repo, created.id, {
+      name: "URL持ちの店",
+      sourceUrls: ["", "  "],
+    });
+
+    expect(updated.sourceUrl).toBeUndefined();
+    expect(updated.extraUrls).toBeUndefined();
   });
 });
 

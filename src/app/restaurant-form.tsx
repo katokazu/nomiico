@@ -83,7 +83,13 @@ function RestaurantFormBody({
 
   const [name, setName] = useState(initial?.name ?? "");
   const [address, setAddress] = useState(initial?.address ?? "");
-  const [sourceUrl, setSourceUrl] = useState(initial?.sourceUrl ?? "");
+  // URL欄(複数可)。表示上は1つのリストで、保存時に空欄を除いて先頭がsourceUrlになる。
+  const [urls, setUrls] = useState<string[]>(() => {
+    const existing = [initial?.sourceUrl, ...(initial?.extraUrls ?? [])].filter(
+      (url): url is string => !!url,
+    );
+    return existing.length > 0 ? existing : [""];
+  });
   const [thumbnailUrl, setThumbnailUrl] = useState<string | undefined>(
     initial?.thumbnailUrl ?? draftThumbnailUrl,
   );
@@ -171,7 +177,7 @@ function RestaurantFormBody({
     mutationFn: async () => {
       const input = {
         name,
-        sourceUrl: sourceUrl.trim() || undefined,
+        sourceUrls: urls,
         sourceType: draftSourceType,
         thumbnailUrl,
         desireLevel,
@@ -275,17 +281,40 @@ function RestaurantFormBody({
 
         <View style={styles.field}>
           <Text style={styles.label}>
-            URL <Text style={styles.optional}>任意</Text>
+            URL <Text style={styles.optional}>任意・複数登録可。空欄は保存時に除きます</Text>
           </Text>
-          <TextInput
-            style={styles.input}
-            value={sourceUrl}
-            onChangeText={setSourceUrl}
-            placeholder="https://… 共有元のリンク"
-            autoCapitalize="none"
-            autoCorrect={false}
-            keyboardType="url"
-          />
+          {urls.map((url, index) => (
+            <View key={index} style={styles.urlRow}>
+              <TextInput
+                style={[styles.input, styles.urlInput]}
+                value={url}
+                onChangeText={(text) =>
+                  setUrls((current) => current.map((item, i) => (i === index ? text : item)))
+                }
+                placeholder="https://… 共有元のリンク"
+                autoCapitalize="none"
+                autoCorrect={false}
+                keyboardType="url"
+              />
+              {urls.length > 1 && (
+                <Pressable
+                  onPress={() => setUrls((current) => current.filter((_, i) => i !== index))}
+                  hitSlop={8}
+                  style={styles.urlRemove}
+                >
+                  <Ionicons name="close-circle-outline" size={22} color="#9CA3AF" />
+                </Pressable>
+              )}
+            </View>
+          ))}
+          <Pressable
+            onPress={() => setUrls((current) => [...current, ""])}
+            hitSlop={8}
+            style={styles.urlAdd}
+          >
+            <Ionicons name="add-circle-outline" size={18} color="#1170C7" />
+            <Text style={styles.urlAddLabel}>URLを追加</Text>
+          </Pressable>
         </View>
 
         <View style={styles.field}>
@@ -467,6 +496,11 @@ const styles = StyleSheet.create({
     fontSize: 15,
   },
   memo: { minHeight: 88, textAlignVertical: "top" },
+  urlRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  urlInput: { flex: 1 },
+  urlRemove: { padding: 2 },
+  urlAdd: { flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start" },
+  urlAddLabel: { fontSize: 14, fontWeight: "600", color: "#1170C7" },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   chip: {
     borderWidth: 1,
@@ -478,7 +512,7 @@ const styles = StyleSheet.create({
   chipOn: { backgroundColor: "#208AEF", borderColor: "#208AEF" },
   chipLabel: { fontSize: 13, color: "#374151" },
   chipLabelOn: { color: "#FFFFFF", fontWeight: "600" },
-  toggleRow: { flexDirection: "row", gap: 10 },
+  toggleRow: { flexDirection: "row", gap: 12, justifyContent: "center" },
   hint: { fontSize: 12, color: "#9CA3AF", lineHeight: 18 },
   deleteLink: {
     flexDirection: "row",

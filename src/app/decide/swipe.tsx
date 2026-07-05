@@ -111,6 +111,15 @@ export default function SwipeScreen() {
     recordMutation.mutate({ restaurantId: last.restaurant.id, result: "pending" });
   };
 
+  // 途中でやめて条件選択からやり直す。セッションはcancelledとして残す(みんなでのrestartと同じ)。
+  const handleRestart = () => {
+    if (sessionId) {
+      localSqliteRepository.decisions.cancel(sessionId).catch(() => {});
+    }
+    setEnded(false);
+    reset();
+  };
+
   if (!sessionId || mode !== "swipe") {
     return (
       <CandidateFilterForm
@@ -139,10 +148,7 @@ export default function SwipeScreen() {
         onDecide={(restaurantId) => completeMutation.mutate(restaurantId)}
         onRoulette={() => completeMutation.mutate(uniformPick(kept).id)}
         onUndo={handleUndo}
-        onRestart={() => {
-          setEnded(false);
-          reset();
-        }}
+        onRestart={handleRestart}
       />
     );
   }
@@ -186,6 +192,9 @@ export default function SwipeScreen() {
               <Text style={styles.linkText}>ここまでにして候補を見る</Text>
             </Pressable>
           )}
+          <Pressable onPress={handleRestart} hitSlop={8} style={styles.link}>
+            <Text style={styles.linkText}>中断してやり直す</Text>
+          </Pressable>
         </View>
       </View>
     </View>
@@ -535,7 +544,7 @@ const styles = StyleSheet.create({
   actions: { gap: 10 },
   swipeButtons: { flexDirection: "row", gap: 10 },
   swipeButton: { flex: 1 },
-  linkRow: { flexDirection: "row", justifyContent: "center", gap: 24 },
+  linkRow: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", columnGap: 24 },
   link: { alignSelf: "center", paddingVertical: 6 },
   linkText: { fontSize: 14, fontWeight: "600", color: "#6B7280" },
   finalistRow: {
