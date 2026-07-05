@@ -179,6 +179,8 @@ pending` で永続化）。提示キューはドメイン純関数 `buildSwipeQu
   ストアの履歴末尾をキュー先頭へ戻し、DB へは `pending` を書き戻す（1 手のみ）。
 - さばき終える or 「ここまでにして候補を見る」で最終候補へ。0 件=条件やり直し導線、
   1 件=即確定提示、複数=「ルーレットで決める」（`uniformPick` の等確率）or 一覧タップで決定。
+  ルーレットは結果を先に `uniformPick` で確定し、ガチャと同じカード高速切替→減速の演出を挟んでから
+  `decisions.complete` する。
   確定はどれも `decisions.complete` → `decide/result` 合流（ガチャと同じ）。roulette 専用画面は
   作らず swipe 画面内で完結させる（docs/specs/decide-flow.md #モード3）。
 
