@@ -17,6 +17,8 @@
 
 - 既定で `archived = 1` を除外。訪問済みは既定で含み、フィルタ `excludeVisited` で除外できる。
 - フィルタ条件（任意・AND）: `area` / `genre` / `people` / `scene` / `budgetMax` / `tagIds` / `excludeVisited` / `hallOfFame`。
+- `tagIds` はシーン(situation)タグと汎用タグの両方を受け、いずれかを持つ店に絞る（OR）。条件フォームには「シーン」「タグ」の 2 セクションとして出す。
+- ジャンルの選択肢はジャンルマスタ（[schema.md](../database/schema.md) `genres`）のアイコン/色付きチップで表示する。
 - `hallOfFame = true` は殿堂入り店のみに絞る。殿堂入りは訪問済みが前提のため、このとき訪問済み除外は適用しない。
 - 候補ゼロ時のフォールバック（後述 Edge Cases）。
 
@@ -40,8 +42,9 @@
 1. `pickCandidates(filter)` で母集合取得。
 2. `scoring.scoreCandidates` で各候補にスコア付与（[scoring](scoring.md)）。
 3. **重み付きランダム抽選**（スコアを重みに）で 1 件選出。決定的トップ提示ではなく、毎回少し違う楽しさを担保。
-4. 「もう一回」: 直前に出た候補の重みを一時的に下げて再抽選（連続同一回避）。
-5. 「ここにする」: セッションを `complete`、`decided_restaurant_id` 設定、`last_suggested_at` 更新、外部地図への導線提示。
+4. 抽選演出: 「抽選中…」表示とともに候補カードが高速で切り替わり、ルーレットのように減速して結果を開示する（結果自体は演出前に確定済み。候補が 1 店だけなら演出なし）。
+5. 「もう一回」: 直前に出た候補の重みを一時的に下げて再抽選（連続同一回避）。演出も再度回す。
+6. 「ここにする」: セッションを `complete`、`decided_restaurant_id` 設定、`last_suggested_at` 更新、外部地図への導線提示。
 
 ## モード 2: スワイプ (swipe)
 
@@ -57,7 +60,7 @@
 ### ロジック
 
 1. `startSession('swipe', filter)` で候補をスコア順（or シャッフル）に提示キュー化。
-2. 各カードで `recordSwipe(sessionId, restaurantId, 'kept'|'rejected')`。
+2. 各カードで `recordSwipe(sessionId, restaurantId, 'kept'|'rejected')`。振り分けは下部ボタンに加えて、カードの左右フリック（右=候補にする / 左=今回は違う）でも行える。カードはマッチングアプリ風の縦長大型カードで、次のカードを背後に薄く見せる。
 3. 一定枚数（既定 10、母集合が少なければ全件）さばくか、ユーザーが終了。
 4. `keptCandidates(sessionId)` が最終候補集合。
 5. 1 件なら即確定提示。複数ならルーレットへ。

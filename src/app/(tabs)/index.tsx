@@ -1,3 +1,4 @@
+import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
@@ -126,15 +127,15 @@ export default function HomeScreen() {
       <View style={styles.modes}>
         <Text style={styles.modesLabel}>気分で選ぶ</Text>
         <View style={styles.modeButtons}>
-          <Button label="ガチャ" variant="secondary" onPress={() => router.push("/decide/gacha")} />
-          <Button
+          <ModeButton icon="dice" label="ガチャ" onPress={() => router.push("/decide/gacha")} />
+          <ModeButton
+            icon="swap-horizontal"
             label="スワイプ"
-            variant="secondary"
             onPress={() => router.push("/decide/swipe")}
           />
-          <Button
+          <ModeButton
+            icon="people"
             label="みんなで"
-            variant="secondary"
             onPress={() => router.push("/decide/together")}
           />
         </View>
@@ -151,6 +152,27 @@ export default function HomeScreen() {
         </View>
       )}
     </View>
+  );
+}
+
+/** 決定モードへの入口。アイコン+ラベルの大きめタイルを画面幅いっぱいに均等配置する。 */
+function ModeButton({
+  icon,
+  label,
+  onPress,
+}: {
+  icon: React.ComponentProps<typeof Ionicons>["name"];
+  label: string;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      style={({ pressed }) => [styles.modeButton, pressed && styles.modeButtonPressed]}
+      onPress={onPress}
+    >
+      <Ionicons name={icon} size={26} color="#208AEF" />
+      <Text style={styles.modeButtonLabel}>{label}</Text>
+    </Pressable>
   );
 }
 
@@ -429,7 +451,20 @@ const styles = StyleSheet.create({
   cardBody: { fontSize: 14, color: "#4B5563", lineHeight: 21 },
   modes: { gap: 8, marginTop: "auto" },
   modesLabel: { fontSize: 13, color: "#6B7280", fontWeight: "600" },
-  modeButtons: { flexDirection: "row", gap: 8 },
+  modeButtons: { flexDirection: "row", gap: 10 },
+  modeButton: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    paddingVertical: 16,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: "#BFDBFE",
+    backgroundColor: "#F5F9FF",
+  },
+  modeButtonPressed: { backgroundColor: "#EBF5FE" },
+  modeButtonLabel: { fontSize: 14, fontWeight: "700", color: "#1170C7" },
   toast: {
     position: "absolute",
     left: 20,

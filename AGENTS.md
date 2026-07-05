@@ -100,5 +100,11 @@ tally 集計・同点時のルーレット/手動決着）は実装済み。決�
 訪問記録の「行った日」はカレンダー選択（`src/ui/DatePickerField.tsx`、未来日不可）。
 登録フォームも店名/住所/URLを先頭に近接配置し、シーン・タグは後方。
 タグのプリセットはシーン(situation)のみで汎用プリセットは廃止、未選択タグの同時表示は
-最大10件（残りは検索で絞り込み）。構成は
+最大10件（残りは検索で絞り込み）。ジャンルはマスタ管理（`genres` テーブル。アイコン/色付きで
+タグ同様に登録フォームから新規作成でき、プリセット5種をシード。`restaurants.genre` は名前文字列のまま）。
+決定モード共通フィルタと探すタブの詳細検索には汎用タグの絞り込みセクションあり（シーンと同じ
+`tagIds` で OR 一致）。店舗詳細は登録画像を最上部に表示。タブ4つ・ホームの設定歯車・決定モード入口
+（等幅の大型タイル）は Ionicons アイコン付き。スワイプは左右フリック対応の縦長大型カード
+（gesture-handler + reanimated、`GestureHandlerRootView` をルート `_layout` に設置）。
+ガチャは「抽選中…」のカード高速切替→減速の抽選演出あり。構成は
 [docs/patterns/implementation-patterns.md](docs/patterns/implementation-patterns.md) を参照。

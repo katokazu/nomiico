@@ -55,6 +55,16 @@ function SearchCriteriaSheet({
     queryFn: () => localSqliteRepository.tags.listTags(),
   });
 
+  // ジャンルはマスタのアイコン/色で表示する(マスタ未登録の旧データは名前のみ)。
+  const { data: genreMaster } = useQuery({
+    queryKey: ["genres"],
+    queryFn: () => localSqliteRepository.genres.listGenres(),
+  });
+  const genreVisuals = useMemo(
+    () => new Map((genreMaster ?? []).map((genre) => [genre.name, genre])),
+    [genreMaster],
+  );
+
   const areas = useMemo(
     () => distinct((allRestaurants ?? []).map((r) => r.area)),
     [allRestaurants],
@@ -68,6 +78,13 @@ function SearchCriteriaSheet({
       (tags ?? [])
         .filter((tag) => tag.category === "situation")
         .sort((a, b) => sceneOrder(a.name) - sceneOrder(b.name)),
+    [tags],
+  );
+  const generalTags = useMemo(
+    () =>
+      (tags ?? [])
+        .filter((tag) => tag.category !== "situation")
+        .sort((a, b) => a.name.localeCompare(b.name, "ja")),
     [tags],
   );
 
@@ -100,9 +117,9 @@ function SearchCriteriaSheet({
           {genres.length > 0 && (
             <Section label="ジャンル">
               {genres.map((genre) => (
-                <Chip
+                <TagChip
                   key={genre}
-                  label={genre}
+                  tag={genreVisuals.get(genre) ?? { name: genre }}
                   selected={draft.genre === genre}
                   onPress={() =>
                     setDraft({ ...draft, genre: draft.genre === genre ? undefined : genre })
@@ -115,6 +132,25 @@ function SearchCriteriaSheet({
           {sceneTags.length > 0 && (
             <Section label="シーン">
               {sceneTags.map((tag) => (
+                <TagChip
+                  key={tag.id}
+                  tag={tag}
+                  selected={(draft.tagIds ?? []).includes(tag.id)}
+                  onPress={() => {
+                    const current = draft.tagIds ?? [];
+                    const next = current.includes(tag.id)
+                      ? current.filter((id) => id !== tag.id)
+                      : [...current, tag.id];
+                    setDraft({ ...draft, tagIds: next.length > 0 ? next : undefined });
+                  }}
+                />
+              ))}
+            </Section>
+          )}
+
+          {generalTags.length > 0 && (
+            <Section label="タグ">
+              {generalTags.map((tag) => (
                 <TagChip
                   key={tag.id}
                   tag={tag}

@@ -14,4 +14,5 @@ export async function bootstrapDatabase(): Promise<void> {
   await migrate(db, migrations);
   await getOwnerId();
   await localSqliteRepository.tags.seedSystemTags();
+  await localSqliteRepository.genres.seedSystemGenres();
 }

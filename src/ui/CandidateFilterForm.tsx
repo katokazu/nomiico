@@ -26,7 +26,7 @@ const RELAX_LABELS: Record<RelaxKey, string> = {
   area: "エリア",
   genre: "ジャンル",
   budgetMax: "予算",
-  tagIds: "シーン",
+  tagIds: "シーン/タグ",
   hallOfFame: "殿堂入り",
   excludeVisited: "訪問済み除外",
 };
@@ -76,6 +76,23 @@ export function CandidateFilterForm({
         .sort((a, b) => sceneOrder(a.name) - sceneOrder(b.name)),
     [tags],
   );
+  const generalTags = useMemo(
+    () =>
+      (tags ?? [])
+        .filter((tag) => tag.category !== "situation")
+        .sort((a, b) => a.name.localeCompare(b.name, "ja")),
+    [tags],
+  );
+
+  // ジャンルはマスタのアイコン/色で表示する(マスタ未登録の旧データは名前のみ)。
+  const { data: genreMaster } = useQuery({
+    queryKey: ["genres"],
+    queryFn: () => localSqliteRepository.genres.listGenres(),
+  });
+  const genreVisuals = useMemo(
+    () => new Map((genreMaster ?? []).map((genre) => [genre.name, genre])),
+    [genreMaster],
+  );
 
   const areas = useMemo(() => distinct((allPool ?? []).map((r) => r.area)), [allPool]);
   const genres = useMemo(() => distinct((allPool ?? []).map((r) => r.genre)), [allPool]);
@@ -123,9 +140,9 @@ export function CandidateFilterForm({
       {genres.length > 0 && (
         <FilterSection label="ジャンル">
           {genres.map((genre) => (
-            <Chip
+            <TagChip
               key={genre}
-              label={genre}
+              tag={genreVisuals.get(genre) ?? { name: genre }}
               selected={filter.genre === genre}
               onPress={() =>
                 onChangeFilter({ ...filter, genre: filter.genre === genre ? undefined : genre })
@@ -138,6 +155,25 @@ export function CandidateFilterForm({
       {sceneTags.length > 0 && (
         <FilterSection label="シーン">
           {sceneTags.map((tag) => (
+            <TagChip
+              key={tag.id}
+              tag={tag}
+              selected={(filter.tagIds ?? []).includes(tag.id)}
+              onPress={() => {
+                const current = filter.tagIds ?? [];
+                const next = current.includes(tag.id)
+                  ? current.filter((id) => id !== tag.id)
+                  : [...current, tag.id];
+                onChangeFilter({ ...filter, tagIds: next.length > 0 ? next : undefined });
+              }}
+            />
+          ))}
+        </FilterSection>
+      )}
+
+      {generalTags.length > 0 && (
+        <FilterSection label="タグ">
+          {generalTags.map((tag) => (
             <TagChip
               key={tag.id}
               tag={tag}

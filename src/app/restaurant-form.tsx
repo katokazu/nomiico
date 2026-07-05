@@ -1,7 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { router, useLocalSearchParams } from "expo-router";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -16,10 +16,11 @@ import {
 } from "react-native";
 
 import { localSqliteRepository } from "@/data/sqlite";
-import type { Restaurant, SourceType, Tag } from "@/domain/models";
+import type { Genre, Restaurant, SourceType, Tag } from "@/domain/models";
 import { PRICE_RANGE_OPTIONS } from "@/domain/priceRange";
 import { ValidationError, saveManual, updateManual } from "@/services/saveService";
 import { Button } from "@/ui/Button";
+import { GenreSelector, type CreateGenreDraft, type GenreOption } from "@/ui/GenreSelector";
 import { ImagePickerField } from "@/ui/ImagePickerField";
 import { SearchableOptionInput } from "@/ui/SearchableOptionInput";
 import { StarRating } from "@/ui/StarRating";
@@ -33,7 +34,6 @@ import { ToggleBadge } from "@/ui/ToggleBadge";
  * 店名のみ必須、他は任意(docs/specs/save-flow.md)。idクエリがあれば編集、無ければ新規登録。
  */
 
-const GENRE_PRESETS = ["焼肉", "焼鳥", "ラーメン", "カフェ", "居酒屋"];
 const SCENE_TAG_ORDER = ["商談", "デート", "友人", "家族", "記念日", "宴会", "一人で"];
 
 export default function RestaurantFormScreen() {
@@ -113,16 +113,41 @@ function RestaurantFormBody({
     .filter((tag) => tag.category !== "situation")
     .sort((a, b) => a.name.localeCompare(b.name, "ja"));
 
-  // ジャンル/エリアの検索候補: 保存済み店舗のdistinct値(+ジャンルはプリセット)。
+  // エリアの検索候補: 保存済み店舗のdistinct値。ジャンルはマスタ+旧データの自由文字列。
   const { data: allRestaurants } = useQuery({
     queryKey: ["restaurants", { includeArchived: true, includeVisited: true }],
     queryFn: () =>
       localSqliteRepository.restaurants.list({ includeArchived: true, includeVisited: true }),
   });
-  const genreOptions = [
-    ...new Set([...GENRE_PRESETS, ...(allRestaurants ?? []).map((r) => r.genre ?? "")]),
-  ].filter(Boolean);
+  const { data: genres } = useQuery({
+    queryKey: ["genres"],
+    queryFn: () => localSqliteRepository.genres.listGenres(),
+  });
+  const genreOptions = useMemo<GenreOption[]>(() => {
+    const master = (genres ?? []).slice().sort((a, b) => a.name.localeCompare(b.name, "ja"));
+    const known = new Set(master.map((genre) => genre.name));
+    // マスタ未登録の旧データ(自由文字列)も名前だけの選択肢として残す。
+    const extras = [...new Set((allRestaurants ?? []).map((r) => r.genre ?? ""))]
+      .filter((name) => name && !known.has(name))
+      .map((name) => ({ name }));
+    return [...master, ...extras];
+  }, [genres, allRestaurants]);
   const areaOptions = [...new Set((allRestaurants ?? []).map((r) => r.area ?? ""))].filter(Boolean);
+
+  const createGenreMutation = useMutation({
+    mutationFn: (draft: CreateGenreDraft) =>
+      localSqliteRepository.genres.createGenre(draft.name, draft.icon, draft.color),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["genres"] }),
+  });
+
+  const createGenre = async (draft: CreateGenreDraft): Promise<Genre | null> => {
+    try {
+      return await createGenreMutation.mutateAsync(draft);
+    } catch {
+      Alert.alert("ジャンルを追加できませんでした", "同じ名前のジャンルがないか確認してください。");
+      return null;
+    }
+  };
 
   const createTagMutation = useMutation({
     mutationFn: (draft: CreateTagDraft) =>
@@ -298,11 +323,12 @@ function RestaurantFormBody({
           <Text style={styles.label}>
             ジャンル <Text style={styles.optional}>任意</Text>
           </Text>
-          <SearchableOptionInput
+          <GenreSelector
+            options={genreOptions}
             value={genre}
             onChange={setGenre}
-            options={genreOptions}
-            placeholder="入力して検索、なければそのまま追加"
+            onCreate={createGenre}
+            creating={createGenreMutation.isPending}
           />
         </View>
 
@@ -403,7 +429,9 @@ function RestaurantFormBody({
         <Button
           label={id ? "変更を保存" : "このお店を保存"}
           onPress={() => mutation.mutate()}
-          disabled={mutation.isPending || createTagMutation.isPending}
+          disabled={
+            mutation.isPending || createTagMutation.isPending || createGenreMutation.isPending
+          }
         />
 
         {!!id && !!initial && (

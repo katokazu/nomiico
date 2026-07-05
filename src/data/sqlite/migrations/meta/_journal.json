@@ -36,6 +36,13 @@
       "when": 1783188542313,
       "tag": "0004_first_ender_wiggin",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1783190382868,
+      "tag": "0005_silly_shocker",
+      "breakpoints": true
     }
   ]
 }

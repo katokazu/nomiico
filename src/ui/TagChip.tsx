@@ -5,14 +5,15 @@ import type { Tag } from "@/domain/models";
 import { DEFAULT_TAG_COLOR, isTagIconName } from "@/ui/tagIcons";
 
 interface TagChipProps {
-  tag: Tag;
+  /** タグのほかジャンル等、名前+アイコン+色を持つものなら表示できる。 */
+  tag: Pick<Tag, "name" | "icon" | "color">;
   selected?: boolean;
   onPress?: () => void;
   size?: "sm" | "md";
 }
 
 /**
- * タグの共通チップ表示。iconがIoniconsプリセット名ならアイコン+色で、
+ * タグ/ジャンルの共通チップ表示。iconがIoniconsプリセット名ならアイコン+色で、
  * 旧データ(絵文字等)はテキストのまま表示する。
  */
 export function TagChip({ tag, selected = false, onPress, size = "md" }: TagChipProps) {

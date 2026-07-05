@@ -1,6 +1,7 @@
+import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Image, Pressable, StyleSheet, Text, View } from "react-native";
 
 import { localSqliteRepository } from "@/data/sqlite";
@@ -29,6 +30,8 @@ export default function GachaScreen() {
   const queryClient = useQueryClient();
   const [filter, setFilter] = useState<CandidateFilter>({});
   const [result, setResult] = useState<GachaResult | null>(null);
+  // 抽選演出中はtrue。結果(result)は先に確定しておき、演出終了で開示する。
+  const [spinning, setSpinning] = useState(false);
 
   const { data: pool } = useQuery({
     queryKey: ["restaurants", "candidates", filter],
@@ -48,6 +51,8 @@ export default function GachaScreen() {
     },
     onSuccess: (sessionId) => {
       setResult({ sessionId, pick: weightedRandomPick(scored) });
+      // 候補が1つだけなら演出なしで即開示する。
+      setSpinning(scored.length > 1);
     },
   });
 
@@ -65,10 +70,16 @@ export default function GachaScreen() {
     },
   });
 
-  const reroll = () =>
+  const reroll = () => {
     setResult(
       (current) => current && { ...current, pick: rerollPick(scored, current.pick.restaurant.id) },
     );
+    setSpinning(scored.length > 1);
+  };
+
+  if (result && spinning) {
+    return <GachaSpinner candidates={scored} onDone={() => setSpinning(false)} />;
+  }
 
   if (result) {
     return (
@@ -92,6 +103,77 @@ export default function GachaScreen() {
       onSubmit={() => spinMutation.mutate()}
       submitting={spinMutation.isPending}
     />
+  );
+}
+
+/** 抽選演出のカード切替間隔(ms)。この倍率で減速し、上限に達したら結果を開示する。 */
+const SPIN_START_DELAY_MS = 60;
+const SPIN_DECELERATION = 1.18;
+const SPIN_END_DELAY_MS = 360;
+
+/**
+ * ガチャの抽選演出。「抽選中…」の表示とともに候補カードが高速で切り替わり、
+ * ルーレットのように減速して1店に決まる感覚を出す。結果自体は演出前に確定済み。
+ */
+function GachaSpinner({
+  candidates,
+  onDone,
+}: {
+  candidates: ScoredRestaurant[];
+  onDone: () => void;
+}) {
+  const [index, setIndex] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    let delay = SPIN_START_DELAY_MS;
+    let timer: ReturnType<typeof setTimeout>;
+
+    const tick = () => {
+      if (cancelled) {
+        return;
+      }
+      delay = delay * SPIN_DECELERATION;
+      if (delay >= SPIN_END_DELAY_MS) {
+        onDone();
+        return;
+      }
+      setIndex((current) => (current + 1) % candidates.length);
+      timer = setTimeout(tick, delay);
+    };
+
+    timer = setTimeout(tick, delay);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+    // 演出はマウント時に1回だけ回す(spinning中しか描画されないため、再抽選のたびに再マウントされる)。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // 演出中に候補リストが再計算されて縮んでも範囲外参照しない。
+  const restaurant = candidates[index % candidates.length].restaurant;
+
+  return (
+    <View style={styles.spinnerContainer}>
+      <Text style={styles.spinnerTitle}>抽選中…</Text>
+      <View style={styles.spinnerCard}>
+        {restaurant.thumbnailUrl ? (
+          <Image source={{ uri: restaurant.thumbnailUrl }} style={styles.spinnerImage} />
+        ) : (
+          <View style={[styles.spinnerImage, styles.spinnerPlaceholder]}>
+            <Ionicons name="restaurant-outline" size={44} color="#9CA3AF" />
+          </View>
+        )}
+        <View style={styles.spinnerBody}>
+          <Text style={styles.spinnerName} numberOfLines={1}>
+            {restaurant.name}
+          </Text>
+          {!!restaurant.genre && <Text style={styles.spinnerGenre}>{restaurant.genre}</Text>}
+        </View>
+      </View>
+      <Text style={styles.spinnerHint}>{candidates.length}店から選んでいます</Text>
+    </View>
   );
 }
 
@@ -188,4 +270,26 @@ const styles = StyleSheet.create({
   resultActions: { gap: 10 },
   backLink: { alignSelf: "center", paddingVertical: 6 },
   backLinkText: { fontSize: 14, fontWeight: "600", color: "#6B7280" },
+  spinnerContainer: { flex: 1, padding: 20, gap: 16, justifyContent: "center" },
+  spinnerTitle: { fontSize: 22, fontWeight: "800", textAlign: "center" },
+  spinnerCard: {
+    backgroundColor: "#FFFFFF",
+    borderRadius: 20,
+    overflow: "hidden",
+    shadowColor: "#000000",
+    shadowOpacity: 0.12,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 4,
+  },
+  spinnerImage: { height: 150, width: "100%" },
+  spinnerPlaceholder: {
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#E5E7EB",
+  },
+  spinnerBody: { padding: 18, gap: 4, alignItems: "center" },
+  spinnerName: { fontSize: 22, fontWeight: "800" },
+  spinnerGenre: { fontSize: 13, color: "#6B7280" },
+  spinnerHint: { fontSize: 13, color: "#9CA3AF", textAlign: "center" },
 });

@@ -2,7 +2,23 @@ import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
 import { useState } from "react";
-import { Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import {
+  Image,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from "react-native";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import Animated, {
+  runOnJS,
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+  withTiming,
+} from "react-native-reanimated";
 
 import { SWIPE_QUEUE_LIMIT } from "@/config/scoring";
 import { localSqliteRepository } from "@/data/sqlite";
@@ -19,8 +35,9 @@ import { TagChip } from "@/ui/TagChip";
  * スワイプモード (docs/specs/decide-flow.md #モード2-スワイプ)。
  *
  * 条件選択→startSession('swipe', filter)でスコア順の提示キュー化(既定10件、母集合が
- * 少なければ全件)。各カードを「候補にする/今回は違う」で振り分けてrecordSwipe、
- * Undoで直前の1件だけ戻せる。さばき終える(or途中終了)と最終候補へ:
+ * 少なければ全件)。各カードは左右フリック(右=候補にする/左=今回は違う)または
+ * 下のボタンで振り分けてrecordSwipe、Undoで直前の1件だけ戻せる。
+ * さばき終える(or途中終了)と最終候補へ:
  * 0件=やり直し導線、1件=即確定提示、複数=ルーレット(等確率)か一覧から選ぶ。
  * 進行中の一時状態はdecisionSessionStore(Zustand)、確定はcomplete→decide/resultへ合流。
  */
@@ -142,9 +159,10 @@ export default function SwipeScreen() {
         <Text style={styles.keptCount}>候補にした: {kept.length}店</Text>
       </View>
 
-      <RestaurantCard restaurant={current} />
+      <SwipeDeck current={current} next={queue[1]} onSwipe={handleSwipe} />
 
       <View style={styles.actions}>
+        <Text style={styles.swipeHint}>カードを左右にフリックしても振り分けられます</Text>
         <View style={styles.swipeButtons}>
           <View style={styles.swipeButton}>
             <Button
@@ -269,6 +287,133 @@ function FinalistsView({
   );
 }
 
+/** 左右フリックの確定しきい値(px)。これ未満でも速いフリング(velocity)なら確定する。 */
+const SWIPE_DISTANCE_THRESHOLD = 110;
+const SWIPE_VELOCITY_THRESHOLD = 800;
+
+/**
+ * マッチングアプリ風のカード山。最前面の1枚だけ左右フリックで振り分けられ、
+ * 次のカードを背後に薄く見せる。タップは店舗プレビュー(振り分けはフリックかボタン)。
+ */
+function SwipeDeck({
+  current,
+  next,
+  onSwipe,
+}: {
+  current: Restaurant;
+  next?: Restaurant;
+  onSwipe: (result: "kept" | "rejected") => void;
+}) {
+  return (
+    <View style={styles.deck}>
+      {next && (
+        <View style={[styles.deckBehind]} pointerEvents="none">
+          <SwipeCardContent restaurant={next} />
+        </View>
+      )}
+      <SwipeableCard key={current.id} restaurant={current} onSwipe={onSwipe} />
+    </View>
+  );
+}
+
+function SwipeableCard({
+  restaurant,
+  onSwipe,
+}: {
+  restaurant: Restaurant;
+  onSwipe: (result: "kept" | "rejected") => void;
+}) {
+  const { width } = useWindowDimensions();
+  const translateX = useSharedValue(0);
+  const translateY = useSharedValue(0);
+
+  const pan = Gesture.Pan()
+    .onUpdate((event) => {
+      translateX.value = event.translationX;
+      translateY.value = event.translationY;
+    })
+    .onEnd((event) => {
+      const keep =
+        event.translationX > SWIPE_DISTANCE_THRESHOLD ||
+        event.velocityX > SWIPE_VELOCITY_THRESHOLD;
+      const reject =
+        event.translationX < -SWIPE_DISTANCE_THRESHOLD ||
+        event.velocityX < -SWIPE_VELOCITY_THRESHOLD;
+      if (keep || reject) {
+        // 画面外へ飛ばし切ってから振り分けを確定する(次のカードはkey切替でリセット)。
+        translateX.value = withTiming(
+          (keep ? 1 : -1) * width * 1.4,
+          { duration: 180 },
+          () => runOnJS(onSwipe)(keep ? "kept" : "rejected"),
+        );
+      } else {
+        translateX.value = withSpring(0);
+        translateY.value = withSpring(0);
+      }
+    });
+
+  const cardStyle = useAnimatedStyle(() => ({
+    transform: [
+      { translateX: translateX.value },
+      { translateY: translateY.value },
+      { rotate: `${(translateX.value / width) * 14}deg` },
+    ],
+  }));
+  const keepBadgeStyle = useAnimatedStyle(() => ({
+    opacity: Math.min(Math.max(translateX.value / SWIPE_DISTANCE_THRESHOLD, 0), 1),
+  }));
+  const rejectBadgeStyle = useAnimatedStyle(() => ({
+    opacity: Math.min(Math.max(-translateX.value / SWIPE_DISTANCE_THRESHOLD, 0), 1),
+  }));
+
+  return (
+    <GestureDetector gesture={pan}>
+      <Animated.View style={[styles.deckTop, cardStyle]}>
+        <Pressable style={styles.flex} onPress={() => openPreview(restaurant.id)}>
+          <SwipeCardContent restaurant={restaurant} />
+        </Pressable>
+        <Animated.View style={[styles.swipeBadge, styles.swipeBadgeKeep, keepBadgeStyle]}>
+          <Text style={[styles.swipeBadgeLabel, { color: "#059669" }]}>候補にする</Text>
+        </Animated.View>
+        <Animated.View style={[styles.swipeBadge, styles.swipeBadgeReject, rejectBadgeStyle]}>
+          <Text style={[styles.swipeBadgeLabel, { color: "#DC2626" }]}>今回は違う</Text>
+        </Animated.View>
+      </Animated.View>
+    </GestureDetector>
+  );
+}
+
+/** 縦長カードの中身。写真が残り高さいっぱいに広がるマッチングアプリ風レイアウト。 */
+function SwipeCardContent({ restaurant }: { restaurant: Restaurant }) {
+  const meta = [restaurant.genre, restaurant.area, restaurant.nearestStation, restaurant.priceRange]
+    .filter(Boolean)
+    .join(" / ");
+
+  return (
+    <View style={[styles.tallCard, restaurant.hallOfFame && styles.rowHof]}>
+      {restaurant.thumbnailUrl ? (
+        <Image source={{ uri: restaurant.thumbnailUrl }} style={styles.tallCardImage} />
+      ) : (
+        <View style={[styles.tallCardImage, styles.tallCardPlaceholder]}>
+          <Ionicons name="restaurant-outline" size={56} color="#9CA3AF" />
+        </View>
+      )}
+      <View style={styles.cardBody}>
+        <RatingSummaryRows restaurant={restaurant} />
+        <Text style={styles.cardName}>{restaurant.name}</Text>
+        {meta.length > 0 && <Text style={styles.cardMeta}>{meta}</Text>}
+        {restaurant.tags.length > 0 && (
+          <View style={styles.tags}>
+            {restaurant.tags.map((tag) => (
+              <TagChip key={tag.id} tag={tag} size="sm" />
+            ))}
+          </View>
+        )}
+      </View>
+    </View>
+  );
+}
+
 /** カードのタップで表示専用の店舗プレビューを開く。振り分けは下のボタンで行う。 */
 function RestaurantCard({ restaurant }: { restaurant: Restaurant }) {
   const meta = [restaurant.genre, restaurant.area, restaurant.nearestStation, restaurant.priceRange]
@@ -314,8 +459,58 @@ function PreviewLink({ restaurantId }: { restaurantId: string }) {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  container: { flex: 1, padding: 20, gap: 16, justifyContent: "center" },
+  flex: { flex: 1 },
+  container: { flex: 1, padding: 20, gap: 14 },
   emptyContainer: { flex: 1, padding: 20, gap: 16, justifyContent: "center" },
+  deck: { flex: 1 },
+  deckTop: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 },
+  deckBehind: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    transform: [{ scale: 0.96 }],
+    opacity: 0.6,
+  },
+  tallCard: {
+    flex: 1,
+    backgroundColor: "#FFFFFF",
+    borderRadius: 20,
+    overflow: "hidden",
+    shadowColor: "#000000",
+    shadowOpacity: 0.12,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 4,
+  },
+  tallCardImage: { flex: 1, width: "100%" },
+  tallCardPlaceholder: {
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#E5E7EB",
+  },
+  swipeBadge: {
+    position: "absolute",
+    top: 24,
+    borderWidth: 3,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    backgroundColor: "rgba(255,255,255,0.9)",
+  },
+  swipeBadgeKeep: {
+    left: 20,
+    borderColor: "#059669",
+    transform: [{ rotate: "-12deg" }],
+  },
+  swipeBadgeReject: {
+    right: 20,
+    borderColor: "#DC2626",
+    transform: [{ rotate: "12deg" }],
+  },
+  swipeBadgeLabel: { fontSize: 18, fontWeight: "800" },
+  swipeHint: { fontSize: 12, color: "#9CA3AF", textAlign: "center" },
   listContainer: { padding: 20, gap: 12, paddingBottom: 32 },
   progressRow: { flexDirection: "row", justifyContent: "space-between" },
   progress: { fontSize: 13, fontWeight: "700", color: "#374151" },
