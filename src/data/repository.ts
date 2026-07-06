@@ -1,5 +1,6 @@
 import type {
   AddVisitInput,
+  Area,
   CandidateFilter,
   CandidateFilterOptions,
   CandidateQueryOptions,
@@ -100,6 +101,16 @@ export interface GenreRepository {
   deleteGenre(id: string): Promise<void>;
   setRestaurantGenres(restaurantId: string, genreIds: string[]): Promise<void>;
   seedSystemGenres(): Promise<void>;
+}
+
+/** エリアマスタ。タグ/ジャンルと同じくマスタ+多対多。 */
+export interface AreaRepository {
+  listAreas(): Promise<Area[]>;
+  listAreasWithCounts(): Promise<(Area & { restaurantCount: number })[]>;
+  createArea(name: string, icon?: string, color?: string): Promise<Area>;
+  updateArea(id: string, patch: { name?: string; icon?: string; color?: string }): Promise<Area>;
+  deleteArea(id: string): Promise<void>;
+  setRestaurantAreas(restaurantId: string, areaIds: string[]): Promise<void>;
 }
 
 export interface TagRepository {

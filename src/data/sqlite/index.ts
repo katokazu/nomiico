@@ -1,3 +1,4 @@
+import { SqliteAreaRepository } from "./areaRepository";
 import { db } from "./client";
 import { SqliteDecisionRepository } from "./decisionRepository";
 import { SqliteGenreRepository } from "./genreRepository";
@@ -19,6 +20,7 @@ export const localSqliteRepository = {
   restaurants: restaurantRepository,
   tags: new SqliteTagRepository(db),
   genres: new SqliteGenreRepository(db),
+  areas: new SqliteAreaRepository(db),
   visits: new SqliteVisitRepository(db),
   settings: new SqliteSettingsRepository(db),
   savedSearches: new SqliteSavedSearchRepository(db),
