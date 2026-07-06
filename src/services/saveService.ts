@@ -64,8 +64,6 @@ export interface ManualFormInput {
   personalRating?: number;
   hallOfFame?: boolean;
   visited?: boolean;
-  genre?: string;
-  area?: string;
   address?: string;
   priceRange?: string; // 固定選択の正準値 (src/domain/priceRange.ts)
   memo?: string; // 店舗メモ(行く前に見返す自由記述)
@@ -80,7 +78,7 @@ function validatedManualPatch(input: ManualFormInput) {
   const urls = (input.sourceUrls ?? []).map((url) => url.trim()).filter(Boolean);
   const sourceUrl = urls[0];
   const extraUrls = urls.slice(1);
-  // thumbnailUrl/genre/area/address/priceRangeは空でもキーごと渡す(undefined=クリア。
+  // thumbnailUrl/address/priceRangeは空でもキーごと渡す(undefined=クリア。
   // RestaurantRepository.updateのNULL上書き規約)。
   return {
     name,
@@ -93,8 +91,6 @@ function validatedManualPatch(input: ManualFormInput) {
     personalRating: input.personalRating,
     hallOfFame: input.hallOfFame,
     visited: input.visited,
-    genre: input.genre?.trim() || undefined,
-    area: input.area?.trim() || undefined,
     address: input.address?.trim() || undefined,
     priceRange: input.priceRange?.trim() || undefined,
     memo: input.memo?.trim() || undefined,
@@ -118,8 +114,6 @@ export async function saveManual(
 
   const hasExtras =
     patch.extraUrls.length > 0 ||
-    patch.genre !== undefined ||
-    patch.area !== undefined ||
     patch.address !== undefined ||
     patch.priceRange !== undefined ||
     patch.memo !== undefined ||
@@ -130,8 +124,6 @@ export async function saveManual(
   if (hasExtras) {
     return restaurantRepository.update(created.id, {
       extraUrls: patch.extraUrls,
-      genre: patch.genre,
-      area: patch.area,
       address: patch.address,
       priceRange: patch.priceRange,
       memo: patch.memo,

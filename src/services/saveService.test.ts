@@ -33,18 +33,14 @@ describe("saveManual", () => {
     await expect(saveManual(repo, { name: "   " })).rejects.toBeInstanceOf(ValidationError);
   });
 
-  it("detects source_type from a manually entered url and applies optional fields", async () => {
+  it("detects source_type from a manually entered url", async () => {
     const repo = await makeRepo();
     const restaurant = await saveManual(repo, {
       name: "町中華",
       sourceUrls: ["https://tabelog.com/tokyo/A1301/A130101/13000000/"],
-      genre: "中華",
-      area: "渋谷",
     });
 
     expect(restaurant.sourceType).toBe("tabelog");
-    expect(restaurant.genre).toBe("中華");
-    expect(restaurant.area).toBe("渋谷");
   });
 
   it("keeps only non-empty url fields: first becomes sourceUrl, rest extraUrls", async () => {
