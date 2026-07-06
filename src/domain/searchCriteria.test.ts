@@ -1,4 +1,4 @@
-import type { Tag } from "./models";
+import type { Area, Genre, Tag } from "./models";
 import {
   criteriaKey,
   describeCriteria,
@@ -8,7 +8,7 @@ import {
 
 describe("searchCriteria", () => {
   it("normalizes empty strings, blank names and empty arrays away", () => {
-    expect(normalizeCriteria({ nameQuery: "  ", area: "", tagIds: [] })).toEqual({});
+    expect(normalizeCriteria({ nameQuery: "  ", areaIds: [], tagIds: [] })).toEqual({});
     expect(isEmptyCriteria({ nameQuery: " " })).toBe(true);
     expect(isEmptyCriteria({ hallOfFameOnly: true })).toBe(false);
   });
@@ -21,30 +21,41 @@ describe("searchCriteria", () => {
     });
   });
 
-  it("produces the same key regardless of tagIds order", () => {
-    expect(criteriaKey({ genre: "焼肉", tagIds: ["b", "a"] })).toBe(
-      criteriaKey({ tagIds: ["a", "b"], genre: "焼肉" }),
-    );
-    expect(criteriaKey({ genre: "焼肉" })).not.toBe(criteriaKey({ genre: "寿司" }));
+  it("normalizes areaIds/genreIds by dedupe+sort and drops empties", () => {
+    const normalized = normalizeCriteria({ areaIds: ["b", "a", "a"], genreIds: [] });
+    expect(normalized.areaIds).toEqual(["a", "b"]);
+    expect(normalized.genreIds).toBeUndefined();
   });
 
-  it("describes criteria with tag names and budget labels", () => {
+  it("produces the same key regardless of tagIds order", () => {
+    expect(criteriaKey({ genreIds: ["焼肉"], tagIds: ["b", "a"] })).toBe(
+      criteriaKey({ tagIds: ["a", "b"], genreIds: ["焼肉"] }),
+    );
+    expect(criteriaKey({ genreIds: ["焼肉"] })).not.toBe(criteriaKey({ genreIds: ["寿司"] }));
+  });
+
+  it("describes criteria with tag/genre/area names and budget labels", () => {
     const tags: Tag[] = [
       { id: "t1", name: "デート", category: "situation", isSystem: true },
     ];
+    const genres: Genre[] = [{ id: "g1", name: "焼鳥", isSystem: true }];
+    const areas: Area[] = [{ id: "a1", name: "渋谷", isSystem: true }];
     expect(
       describeCriteria(
         {
           nameQuery: "とり",
-          genre: "焼鳥",
+          genreIds: ["g1", "gone"],
+          areaIds: ["a1"],
           tagIds: ["t1", "gone"],
           budgetMax: 3000,
           excludeVisited: true,
         },
-        tags,
+        { tags, genres, areas },
       ),
-    ).toBe("「とり」 / 焼鳥 / デート / 〜3,000円 / 訪問済みを除く");
-    expect(describeCriteria({ visitedOnly: true }, [])).toBe("訪問済みのみ");
-    expect(describeCriteria({}, [])).toBe("条件なし");
+    ).toBe("「とり」 / 焼鳥 / 渋谷 / デート / 〜3,000円 / 訪問済みを除く");
+    expect(describeCriteria({ visitedOnly: true }, { tags: [], genres: [], areas: [] })).toBe(
+      "訪問済みのみ",
+    );
+    expect(describeCriteria({}, { tags: [], genres: [], areas: [] })).toBe("条件なし");
   });
 });

@@ -16,24 +16,27 @@ describe("SqliteSavedSearchRepository", () => {
   it("records history newest-first and ignores empty criteria", async () => {
     const repo = await makeRepo();
     await repo.addHistory({ nameQuery: "焼鳥" });
-    await repo.addHistory({ genre: "ラーメン" });
+    await repo.addHistory({ genreIds: ["ラーメン"] });
     await repo.addHistory({}); // 空条件は記録しない
     await repo.addHistory({ nameQuery: "  " });
 
     const history = await repo.listHistory();
-    expect(history.map((h) => h.criteria)).toEqual([{ genre: "ラーメン" }, { nameQuery: "焼鳥" }]);
+    expect(history.map((h) => h.criteria)).toEqual([
+      { genreIds: ["ラーメン"] },
+      { nameQuery: "焼鳥" },
+    ]);
   });
 
   it("dedupes identical criteria by refreshing the timestamp", async () => {
     const repo = await makeRepo();
-    await repo.addHistory({ genre: "焼肉", tagIds: ["b", "a"] });
+    await repo.addHistory({ genreIds: ["焼肉"], tagIds: ["b", "a"] });
     await repo.addHistory({ nameQuery: "カフェ" });
     // tagIdsの順序が違っても正準化後は同一条件として扱う
-    await repo.addHistory({ tagIds: ["a", "b"], genre: "焼肉" });
+    await repo.addHistory({ tagIds: ["a", "b"], genreIds: ["焼肉"] });
 
     const history = await repo.listHistory();
     expect(history).toHaveLength(2);
-    expect(history[0].criteria).toEqual({ genre: "焼肉", tagIds: ["a", "b"] });
+    expect(history[0].criteria).toEqual({ genreIds: ["焼肉"], tagIds: ["a", "b"] });
   });
 
   it("keeps only the newest entries up to the history limit", async () => {
@@ -49,10 +52,13 @@ describe("SqliteSavedSearchRepository", () => {
 
   it("saves and deletes favorite criteria sets", async () => {
     const repo = await makeRepo();
-    const favorite = await repo.addFavorite("いつもの", { area: "渋谷", hallOfFameOnly: true });
+    const favorite = await repo.addFavorite("いつもの", {
+      areaIds: ["渋谷"],
+      hallOfFameOnly: true,
+    });
 
     expect((await repo.listFavorites()).map((f) => f.name)).toEqual(["いつもの"]);
-    expect(favorite.criteria).toEqual({ area: "渋谷", hallOfFameOnly: true });
+    expect(favorite.criteria).toEqual({ areaIds: ["渋谷"], hallOfFameOnly: true });
 
     await repo.deleteFavorite(favorite.id);
     expect(await repo.listFavorites()).toEqual([]);
@@ -60,8 +66,8 @@ describe("SqliteSavedSearchRepository", () => {
 
   it("keeps history and favorites independent", async () => {
     const repo = await makeRepo();
-    await repo.addHistory({ area: "新宿" });
-    await repo.addFavorite("新宿セット", { area: "新宿" });
+    await repo.addHistory({ areaIds: ["新宿"] });
+    await repo.addFavorite("新宿セット", { areaIds: ["新宿"] });
 
     expect(await repo.listHistory()).toHaveLength(1);
     expect(await repo.listFavorites()).toHaveLength(1);
@@ -69,12 +75,12 @@ describe("SqliteSavedSearchRepository", () => {
 
   it("keeps decision condition history separate from search history", async () => {
     const repo = await makeRepo();
-    await repo.addHistory({ area: "渋谷" });
-    await repo.addDecisionHistory({ area: "渋谷", excludeVisited: true });
+    await repo.addHistory({ areaIds: ["渋谷"] });
+    await repo.addDecisionHistory({ areaIds: ["渋谷"], excludeVisited: true });
 
-    expect((await repo.listHistory()).map((h) => h.criteria)).toEqual([{ area: "渋谷" }]);
+    expect((await repo.listHistory()).map((h) => h.criteria)).toEqual([{ areaIds: ["渋谷"] }]);
     expect((await repo.listDecisionHistory()).map((h) => h.criteria)).toEqual([
-      { area: "渋谷", excludeVisited: true },
+      { areaIds: ["渋谷"], excludeVisited: true },
     ]);
   });
 

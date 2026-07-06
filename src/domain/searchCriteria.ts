@@ -1,4 +1,4 @@
-import type { RestaurantSearchCriteria, Tag } from "@/domain/models";
+import type { Area, Genre, RestaurantSearchCriteria, Tag } from "@/domain/models";
 import { BUDGET_FILTER_OPTIONS } from "@/domain/priceRange";
 
 /**
@@ -12,8 +12,12 @@ export function normalizeCriteria(criteria: RestaurantSearchCriteria): Restauran
   const normalized: RestaurantSearchCriteria = {};
   const nameQuery = criteria.nameQuery?.trim();
   if (nameQuery) normalized.nameQuery = nameQuery;
-  if (criteria.area) normalized.area = criteria.area;
-  if (criteria.genre) normalized.genre = criteria.genre;
+  if (criteria.areaIds && criteria.areaIds.length > 0) {
+    normalized.areaIds = [...new Set(criteria.areaIds)].sort();
+  }
+  if (criteria.genreIds && criteria.genreIds.length > 0) {
+    normalized.genreIds = [...new Set(criteria.genreIds)].sort();
+  }
   if (criteria.budgetMax !== undefined) normalized.budgetMax = criteria.budgetMax;
   if (criteria.tagIds && criteria.tagIds.length > 0) {
     normalized.tagIds = [...new Set(criteria.tagIds)].sort();
@@ -36,13 +40,29 @@ export function criteriaKey(criteria: RestaurantSearchCriteria): string {
   return JSON.stringify(normalizeCriteria(criteria));
 }
 
-/** 履歴/お気に入りの表示ラベル。タグ名は現在のタグ一覧から引く(削除済みタグは無視)。 */
-export function describeCriteria(criteria: RestaurantSearchCriteria, tags: Tag[]): string {
+/** 履歴/お気に入りの表示ラベル。タグ/ジャンル/エリア名は現在の一覧から引く(削除済みは無視)。 */
+export function describeCriteria(
+  criteria: RestaurantSearchCriteria,
+  lookups: { tags: Tag[]; genres: Genre[]; areas: Area[] },
+): string {
   const normalized = normalizeCriteria(criteria);
+  const { tags, genres, areas } = lookups;
   const parts: string[] = [];
   if (normalized.nameQuery) parts.push(`「${normalized.nameQuery}」`);
-  if (normalized.genre) parts.push(normalized.genre);
-  if (normalized.area) parts.push(normalized.area);
+  if (normalized.genreIds) {
+    parts.push(
+      ...normalized.genreIds
+        .map((id) => genres.find((g) => g.id === id)?.name)
+        .filter((n): n is string => !!n),
+    );
+  }
+  if (normalized.areaIds) {
+    parts.push(
+      ...normalized.areaIds
+        .map((id) => areas.find((a) => a.id === id)?.name)
+        .filter((n): n is string => !!n),
+    );
+  }
   if (normalized.tagIds) {
     const names = normalized.tagIds
       .map((tagId) => tags.find((tag) => tag.id === tagId)?.name)

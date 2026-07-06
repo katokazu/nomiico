@@ -1,4 +1,4 @@
-import type { Tag } from "./models";
+import type { Area, Genre, Tag } from "./models";
 import {
   candidateFilterKey,
   describeCandidateFilter,
@@ -20,22 +20,35 @@ describe("candidateFilterCriteria", () => {
     expect(isEmptyCandidateFilter({ excludeVisited: false, visitedOnly: false })).toBe(true);
   });
 
+  it("normalizes areaIds/genreIds by dedupe+sort and drops empties", () => {
+    const normalized = normalizeCandidateFilter({ areaIds: ["b", "a", "a"], genreIds: [] });
+    expect(normalized.areaIds).toEqual(["a", "b"]);
+    expect(normalized.genreIds).toBeUndefined();
+  });
+
   it("produces the same key regardless of tagIds order", () => {
-    expect(candidateFilterKey({ genre: "焼肉", tagIds: ["b", "a"] })).toBe(
-      candidateFilterKey({ tagIds: ["a", "b"], genre: "焼肉" }),
+    expect(candidateFilterKey({ genreIds: ["焼肉"], tagIds: ["b", "a"] })).toBe(
+      candidateFilterKey({ tagIds: ["a", "b"], genreIds: ["焼肉"] }),
     );
-    expect(candidateFilterKey({ genre: "焼肉" })).not.toBe(
-      candidateFilterKey({ genre: "寿司" }),
+    expect(candidateFilterKey({ genreIds: ["焼肉"] })).not.toBe(
+      candidateFilterKey({ genreIds: ["寿司"] }),
     );
   });
 
   it("describes visited filters with user-facing labels", () => {
     const tags: Tag[] = [{ id: "t1", name: "デート", category: "situation", isSystem: true }];
+    const genres: Genre[] = [{ id: "g1", name: "焼肉", isSystem: true }];
+    const areas: Area[] = [{ id: "a1", name: "渋谷", isSystem: true }];
 
-    expect(describeCandidateFilter({ tagIds: ["t1"], excludeVisited: true }, tags)).toBe(
-      "デート / 訪問済みを除く",
-    );
-    expect(describeCandidateFilter({ visitedOnly: true }, tags)).toBe("訪問済みのみ");
-    expect(describeCandidateFilter({}, [])).toBe("条件なし");
+    expect(
+      describeCandidateFilter(
+        { tagIds: ["t1"], genreIds: ["g1"], areaIds: ["a1"], excludeVisited: true },
+        { tags, genres, areas },
+      ),
+    ).toBe("焼肉 / 渋谷 / デート / 訪問済みを除く");
+    expect(
+      describeCandidateFilter({ visitedOnly: true }, { tags, genres, areas }),
+    ).toBe("訪問済みのみ");
+    expect(describeCandidateFilter({}, { tags: [], genres: [], areas: [] })).toBe("条件なし");
   });
 });

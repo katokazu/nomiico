@@ -1,11 +1,15 @@
-import type { CandidateFilter, Tag } from "@/domain/models";
+import type { Area, CandidateFilter, Genre, Tag } from "@/domain/models";
 import { BUDGET_FILTER_OPTIONS } from "@/domain/priceRange";
 
 /** 決定モードの候補条件を履歴/お気に入り保存用に正準化する。 */
 export function normalizeCandidateFilter(filter: CandidateFilter): CandidateFilter {
   const normalized: CandidateFilter = {};
-  if (filter.area) normalized.area = filter.area;
-  if (filter.genre) normalized.genre = filter.genre;
+  if (filter.areaIds && filter.areaIds.length > 0) {
+    normalized.areaIds = [...new Set(filter.areaIds)].sort();
+  }
+  if (filter.genreIds && filter.genreIds.length > 0) {
+    normalized.genreIds = [...new Set(filter.genreIds)].sort();
+  }
   if (filter.people !== undefined) normalized.people = filter.people;
   if (filter.scene) normalized.scene = filter.scene;
   if (filter.budgetMax !== undefined) normalized.budgetMax = filter.budgetMax;
@@ -40,12 +44,28 @@ export function candidateFilterKey(filter: CandidateFilter): string {
   return JSON.stringify(normalizeCandidateFilter(filter));
 }
 
-/** 決定条件の表示ラベル。タグ名は現在のタグ一覧から引く(削除済みタグは無視)。 */
-export function describeCandidateFilter(filter: CandidateFilter, tags: Tag[]): string {
+/** 決定条件の表示ラベル。タグ/ジャンル/エリア名は現在の一覧から引く(削除済みは無視)。 */
+export function describeCandidateFilter(
+  filter: CandidateFilter,
+  lookups: { tags: Tag[]; genres: Genre[]; areas: Area[] },
+): string {
   const normalized = normalizeCandidateFilter(filter);
+  const { tags, genres, areas } = lookups;
   const parts: string[] = [];
-  if (normalized.genre) parts.push(normalized.genre);
-  if (normalized.area) parts.push(normalized.area);
+  if (normalized.genreIds) {
+    parts.push(
+      ...normalized.genreIds
+        .map((id) => genres.find((g) => g.id === id)?.name)
+        .filter((n): n is string => !!n),
+    );
+  }
+  if (normalized.areaIds) {
+    parts.push(
+      ...normalized.areaIds
+        .map((id) => areas.find((a) => a.id === id)?.name)
+        .filter((n): n is string => !!n),
+    );
+  }
   if (normalized.tagIds) {
     const names = normalized.tagIds
       .map((tagId) => tags.find((tag) => tag.id === tagId)?.name)
