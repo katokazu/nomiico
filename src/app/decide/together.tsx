@@ -19,6 +19,7 @@ import { Button } from "@/ui/Button";
 import { CandidateFilterForm } from "@/ui/CandidateFilterForm";
 import { RestaurantImage } from "@/ui/RestaurantImage";
 import { RatingBadges, StatusIcons } from "@/ui/RestaurantIndicators";
+import { RouletteSpinner } from "@/ui/RouletteSpinner";
 
 /**
  * みんなで(投票制/順位制) (docs/specs/decide-flow.md #モード4みんなで回し決め)。
@@ -54,6 +55,8 @@ export default function TogetherScreen() {
   const [participantsDone, setParticipantsDone] = useState(0);
   /** 現在の参加者の選択。voteは1件、rankingは行きたい順に最大RANKING_PICK_LIMIT件。 */
   const [selection, setSelection] = useState<string[]>([]);
+  const [roulettePick, setRoulettePick] = useState<Restaurant | null>(null);
+  const [rouletteSpinning, setRouletteSpinning] = useState(false);
 
   const startMutation = useMutation({
     mutationFn: async () => {
@@ -104,6 +107,9 @@ export default function TogetherScreen() {
         params: { sessionId: completed.sessionId, restaurantId: completed.restaurantId },
       });
     },
+    onError: () => {
+      setRouletteSpinning(false);
+    },
   });
 
   const restart = () => {
@@ -116,6 +122,8 @@ export default function TogetherScreen() {
     setParticipantsDone(0);
     setSelection([]);
     setStage("filter");
+    setRoulettePick(null);
+    setRouletteSpinning(false);
   };
 
   const toggleSelect = (restaurantId: string) => {
@@ -208,6 +216,22 @@ export default function TogetherScreen() {
     );
   }
 
+  if (rouletteSpinning && roulettePick) {
+    const winnerIds = tallyWinners(
+      candidates.map((candidate) => ({
+        restaurantId: candidate.id,
+        tally: tally[candidate.id] ?? 0,
+      })),
+    );
+    const winners = candidates.filter((candidate) => winnerIds.includes(candidate.id));
+    return (
+      <RouletteSpinner
+        candidates={winners}
+        onDone={() => completeMutation.mutate(roulettePick.id)}
+      />
+    );
+  }
+
   if (stage === "result") {
     const winnerIds = tallyWinners(
       candidates.map((candidate) => ({
@@ -224,7 +248,22 @@ export default function TogetherScreen() {
         winners={winners}
         deciding={completeMutation.isPending}
         onDecide={(restaurantId) => completeMutation.mutate(restaurantId)}
-        onRoulette={() => completeMutation.mutate(uniformPick(winners).id)}
+        onRoulette={() => {
+          const winnerIds = tallyWinners(
+            candidates.map((candidate) => ({
+              restaurantId: candidate.id,
+              tally: tally[candidate.id] ?? 0,
+            })),
+          );
+          const winners = candidates.filter((candidate) => winnerIds.includes(candidate.id));
+          const pick = uniformPick(winners);
+          setRoulettePick(pick);
+          if (winners.length > 1) {
+            setRouletteSpinning(true);
+          } else {
+            completeMutation.mutate(pick.id);
+          }
+        }}
         onRestart={restart}
       />
     );
