@@ -1,5 +1,6 @@
 import { SqliteDecisionRepository } from "./decisionRepository";
 import { SqliteRestaurantRepository } from "./restaurantRepository";
+import { areas, genres, restaurantAreas, restaurantGenres, restaurants } from "./schema";
 import { createTestDb, seedTestOwner, TEST_OWNER_ID } from "./testDb";
 import type { db as Database } from "./client";
 
@@ -11,6 +12,38 @@ async function makeRepo(): Promise<SqliteRestaurantRepository> {
   const db: typeof Database = createTestDb();
   await seedTestOwner(db);
   return new SqliteRestaurantRepository(db, async () => TEST_OWNER_ID);
+}
+
+async function linkGenre(
+  db: typeof Database,
+  ownerId: string,
+  restaurantId: string,
+  name: string,
+): Promise<string> {
+  const [g] = await db
+    .insert(genres)
+    .values({ id: `g_${name}`, ownerId, name, createdAt: new Date().toISOString() })
+    .onConflictDoNothing()
+    .returning();
+  const gid = g?.id ?? `g_${name}`;
+  await db.insert(restaurantGenres).values({ restaurantId, genreId: gid }).onConflictDoNothing();
+  return gid;
+}
+
+async function linkArea(
+  db: typeof Database,
+  ownerId: string,
+  restaurantId: string,
+  name: string,
+): Promise<string> {
+  const [a] = await db
+    .insert(areas)
+    .values({ id: `a_${name}`, ownerId, name, createdAt: new Date().toISOString() })
+    .onConflictDoNothing()
+    .returning();
+  const aid = a?.id ?? `a_${name}`;
+  await db.insert(restaurantAreas).values({ restaurantId, areaId: aid }).onConflictDoNothing();
+  return aid;
 }
 
 describe("SqliteRestaurantRepository", () => {
@@ -81,31 +114,65 @@ describe("SqliteRestaurantRepository", () => {
   });
 
   it("filters candidates and does not return an empty set when unrelated fields are missing", async () => {
-    const repo = await makeRepo();
+    const db: typeof Database = createTestDb();
+    await seedTestOwner(db);
+    const repo = new SqliteRestaurantRepository(db, async () => TEST_OWNER_ID);
     await repo.create({ name: "渋谷の店", sourceType: "manual" });
-    const shibuya = await repo.update(
-      (await repo.list({})).find((r) => r.name === "渋谷の店")!.id,
-      { area: "渋谷" },
-    );
+    const shibuyaRestaurant = (await repo.list({})).find((r) => r.name === "渋谷の店")!;
+    const shibuyaAreaId = await linkArea(db, TEST_OWNER_ID, shibuyaRestaurant.id, "渋谷");
 
-    const results = await repo.pickCandidates({ area: "渋谷" });
-    expect(results.map((r) => r.id)).toContain(shibuya.id);
+    const results = await repo.pickCandidates({ areaIds: [shibuyaAreaId] });
+    expect(results.map((r) => r.id)).toContain(shibuyaRestaurant.id);
   });
 
-  it("counts candidates and derives filter options without loading restaurant rows", async () => {
-    const repo = await makeRepo();
+  it("counts candidates by area/genre without loading restaurant rows", async () => {
+    const db: typeof Database = createTestDb();
+    await seedTestOwner(db);
+    const repo = new SqliteRestaurantRepository(db, async () => TEST_OWNER_ID);
     const shibuya = await repo.create({ name: "渋谷焼鳥", sourceType: "manual" });
-    await repo.update(shibuya.id, { area: "渋谷", genre: "焼鳥" });
+    await linkArea(db, TEST_OWNER_ID, shibuya.id, "渋谷");
+    await linkGenre(db, TEST_OWNER_ID, shibuya.id, "焼鳥");
     const ginza = await repo.create({ name: "銀座寿司", sourceType: "manual" });
-    await repo.update(ginza.id, { area: "銀座", genre: "寿司", visited: true });
+    await linkArea(db, TEST_OWNER_ID, ginza.id, "銀座");
+    await linkGenre(db, TEST_OWNER_ID, ginza.id, "寿司");
+    await repo.update(ginza.id, { visited: true });
 
     expect(await repo.countCandidates({})).toBe(2);
     expect(await repo.countCandidates({ excludeVisited: true })).toBe(1);
-    expect(await repo.countCandidates({ area: "新宿" })).toBe(0);
-    await expect(repo.listCandidateFilterOptions()).resolves.toEqual({
-      areas: ["渋谷", "銀座"],
-      genres: ["寿司", "焼鳥"],
-    });
+    // 存在しないエリアIDでは0件になる
+    expect(await repo.countCandidates({ areaIds: ["a_新宿(存在しないID)"] })).toBe(0);
+  });
+
+  it("filters candidates by any of genreIds/areaIds", async () => {
+    const db = createTestDb();
+    await seedTestOwner(db);
+    const repo = new SqliteRestaurantRepository(db, async () => TEST_OWNER_ID);
+    const now = new Date().toISOString();
+    for (const id of ["r1", "r2", "r3"]) {
+      await db.insert(restaurants).values({
+        id,
+        ownerId: TEST_OWNER_ID,
+        name: id,
+        searchName: id,
+        sourceType: "manual",
+        desireLevel: 3,
+        createdAt: now,
+        updatedAt: now,
+      });
+    }
+    const sushi = await linkGenre(db, TEST_OWNER_ID, "r1", "寿司");
+    const yakitori = await linkGenre(db, TEST_OWNER_ID, "r2", "焼鳥");
+    await linkGenre(db, TEST_OWNER_ID, "r3", "ラーメン");
+
+    const picked = await repo.pickCandidates({ genreIds: [sushi, yakitori] });
+    expect(picked.map((r) => r.id).sort()).toEqual(["r1", "r2"]);
+    expect(await repo.countCandidates({ genreIds: [sushi] })).toBe(1);
+
+    // toRestaurantのgenres/areas populate(JOIN読み込み)が実際に効いていることも確認する。
+    const r1 = picked.find((r) => r.id === "r1")!;
+    expect(r1.genres.map((g) => g.name)).toContain("寿司");
+    const r2 = picked.find((r) => r.id === "r2")!;
+    expect(r2.genres.map((g) => g.name)).toContain("焼鳥");
   });
 
   it("can limit candidates using the decision prefilter order", async () => {
@@ -194,10 +261,9 @@ describe("SqliteRestaurantRepository", () => {
   it("updates desire level and other fields", async () => {
     const repo = await makeRepo();
     const created = await repo.create({ name: "更新テスト", sourceType: "manual" });
-    const updated = await repo.update(created.id, { desireLevel: 5, genre: "焼肉" });
+    const updated = await repo.update(created.id, { desireLevel: 5 });
 
     expect(updated.desireLevel).toBe(5);
-    expect(updated.genre).toBe("焼肉");
   });
 
   it("updates favorite level and hall of fame", async () => {
@@ -213,26 +279,20 @@ describe("SqliteRestaurantRepository", () => {
     expect(cleared.hallOfFame).toBe(false);
   });
 
-  it("clears optional metadata (genre/area/priceRange/thumbnailUrl/memo) when the key is passed as undefined", async () => {
+  it("clears optional metadata (priceRange/thumbnailUrl/memo) when the key is passed as undefined", async () => {
     const repo = await makeRepo();
     const created = await repo.create({ name: "クリアテスト", sourceType: "manual" });
     await repo.update(created.id, {
-      genre: "焼肉",
-      area: "渋谷",
       priceRange: "5000",
       thumbnailUrl: "file:///photo.jpg",
       memo: "タンが名物",
     });
 
     const cleared = await repo.update(created.id, {
-      genre: undefined,
-      area: undefined,
       priceRange: undefined,
       thumbnailUrl: undefined,
       memo: undefined,
     });
-    expect(cleared.genre).toBeUndefined();
-    expect(cleared.area).toBeUndefined();
     expect(cleared.priceRange).toBeUndefined();
     expect(cleared.thumbnailUrl).toBeUndefined();
     expect(cleared.memo).toBeUndefined();
@@ -252,11 +312,10 @@ describe("SqliteRestaurantRepository", () => {
   it("does not clear optional metadata when the key is omitted", async () => {
     const repo = await makeRepo();
     const created = await repo.create({ name: "保持テスト", sourceType: "manual" });
-    await repo.update(created.id, { genre: "焼肉", area: "渋谷" });
+    await repo.update(created.id, { priceRange: "5000" });
 
     const kept = await repo.update(created.id, { desireLevel: 5 });
-    expect(kept.genre).toBe("焼肉");
-    expect(kept.area).toBe("渋谷");
+    expect(kept.priceRange).toBe("5000");
   });
 
   it("clears last_suggested_at when undefined is passed explicitly (skip undo)", async () => {
@@ -302,19 +361,22 @@ describe("SqliteRestaurantRepository", () => {
     expect((await repo.search({ nameQuery: "ピザ" })).map((r) => r.id)).toEqual([restaurant.id]);
   });
 
-  it("searches with attribute conditions (genre + hall of fame)", async () => {
-    const repo = await makeRepo();
+  it("searches with attribute conditions (genreIds + hall of fame)", async () => {
+    const db: typeof Database = createTestDb();
+    await seedTestOwner(db);
+    const repo = new SqliteRestaurantRepository(db, async () => TEST_OWNER_ID);
     const hall = await repo.create({ name: "殿堂焼肉", sourceType: "manual" });
-    await repo.update(hall.id, { genre: "焼肉", hallOfFame: true, visited: true });
+    const yakinikuId = await linkGenre(db, TEST_OWNER_ID, hall.id, "焼肉");
+    await repo.update(hall.id, { hallOfFame: true, visited: true });
     const plain = await repo.create({ name: "ふつう焼肉", sourceType: "manual" });
-    await repo.update(plain.id, { genre: "焼肉" });
+    await linkGenre(db, TEST_OWNER_ID, plain.id, "焼肉");
 
-    expect((await repo.search({ genre: "焼肉" })).map((r) => r.id).sort()).toEqual(
-      [hall.id, plain.id].sort(),
-    );
-    expect((await repo.search({ genre: "焼肉", hallOfFameOnly: true })).map((r) => r.id)).toEqual([
-      hall.id,
-    ]);
+    expect(
+      (await repo.search({ genreIds: [yakinikuId] })).map((r) => r.id).sort(),
+    ).toEqual([hall.id, plain.id].sort());
+    expect(
+      (await repo.search({ genreIds: [yakinikuId], hallOfFameOnly: true })).map((r) => r.id),
+    ).toEqual([hall.id]);
   });
 
   it("sorts search results by rating keys in both directions", async () => {

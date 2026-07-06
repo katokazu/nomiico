@@ -5,7 +5,6 @@ import {
   eq,
   gte,
   inArray,
-  isNotNull,
   isNull,
   lte,
   or,
@@ -16,7 +15,6 @@ import {
 import type { RestaurantRepository } from "@/data/repository";
 import type {
   CandidateFilter,
-  CandidateFilterOptions,
   CandidateQueryOptions,
   ListQuery,
   Restaurant,
@@ -28,7 +26,13 @@ import { normalizeUrl } from "@/domain/urlNormalize";
 
 import type { db as Database } from "./client";
 import { getOwnerId, type OwnerIdProvider } from "./ownerId";
-import { decisionSessions, restaurantTags, restaurants } from "./schema";
+import {
+  decisionSessions,
+  restaurantAreas,
+  restaurantGenres,
+  restaurantTags,
+  restaurants,
+} from "./schema";
 import { toRestaurant, toRestaurantsWithTags, toRestaurantWithTags } from "./mappers";
 import { newId, nowIso } from "./util";
 
@@ -239,26 +243,6 @@ export class SqliteRestaurantRepository implements RestaurantRepository {
     return Number(row?.count ?? 0);
   }
 
-  async listCandidateFilterOptions(): Promise<CandidateFilterOptions> {
-    const ownerId = await this.ownerId();
-    const baseConditions = [eq(restaurants.ownerId, ownerId), eq(restaurants.archived, 0)];
-    const areaRows = await this.db
-      .selectDistinct({ value: restaurants.area })
-      .from(restaurants)
-      .where(and(...baseConditions, isNotNull(restaurants.area)))
-      .orderBy(asc(restaurants.area));
-    const genreRows = await this.db
-      .selectDistinct({ value: restaurants.genre })
-      .from(restaurants)
-      .where(and(...baseConditions, isNotNull(restaurants.genre)))
-      .orderBy(asc(restaurants.genre));
-
-    return {
-      areas: areaRows.map((row) => row.value).filter((value): value is string => !!value),
-      genres: genreRows.map((row) => row.value).filter((value): value is string => !!value),
-    };
-  }
-
   async search(
     criteria: RestaurantSearchCriteria,
     sort?: RestaurantSearchSort,
@@ -270,11 +254,15 @@ export class SqliteRestaurantRepository implements RestaurantRepository {
       // lower(name)を毎回計算せず、保存時に作る検索用カラムへ部分一致する。
       conditions.push(sql`instr(${restaurants.searchName}, ${nameQuery}) > 0`);
     }
-    if (criteria.area) {
-      conditions.push(eq(restaurants.area, criteria.area));
+    if (criteria.areaIds && criteria.areaIds.length > 0) {
+      const ids = await this.restaurantIdsWithAnyArea(criteria.areaIds);
+      if (ids.length === 0) return [];
+      conditions.push(inArray(restaurants.id, ids));
     }
-    if (criteria.genre) {
-      conditions.push(eq(restaurants.genre, criteria.genre));
+    if (criteria.genreIds && criteria.genreIds.length > 0) {
+      const ids = await this.restaurantIdsWithAnyGenre(criteria.genreIds);
+      if (ids.length === 0) return [];
+      conditions.push(inArray(restaurants.id, ids));
     }
     if (criteria.budgetMax !== undefined) {
       // pickCandidatesと同じベストエフォート比較。未入力は除外しない。
@@ -318,6 +306,22 @@ export class SqliteRestaurantRepository implements RestaurantRepository {
     return [...new Set(rows.map((row) => row.restaurantId))];
   }
 
+  private async restaurantIdsWithAnyGenre(genreIds: string[]): Promise<string[]> {
+    const rows = await this.db
+      .select({ restaurantId: restaurantGenres.restaurantId })
+      .from(restaurantGenres)
+      .where(inArray(restaurantGenres.genreId, genreIds));
+    return [...new Set(rows.map((row) => row.restaurantId))];
+  }
+
+  private async restaurantIdsWithAnyArea(areaIds: string[]): Promise<string[]> {
+    const rows = await this.db
+      .select({ restaurantId: restaurantAreas.restaurantId })
+      .from(restaurantAreas)
+      .where(inArray(restaurantAreas.areaId, areaIds));
+    return [...new Set(rows.map((row) => row.restaurantId))];
+  }
+
   private async buildCandidateConditions(
     ownerId: string,
     filter: CandidateFilter,
@@ -333,11 +337,15 @@ export class SqliteRestaurantRepository implements RestaurantRepository {
     if (filter.hallOfFame) {
       conditions.push(eq(restaurants.hallOfFame, 1));
     }
-    if (filter.area) {
-      conditions.push(eq(restaurants.area, filter.area));
+    if (filter.areaIds && filter.areaIds.length > 0) {
+      const ids = await this.restaurantIdsWithAnyArea(filter.areaIds);
+      if (ids.length === 0) return null;
+      conditions.push(inArray(restaurants.id, ids));
     }
-    if (filter.genre) {
-      conditions.push(eq(restaurants.genre, filter.genre));
+    if (filter.genreIds && filter.genreIds.length > 0) {
+      const ids = await this.restaurantIdsWithAnyGenre(filter.genreIds);
+      if (ids.length === 0) return null;
+      conditions.push(inArray(restaurants.id, ids));
     }
     if (filter.budgetMax !== undefined) {
       // price_rangeは自由文字列(例"3000円")のため先頭の数値をベストエフォートで抽出する

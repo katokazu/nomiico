@@ -2,7 +2,6 @@ import type {
   AddVisitInput,
   Area,
   CandidateFilter,
-  CandidateFilterOptions,
   CandidateQueryOptions,
   DecisionMode,
   DecisionSession,
@@ -49,8 +48,6 @@ export interface RestaurantRepository {
   pickCandidates(filter: CandidateFilter, options?: CandidateQueryOptions): Promise<Restaurant[]>;
   /** 決定用候補の件数。条件フォームの件数表示や緩和提案で全行ロードを避ける。 */
   countCandidates(filter: CandidateFilter): Promise<number>;
-  /** 決定条件フォームの選択肢。全店舗ロードではなくDBのdistinctで導出する。 */
-  listCandidateFilterOptions(): Promise<CandidateFilterOptions>;
   /**
    * 探すタブの検索。未アーカイブ全店舗(訪問済み含む)からAND条件で絞る。
    * sort省略時は更新日時の降順。予算/最終訪問日の未設定行は昇降順に関わらず末尾。
