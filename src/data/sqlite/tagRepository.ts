@@ -1,4 +1,4 @@
-import { and, eq, ne, notInArray } from "drizzle-orm";
+import { and, eq, ne, notInArray, sql } from "drizzle-orm";
 
 import type { TagRepository } from "@/data/repository";
 import type { Tag, TagCategory } from "@/domain/models";
@@ -45,6 +45,39 @@ export class SqliteTagRepository implements TagRepository {
       .values({ id: newId(), ownerId, name, category, icon, color, createdAt: nowIso() })
       .returning();
     return toTag(row);
+  }
+
+  async listTagsWithCounts(): Promise<(Tag & { restaurantCount: number })[]> {
+    const ownerId = await this.ownerId();
+    const rows = await this.db.select().from(tags).where(eq(tags.ownerId, ownerId));
+    const counts = await this.db
+      .select({ tagId: restaurantTags.tagId, c: sql<number>`count(*)` })
+      .from(restaurantTags)
+      .groupBy(restaurantTags.tagId);
+    const countMap = new Map(counts.map((row) => [row.tagId, Number(row.c)]));
+    return rows.map((row) => ({ ...toTag(row), restaurantCount: countMap.get(row.id) ?? 0 }));
+  }
+
+  async updateTag(
+    id: string,
+    patch: { name?: string; icon?: string; color?: string },
+  ): Promise<Tag> {
+    const ownerId = await this.ownerId();
+    const values: Partial<typeof tags.$inferInsert> = {};
+    if (patch.name !== undefined) values.name = patch.name;
+    if ("icon" in patch) values.icon = patch.icon ?? null;
+    if ("color" in patch) values.color = patch.color ?? null;
+    const [row] = await this.db
+      .update(tags)
+      .set(values)
+      .where(and(eq(tags.id, id), eq(tags.ownerId, ownerId)))
+      .returning();
+    return toTag(row);
+  }
+
+  async deleteTag(id: string): Promise<void> {
+    const ownerId = await this.ownerId();
+    await this.db.delete(tags).where(and(eq(tags.id, id), eq(tags.ownerId, ownerId)));
   }
 
   async setRestaurantTags(restaurantId: string, tagIds: string[]): Promise<void> {

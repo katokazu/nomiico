@@ -115,7 +115,14 @@ export interface AreaRepository {
 
 export interface TagRepository {
   listTags(): Promise<Tag[]>;
+  listTagsWithCounts(): Promise<(Tag & { restaurantCount: number })[]>;
   createTag(name: string, category: TagCategory, icon?: string, color?: string): Promise<Tag>;
+  updateTag(
+    id: string,
+    patch: { name?: string; icon?: string; color?: string },
+  ): Promise<Tag>;
+  /** マスタ削除。restaurant_tagsはCASCADEで外れる。 */
+  deleteTag(id: string): Promise<void>;
   setRestaurantTags(restaurantId: string, tagIds: string[]): Promise<void>;
   seedSystemTags(): Promise<void>;
 }

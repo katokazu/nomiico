@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 
 import { SqliteRestaurantRepository } from "./restaurantRepository";
-import { tags as tagsTable } from "./schema";
+import { restaurantTags, restaurants, tags as tagsTable } from "./schema";
 import { SqliteTagRepository } from "./tagRepository";
 import { createTestDb, seedTestOwner, TEST_OWNER_ID } from "./testDb";
 import type { db as Database } from "./client";
@@ -95,5 +95,29 @@ describe("SqliteTagRepository", () => {
 
     const found = await restaurants.findById(restaurant.id);
     expect(found?.tags.map((t) => t.id)).toEqual([tagB.id]);
+  });
+
+  it("updates, counts and deletes tags", async () => {
+    const db = createTestDb();
+    await seedTestOwner(db);
+    const tags = new SqliteTagRepository(db, async () => TEST_OWNER_ID);
+    const created = await tags.createTag("落ち着く", "custom", "cafe", "#8B5CF6");
+
+    const now = new Date().toISOString();
+    await db.insert(restaurants).values({
+      id: "r1", ownerId: TEST_OWNER_ID, name: "店1", searchName: "店1",
+      sourceType: "manual", desireLevel: 3, createdAt: now, updatedAt: now,
+    });
+    await tags.setRestaurantTags("r1", [created.id]);
+
+    const withCounts = await tags.listTagsWithCounts();
+    expect(withCounts.find((t) => t.id === created.id)?.restaurantCount).toBe(1);
+
+    const renamed = await tags.updateTag(created.id, { name: "しっとり" });
+    expect(renamed.name).toBe("しっとり");
+
+    await tags.deleteTag(created.id);
+    expect((await tags.listTags()).find((t) => t.id === created.id)).toBeUndefined();
+    expect(await db.select().from(restaurantTags)).toHaveLength(0);
   });
 });
