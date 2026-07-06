@@ -1,5 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
-import { StyleSheet, Switch, Text, View } from "react-native";
+import { router } from "expo-router";
+import { Pressable, StyleSheet, Switch, Text, View } from "react-native";
 
 import { useThemeMode } from "@/ui/ThemeContext";
 import { colors, themedStyles } from "@/ui/theme";
@@ -29,6 +30,11 @@ export default function SettingsScreen() {
       </View>
       <Text style={styles.section}>通知</Text>
       <Text style={styles.section}>データ</Text>
+      <Pressable style={styles.row} onPress={() => router.push("/organize" as never)}>
+        <Ionicons name="pricetags-outline" size={20} color={colors.sub} />
+        <Text style={styles.rowLabel}>ラベルの整理（ジャンル・エリア・タグ）</Text>
+        <Ionicons name="chevron-forward" size={16} color={colors.faint} />
+      </Pressable>
       <Text style={styles.section}>アカウント連携</Text>
       <Text style={styles.section}>アプリ情報</Text>
     </View>
