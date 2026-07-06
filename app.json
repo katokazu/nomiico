@@ -9,7 +9,7 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "bundleIdentifier": "com.katokazu.nomiico",
-      "icon": "./assets/expo.icon",
+      "icon": "./assets/images/ios-icon.png",
       "supportsTablet": false
     },
     "android": {
