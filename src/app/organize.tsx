@@ -34,7 +34,7 @@ export default function OrganizeScreen() {
             </Pressable>
           ))}
         </View>
-        <ScrollView contentContainerStyle={styles.body}>
+        <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.body}>
           {kind === "genre" && <GenreManager />}
           {kind === "area" && <AreaManager />}
           {kind === "tag" && <TagManager />}
