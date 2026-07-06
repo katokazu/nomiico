@@ -75,4 +75,21 @@ export class SqliteSettingsRepository implements SettingsRepository {
       .set({ notifPermissionStatus: status, updatedAt: nowIso() })
       .where(eq(userSettings.ownerId, ownerId));
   }
+
+  async hasSeededPresets(): Promise<boolean> {
+    const ownerId = await this.ownerId();
+    const [row] = await this.db
+      .select({ at: userSettings.presetsSeededAt })
+      .from(userSettings)
+      .where(eq(userSettings.ownerId, ownerId));
+    return !!row?.at;
+  }
+
+  async markPresetsSeeded(): Promise<void> {
+    const ownerId = await this.ownerId();
+    await this.db
+      .update(userSettings)
+      .set({ presetsSeededAt: nowIso() })
+      .where(eq(userSettings.ownerId, ownerId));
+  }
 }

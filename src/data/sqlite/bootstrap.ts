@@ -13,6 +13,11 @@ import { localSqliteRepository } from "./index";
 export async function bootstrapDatabase(): Promise<void> {
   await migrate(db, migrations);
   await getOwnerId();
-  await localSqliteRepository.tags.seedSystemTags();
-  await localSqliteRepository.genres.seedSystemGenres();
+  // 既定のuser_settings行を確実に作ってからマーカーを見る。
+  await localSqliteRepository.settings.getSettings();
+  if (!(await localSqliteRepository.settings.hasSeededPresets())) {
+    await localSqliteRepository.tags.seedSystemTags();
+    await localSqliteRepository.genres.seedSystemGenres();
+    await localSqliteRepository.settings.markPresetsSeeded();
+  }
 }

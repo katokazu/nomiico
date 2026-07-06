@@ -121,6 +121,10 @@ export interface SettingsRepository {
   getSettings(): Promise<UserSettings>;
   updateSettings(patch: Partial<UserSettings>): Promise<UserSettings>;
   setNotifPermission(status: NotifPermission): Promise<void>;
+  /** プリセット(システムタグ/ジャンル)を既にシード済みか。初回起動判定に使う。 */
+  hasSeededPresets(): Promise<boolean>;
+  /** プリセットのシード完了を記録する(以降は再シードしない)。 */
+  markPresetsSeeded(): Promise<void>;
 }
 
 export interface ImportRepository {

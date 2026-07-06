@@ -36,4 +36,14 @@ describe("SqliteSettingsRepository", () => {
 
     expect((await repo.getSettings()).notifPermissionStatus).toBe("granted");
   });
+
+  it("tracks preset seeding as a one-time marker", async () => {
+    const db = createTestDb();
+    await seedTestOwner(db);
+    const settings = new SqliteSettingsRepository(db, async () => TEST_OWNER_ID);
+    await settings.getSettings(); // 既定行を作る
+    expect(await settings.hasSeededPresets()).toBe(false);
+    await settings.markPresetsSeeded();
+    expect(await settings.hasSeededPresets()).toBe(true);
+  });
 });
