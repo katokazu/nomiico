@@ -84,6 +84,7 @@ function AppStack() {
           options={{ headerShown: true, title: "保存しました", presentation: "modal" }}
         />
         <Stack.Screen name="settings" options={{ headerShown: true, title: "設定" }} />
+        <Stack.Screen name="app-info" options={{ headerShown: true, title: "アプリ情報" }} />
         <Stack.Screen name="organize" options={{ headerShown: true, title: "ラベルの整理" }} />
         <Stack.Screen
           name="restaurant-form"

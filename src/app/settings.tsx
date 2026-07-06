@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
-import { Pressable, StyleSheet, Switch, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
 
 import { useThemeMode } from "@/ui/ThemeContext";
 import { colors, themedStyles } from "@/ui/theme";
@@ -10,13 +10,13 @@ import { colors, themedStyles } from "@/ui/theme";
  * ホーム右上の歯車から入る。閲覧履歴は独立タブに置く。
  *
  * TODO(実装): 通知(ON/OFF・時間帯・頻度)、データ(CSV取り込み・エクスポート)、
- * アカウント連携(MVPは将来プレースホルダのみ)、アプリ情報。
+ * アカウント連携(MVPは将来プレースホルダのみ)。
  */
 export default function SettingsScreen() {
   const { mode, setMode } = useThemeMode();
 
   return (
-    <View style={styles.container}>
+    <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.container}>
       <Text style={styles.section}>表示</Text>
       <View style={styles.row}>
         <Ionicons name="moon-outline" size={20} color={colors.sub} />
@@ -37,13 +37,18 @@ export default function SettingsScreen() {
       </Pressable>
       <Text style={styles.section}>アカウント連携</Text>
       <Text style={styles.section}>アプリ情報</Text>
-    </View>
+      <Pressable style={styles.row} onPress={() => router.push("/app-info" as never)}>
+        <Ionicons name="information-circle-outline" size={20} color={colors.sub} />
+        <Text style={styles.rowLabel}>アプリ情報</Text>
+        <Ionicons name="chevron-forward" size={16} color={colors.faint} />
+      </Pressable>
+    </ScrollView>
   );
 }
 
 const styles = themedStyles((c) =>
   StyleSheet.create({
-    container: { flex: 1, padding: 20, gap: 20 },
+    container: { padding: 20, gap: 20 },
     section: { fontSize: 16, fontWeight: "600", color: c.ink },
     row: {
       flexDirection: "row",
