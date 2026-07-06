@@ -1,4 +1,4 @@
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 
 import type { GenreRepository } from "@/data/repository";
 import type { Genre } from "@/domain/models";

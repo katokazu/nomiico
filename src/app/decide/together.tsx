@@ -126,6 +126,17 @@ export default function TogetherScreen() {
     setRouletteSpinning(false);
   };
 
+  /** 現時点の集計から勝者(同点なら複数)を求める。 */
+  const computeWinners = () => {
+    const winnerIds = tallyWinners(
+      candidates.map((candidate) => ({
+        restaurantId: candidate.id,
+        tally: tally[candidate.id] ?? 0,
+      })),
+    );
+    return candidates.filter((candidate) => winnerIds.includes(candidate.id));
+  };
+
   const toggleSelect = (restaurantId: string) => {
     setSelection((prev) => {
       if (prev.includes(restaurantId)) {
@@ -217,13 +228,7 @@ export default function TogetherScreen() {
   }
 
   if (rouletteSpinning && roulettePick) {
-    const winnerIds = tallyWinners(
-      candidates.map((candidate) => ({
-        restaurantId: candidate.id,
-        tally: tally[candidate.id] ?? 0,
-      })),
-    );
-    const winners = candidates.filter((candidate) => winnerIds.includes(candidate.id));
+    const winners = computeWinners();
     return (
       <RouletteSpinner
         candidates={winners}
@@ -233,13 +238,7 @@ export default function TogetherScreen() {
   }
 
   if (stage === "result") {
-    const winnerIds = tallyWinners(
-      candidates.map((candidate) => ({
-        restaurantId: candidate.id,
-        tally: tally[candidate.id] ?? 0,
-      })),
-    );
-    const winners = candidates.filter((candidate) => winnerIds.includes(candidate.id));
+    const winners = computeWinners();
     return (
       <ResultView
         variant={variant}
@@ -249,13 +248,7 @@ export default function TogetherScreen() {
         deciding={completeMutation.isPending}
         onDecide={(restaurantId) => completeMutation.mutate(restaurantId)}
         onRoulette={() => {
-          const winnerIds = tallyWinners(
-            candidates.map((candidate) => ({
-              restaurantId: candidate.id,
-              tally: tally[candidate.id] ?? 0,
-            })),
-          );
-          const winners = candidates.filter((candidate) => winnerIds.includes(candidate.id));
+          const winners = computeWinners();
           const pick = uniformPick(winners);
           setRoulettePick(pick);
           if (winners.length > 1) {

@@ -292,7 +292,7 @@ function HeroCard({
   onSkip: () => void;
 }) {
   const restaurant = pick.restaurant;
-  const areaText = [restaurant.areas.map((a) => a.name).join(" "), restaurant.nearestStation]
+  const areaText = [restaurant.areas.map((a) => a.name).join(" / "), restaurant.nearestStation]
     .filter(Boolean)
     .join(" / ");
 

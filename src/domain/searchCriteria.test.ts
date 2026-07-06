@@ -58,4 +58,11 @@ describe("searchCriteria", () => {
     );
     expect(describeCriteria({}, { tags: [], genres: [], areas: [] })).toBe("条件なし");
   });
+
+  it("skips an areaId that no longer resolves to a name", () => {
+    const areas: Area[] = [{ id: "a1", name: "渋谷", isSystem: true }];
+    expect(
+      describeCriteria({ areaIds: ["a1", "gone"] }, { tags: [], genres: [], areas }),
+    ).toBe("渋谷");
+  });
 });
