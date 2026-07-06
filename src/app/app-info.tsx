@@ -9,18 +9,12 @@ const expoConfig = Constants.expoConfig;
 
 const appName = expoConfig?.name ?? "nomiico";
 const appVersion = Constants.nativeApplicationVersion ?? expoConfig?.version ?? "0.1.0";
-const buildVersion = Constants.nativeBuildVersion ?? "未設定";
-const slug = expoConfig?.slug ?? "nomiico";
-const scheme = Array.isArray(expoConfig?.scheme)
-  ? expoConfig.scheme.join(", ")
-  : expoConfig?.scheme ?? "未設定";
-const iosBundleIdentifier = expoConfig?.ios?.bundleIdentifier ?? "未設定";
-const androidPackage = expoConfig?.android?.package ?? "未設定";
-const sdkVersion = expoConfig?.sdkVersion ?? "未設定";
+const appSummary = "保存したお店から、今日行く一店を決めるアプリ";
+const copyright = `Copyright (c) 2026 ${appName}.`;
 
 /**
  * 設定配下のアプリ情報画面。
- * app.json / native runtime から読める情報を表示し、利用者が問い合わせ時に確認しやすくする。
+ * 利用者向けに、説明・バージョン・コピーライトだけを表示する。
  */
 export default function AppInfoScreen() {
   return (
@@ -35,38 +29,15 @@ export default function AppInfoScreen() {
           <Text style={styles.appName} selectable>
             {appName}
           </Text>
-          <Text style={styles.appSummary}>保存したお店から、今日行く一店を決めるアプリ</Text>
+          <Text style={styles.appSummary}>{appSummary}</Text>
         </View>
       </View>
 
-      <InfoSection title="基本情報">
-        <InfoRow label="アプリ名" value={appName} />
+      <View style={styles.card}>
         <InfoRow label="バージョン" value={appVersion} />
-        <InfoRow label="ビルド" value={buildVersion} />
-        <InfoRow label="Expo SDK" value={sdkVersion} />
-      </InfoSection>
-
-      <InfoSection title="識別子">
-        <InfoRow label="Slug" value={slug} />
-        <InfoRow label="Scheme" value={scheme} />
-        <InfoRow label="iOS Bundle ID" value={iosBundleIdentifier} />
-        <InfoRow label="Android Package" value={androidPackage} />
-      </InfoSection>
-
-      <InfoSection title="データ">
-        <InfoRow label="保存先" value="端末内 SQLite" />
-        <InfoRow label="同期" value="ローカルファースト（将来同期に対応予定）" />
-      </InfoSection>
+        <InfoRow label="コピーライト" value={copyright} />
+      </View>
     </ScrollView>
-  );
-}
-
-function InfoSection({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <View style={styles.sectionGroup}>
-      <Text style={styles.sectionTitle}>{title}</Text>
-      <View style={styles.card}>{children}</View>
-    </View>
   );
 }
 
@@ -105,8 +76,6 @@ const styles = themedStyles((c) =>
     heroText: { flex: 1, gap: 4 },
     appName: { fontSize: 22, fontWeight: "800", color: c.ink },
     appSummary: { fontSize: 13, lineHeight: 18, color: c.sub },
-    sectionGroup: { gap: 8 },
-    sectionTitle: { fontSize: 13, fontWeight: "700", color: c.sub },
     card: {
       backgroundColor: c.surface,
       borderWidth: 1,
