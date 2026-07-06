@@ -1,8 +1,10 @@
 import { eq, inArray } from "drizzle-orm";
 
 import type {
+  Area,
   DecisionCandidate,
   DecisionSession,
+  Genre,
   Restaurant,
   Tag,
   UserSettings,
@@ -11,8 +13,12 @@ import type {
 
 import type { db as Database } from "./client";
 import {
+  areas,
   decisionCandidates,
   decisionSessions,
+  genres,
+  restaurantAreas,
+  restaurantGenres,
   restaurantTags,
   restaurants,
   tags,
@@ -27,6 +33,8 @@ import {
 
 type RestaurantRow = typeof restaurants.$inferSelect;
 type TagRow = typeof tags.$inferSelect;
+type GenreRow = typeof genres.$inferSelect;
+type AreaRow = typeof areas.$inferSelect;
 type VisitRow = typeof visits.$inferSelect;
 type UserSettingsRow = typeof userSettings.$inferSelect;
 type DecisionSessionRow = typeof decisionSessions.$inferSelect;
@@ -43,7 +51,32 @@ export function toTag(row: TagRow): Tag {
   };
 }
 
-export function toRestaurant(row: RestaurantRow, restaurantTagsList: Tag[]): Restaurant {
+export function toGenre(row: GenreRow): Genre {
+  return {
+    id: row.id,
+    name: row.name,
+    icon: row.icon ?? undefined,
+    color: row.color ?? undefined,
+    isSystem: row.isSystem === 1,
+  };
+}
+
+export function toArea(row: AreaRow): Area {
+  return {
+    id: row.id,
+    name: row.name,
+    icon: row.icon ?? undefined,
+    color: row.color ?? undefined,
+    isSystem: row.isSystem === 1,
+  };
+}
+
+export function toRestaurant(
+  row: RestaurantRow,
+  restaurantTagsList: Tag[],
+  restaurantGenresList: Genre[] = [],
+  restaurantAreasList: Area[] = [],
+): Restaurant {
   return {
     id: row.id,
     name: row.name,
@@ -52,8 +85,6 @@ export function toRestaurant(row: RestaurantRow, restaurantTagsList: Tag[]): Res
     sourceType: row.sourceType as Restaurant["sourceType"],
     normalizedUrl: row.normalizedUrl ?? undefined,
     thumbnailUrl: row.thumbnailUrl ?? undefined,
-    genre: row.genre ?? undefined,
-    area: row.area ?? undefined,
     nearestStation: row.nearestStation ?? undefined,
     address: row.address ?? undefined,
     priceRange: row.priceRange ?? undefined,
@@ -65,6 +96,8 @@ export function toRestaurant(row: RestaurantRow, restaurantTagsList: Tag[]): Res
     visited: row.visited === 1,
     visitCount: row.visitCount,
     archived: row.archived === 1,
+    genres: restaurantGenresList,
+    areas: restaurantAreasList,
     tags: restaurantTagsList,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
@@ -96,23 +129,81 @@ export async function loadTagsByRestaurantId(
   return grouped;
 }
 
+/** restaurant_genres/genresを1クエリでまとめて引き、restaurantId毎にグループ化する(N+1回避)。 */
+export async function loadGenresByRestaurantId(
+  db: typeof Database,
+  restaurantIds: string[],
+): Promise<Map<string, Genre[]>> {
+  const grouped = new Map<string, Genre[]>();
+  if (restaurantIds.length === 0) return grouped;
+  const rows = await db
+    .select({ restaurantId: restaurantGenres.restaurantId, genre: genres })
+    .from(restaurantGenres)
+    .innerJoin(genres, eq(restaurantGenres.genreId, genres.id))
+    .where(inArray(restaurantGenres.restaurantId, restaurantIds));
+  for (const row of rows) {
+    const list = grouped.get(row.restaurantId) ?? [];
+    list.push(toGenre(row.genre));
+    grouped.set(row.restaurantId, list);
+  }
+  return grouped;
+}
+
+/** restaurant_areas/areasを1クエリでまとめて引き、restaurantId毎にグループ化する(N+1回避)。 */
+export async function loadAreasByRestaurantId(
+  db: typeof Database,
+  restaurantIds: string[],
+): Promise<Map<string, Area[]>> {
+  const grouped = new Map<string, Area[]>();
+  if (restaurantIds.length === 0) return grouped;
+  const rows = await db
+    .select({ restaurantId: restaurantAreas.restaurantId, area: areas })
+    .from(restaurantAreas)
+    .innerJoin(areas, eq(restaurantAreas.areaId, areas.id))
+    .where(inArray(restaurantAreas.restaurantId, restaurantIds));
+  for (const row of rows) {
+    const list = grouped.get(row.restaurantId) ?? [];
+    list.push(toArea(row.area));
+    grouped.set(row.restaurantId, list);
+  }
+  return grouped;
+}
+
 export async function toRestaurantsWithTags(
   db: typeof Database,
   rows: RestaurantRow[],
 ): Promise<Restaurant[]> {
-  const tagsByRestaurant = await loadTagsByRestaurantId(
-    db,
-    rows.map((row) => row.id),
+  const ids = rows.map((row) => row.id);
+  const [tagsByRestaurant, genresByRestaurant, areasByRestaurant] = await Promise.all([
+    loadTagsByRestaurantId(db, ids),
+    loadGenresByRestaurantId(db, ids),
+    loadAreasByRestaurantId(db, ids),
+  ]);
+  return rows.map((row) =>
+    toRestaurant(
+      row,
+      tagsByRestaurant.get(row.id) ?? [],
+      genresByRestaurant.get(row.id) ?? [],
+      areasByRestaurant.get(row.id) ?? [],
+    ),
   );
-  return rows.map((row) => toRestaurant(row, tagsByRestaurant.get(row.id) ?? []));
 }
 
 export async function toRestaurantWithTags(
   db: typeof Database,
   row: RestaurantRow,
 ): Promise<Restaurant> {
-  const tagsByRestaurant = await loadTagsByRestaurantId(db, [row.id]);
-  return toRestaurant(row, tagsByRestaurant.get(row.id) ?? []);
+  const [tags, genresMap, areasMap] = await Promise.all([
+    loadTagsByRestaurantId(db, [row.id]),
+    loadGenresByRestaurantId(db, [row.id]),
+    loadAreasByRestaurantId(db, [row.id]),
+  ]);
+  return toRestaurant(
+    row,
+    tags.get(row.id) ?? [],
+    genresMap.get(row.id) ?? [],
+    areasMap.get(row.id) ?? [],
+  );
 }
 
 export function toVisit(row: VisitRow): Visit {
