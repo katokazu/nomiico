@@ -1,7 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   Pressable,
   ScrollView,
@@ -31,6 +31,7 @@ import { Button } from "@/ui/Button";
 import { CandidateFilterForm } from "@/ui/CandidateFilterForm";
 import { RestaurantImage } from "@/ui/RestaurantImage";
 import { RatingBadges, RatingSummaryRows, StatusIcons } from "@/ui/RestaurantIndicators";
+import { RouletteSpinner } from "@/ui/RouletteSpinner";
 import { TagChip } from "@/ui/TagChip";
 
 /**
@@ -336,74 +337,6 @@ function FinalistsView({
 /** 左右フリックの確定しきい値(px)。これ未満でも速いフリング(velocity)なら確定する。 */
 const SWIPE_DISTANCE_THRESHOLD = 110;
 const SWIPE_VELOCITY_THRESHOLD = 800;
-const ROULETTE_START_DELAY_MS = 60;
-const ROULETTE_DECELERATION = 1.18;
-const ROULETTE_END_DELAY_MS = 360;
-
-/**
- * スワイプ後の最終候補ルーレット演出。ガチャ同様に候補カードを高速で切り替え、
- * 徐々に減速してから確定処理へ進める。結果自体は演出前に確定済み。
- */
-function RouletteSpinner({
-  candidates,
-  onDone,
-}: {
-  candidates: Restaurant[];
-  onDone: () => void;
-}) {
-  const [index, setIndex] = useState(0);
-
-  useEffect(() => {
-    let cancelled = false;
-    let delay = ROULETTE_START_DELAY_MS;
-    let timer: ReturnType<typeof setTimeout>;
-
-    const tick = () => {
-      if (cancelled) {
-        return;
-      }
-      delay = delay * ROULETTE_DECELERATION;
-      if (delay >= ROULETTE_END_DELAY_MS) {
-        onDone();
-        return;
-      }
-      setIndex((current) => (current + 1) % candidates.length);
-      timer = setTimeout(tick, delay);
-    };
-
-    timer = setTimeout(tick, delay);
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-    // 演出はマウント時に1回だけ回す(ルーレット中しか描画されないため毎回再マウントされる)。
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const restaurant = candidates[index % candidates.length];
-
-  return (
-    <View style={styles.rouletteContainer}>
-      <Text style={styles.rouletteTitle}>ルーレット中…</Text>
-      <View style={[styles.rouletteCard, restaurant.hallOfFame && styles.rowHof]}>
-        <RestaurantImage
-          uri={restaurant.thumbnailUrl}
-          style={styles.rouletteImage}
-          iconSize={44}
-        />
-        <View style={styles.rouletteBody}>
-          <Text style={styles.rouletteName} numberOfLines={1}>
-            {restaurant.name}
-          </Text>
-          {restaurant.genres.length > 0 && (
-            <Text style={styles.rouletteGenre}>{restaurant.genres[0].name}</Text>
-          )}
-        </View>
-      </View>
-      <Text style={styles.rouletteHint}>{candidates.length}店から選んでいます</Text>
-    </View>
-  );
-}
 
 /**
  * マッチングアプリ風のカード山。最前面の1枚だけ左右フリックで振り分けられ、
@@ -672,22 +605,5 @@ const styles = themedStyles((c) =>
     finalistName: { fontSize: 16, fontWeight: "700", flexShrink: 1, color: c.ink },
     finalistMeta: { fontSize: 12, color: c.sub },
     rowHof: { ...hofSurface(c) },
-    rouletteContainer: { flex: 1, padding: 20, gap: 16, justifyContent: "center" },
-    rouletteTitle: { fontSize: 22, fontWeight: "800", textAlign: "center", color: c.ink },
-    rouletteCard: {
-      backgroundColor: c.surface,
-      borderRadius: 20,
-      overflow: "hidden",
-      shadowColor: "#000000",
-      shadowOpacity: 0.12,
-      shadowRadius: 16,
-      shadowOffset: { width: 0, height: 8 },
-      elevation: 4,
-    },
-    rouletteImage: { height: 150, width: "100%" },
-    rouletteBody: { padding: 18, gap: 4, alignItems: "center" },
-    rouletteName: { fontSize: 22, fontWeight: "800", color: c.ink },
-    rouletteGenre: { fontSize: 13, color: c.sub },
-    rouletteHint: { fontSize: 13, color: c.faint, textAlign: "center" },
   }),
 );
