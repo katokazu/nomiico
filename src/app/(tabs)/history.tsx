@@ -92,7 +92,9 @@ function HistoryRow({
   removing: boolean;
 }) {
   const restaurant = entry.restaurant;
-  const meta = [restaurant.genre, restaurant.area].filter(Boolean).join(" / ");
+  const meta = [...restaurant.genres.map((g) => g.name), ...restaurant.areas.map((a) => a.name)]
+    .filter(Boolean)
+    .join(" / ");
 
   return (
     <Pressable

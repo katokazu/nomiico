@@ -292,10 +292,13 @@ function HeroCard({
   onSkip: () => void;
 }) {
   const restaurant = pick.restaurant;
-  const areaText = [restaurant.area, restaurant.nearestStation].filter(Boolean).join(" / ");
+  const areaText = [restaurant.areas.map((a) => a.name).join(" "), restaurant.nearestStation]
+    .filter(Boolean)
+    .join(" / ");
 
   const facts: [string, ReactNode][] = [];
-  if (restaurant.genre) facts.push(["ジャンル", restaurant.genre]);
+  if (restaurant.genres.length > 0)
+    facts.push(["ジャンル", restaurant.genres.map((g) => g.name).join(" / ")]);
   if (areaText) facts.push(["エリア", areaText]);
   if (restaurant.priceRange) facts.push(["予算", restaurant.priceRange]);
   facts.push([
@@ -331,8 +334,8 @@ function HeroCard({
         <View style={styles.heroOverlay}>
           {desireBadge}
           <Text style={styles.heroName}>{restaurant.name}</Text>
-          {!!restaurant.genre && !restaurant.thumbnailUrl && (
-            <Text style={styles.heroGenre}>{restaurant.genre}</Text>
+          {restaurant.genres.length > 0 && !restaurant.thumbnailUrl && (
+            <Text style={styles.heroGenre}>{restaurant.genres.map((g) => g.name).join(" / ")}</Text>
           )}
         </View>
       </View>

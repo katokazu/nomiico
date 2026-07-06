@@ -292,7 +292,11 @@ function FinalistsView({
       <Button label="ルーレットで決める" onPress={onRoulette} disabled={deciding} />
       <Text style={styles.body}>店名をタップして、そのまま決めることもできます。</Text>
       {kept.map((restaurant) => {
-        const meta = [restaurant.genre, restaurant.area, restaurant.priceRange]
+        const meta = [
+          ...restaurant.genres.map((g) => g.name),
+          ...restaurant.areas.map((a) => a.name),
+          restaurant.priceRange,
+        ]
           .filter(Boolean)
           .join(" / ");
         return (
@@ -391,7 +395,9 @@ function RouletteSpinner({
           <Text style={styles.rouletteName} numberOfLines={1}>
             {restaurant.name}
           </Text>
-          {!!restaurant.genre && <Text style={styles.rouletteGenre}>{restaurant.genre}</Text>}
+          {restaurant.genres.length > 0 && (
+            <Text style={styles.rouletteGenre}>{restaurant.genres[0].name}</Text>
+          )}
         </View>
       </View>
       <Text style={styles.rouletteHint}>{candidates.length}店から選んでいます</Text>
@@ -493,7 +499,12 @@ function SwipeableCard({
 
 /** 縦長カードの中身。写真が残り高さいっぱいに広がるマッチングアプリ風レイアウト。 */
 function SwipeCardContent({ restaurant }: { restaurant: Restaurant }) {
-  const meta = [restaurant.genre, restaurant.area, restaurant.nearestStation, restaurant.priceRange]
+  const meta = [
+    ...restaurant.genres.map((g) => g.name),
+    ...restaurant.areas.map((a) => a.name),
+    restaurant.nearestStation,
+    restaurant.priceRange,
+  ]
     .filter(Boolean)
     .join(" / ");
 
@@ -521,7 +532,12 @@ function SwipeCardContent({ restaurant }: { restaurant: Restaurant }) {
 
 /** カードのタップで表示専用の店舗プレビューを開く。振り分けは下のボタンで行う。 */
 function RestaurantCard({ restaurant }: { restaurant: Restaurant }) {
-  const meta = [restaurant.genre, restaurant.area, restaurant.nearestStation, restaurant.priceRange]
+  const meta = [
+    ...restaurant.genres.map((g) => g.name),
+    ...restaurant.areas.map((a) => a.name),
+    restaurant.nearestStation,
+    restaurant.priceRange,
+  ]
     .filter(Boolean)
     .join(" / ");
 

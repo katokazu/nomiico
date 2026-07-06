@@ -140,7 +140,9 @@ function VisitFormBody({
         <View style={styles.header}>
           <Text style={styles.eyebrow}>{existing ? "記録を編集" : "行った記録"}</Text>
           <Text style={styles.title}>{restaurant?.name ?? "お店"}</Text>
-          {!!restaurant?.area && <Text style={styles.meta}>{restaurant.area}</Text>}
+          {!!restaurant?.areas.length && (
+            <Text style={styles.meta}>{restaurant.areas.map((a) => a.name).join(" / ")}</Text>
+          )}
         </View>
 
         <View style={styles.field}>

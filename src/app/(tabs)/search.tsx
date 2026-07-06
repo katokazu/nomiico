@@ -76,6 +76,14 @@ export default function SearchScreen() {
     queryKey: ["tags"],
     queryFn: () => localSqliteRepository.tags.listTags(),
   });
+  const { data: genreMaster } = useQuery({
+    queryKey: ["genres"],
+    queryFn: () => localSqliteRepository.genres.listGenres(),
+  });
+  const { data: areaMaster } = useQuery({
+    queryKey: ["areas"],
+    queryFn: () => localSqliteRepository.areas.listAreas(),
+  });
 
   const addHistoryMutation = useMutation({
     mutationFn: (target: RestaurantSearchCriteria) =>
@@ -196,8 +204,15 @@ export default function SearchScreen() {
     setDetailCriteria((current) => normalizeCriteria({ ...current, ...patch }));
 
   const activeDetailChips = useMemo(
-    () => buildDetailChips(detailCriteria, tags ?? [], removeDetailCondition),
-    [detailCriteria, tags],
+    () =>
+      buildDetailChips(
+        detailCriteria,
+        tags ?? [],
+        genreMaster ?? [],
+        areaMaster ?? [],
+        removeDetailCondition,
+      ),
+    [detailCriteria, tags, genreMaster, areaMaster],
   );
 
   const confirmDeleteFavorite = (favorite: SavedSearch) =>
@@ -262,7 +277,14 @@ export default function SearchScreen() {
         <SavedSearchStrip
           label="お気に入り条件"
           items={favorites!}
-          buildLabel={(item) => item.name ?? describeCriteria(item.criteria, tags ?? [])}
+          buildLabel={(item) =>
+            item.name ??
+            describeCriteria(item.criteria, {
+              tags: tags ?? [],
+              genres: genreMaster ?? [],
+              areas: areaMaster ?? [],
+            })
+          }
           icon="star"
           iconColor={colors.star}
           onPressItem={applySaved}
@@ -275,7 +297,13 @@ export default function SearchScreen() {
         <SavedSearchStrip
           label="検索履歴"
           items={history!}
-          buildLabel={(item) => describeCriteria(item.criteria, tags ?? [])}
+          buildLabel={(item) =>
+            describeCriteria(item.criteria, {
+              tags: tags ?? [],
+              genres: genreMaster ?? [],
+              areas: areaMaster ?? [],
+            })
+          }
           icon="time-outline"
           iconColor={colors.sub}
           onPressItem={applySaved}
@@ -382,7 +410,13 @@ export default function SearchScreen() {
         <View style={styles.favoriteBackdrop}>
           <View style={styles.favoriteCard}>
             <Text style={styles.favoriteTitle}>お気に入り条件として保存</Text>
-            <Text style={styles.favoriteCriteria}>{describeCriteria(criteria, tags ?? [])}</Text>
+            <Text style={styles.favoriteCriteria}>
+              {describeCriteria(criteria, {
+                tags: tags ?? [],
+                genres: genreMaster ?? [],
+                areas: areaMaster ?? [],
+              })}
+            </Text>
             <TextInput
               style={styles.favoriteInput}
               value={favoriteNameInput ?? ""}
@@ -558,18 +592,32 @@ interface DetailChip {
 function buildDetailChips(
   criteria: RestaurantSearchCriteria,
   tags: { id: string; name: string }[],
+  genreMaster: { id: string; name: string }[],
+  areaMaster: { id: string; name: string }[],
   remove: (patch: Partial<RestaurantSearchCriteria>) => void,
 ): DetailChip[] {
   const chips: DetailChip[] = [];
-  if (criteria.area) {
-    chips.push({ key: "area", label: criteria.area, onRemove: () => remove({ area: undefined }) });
+  for (const areaId of criteria.areaIds ?? []) {
+    const name = areaMaster.find((a) => a.id === areaId)?.name;
+    if (name) {
+      chips.push({
+        key: `area-${areaId}`,
+        label: name,
+        onRemove: () =>
+          remove({ areaIds: (criteria.areaIds ?? []).filter((id) => id !== areaId) }),
+      });
+    }
   }
-  if (criteria.genre) {
-    chips.push({
-      key: "genre",
-      label: criteria.genre,
-      onRemove: () => remove({ genre: undefined }),
-    });
+  for (const genreId of criteria.genreIds ?? []) {
+    const name = genreMaster.find((g) => g.id === genreId)?.name;
+    if (name) {
+      chips.push({
+        key: `genre-${genreId}`,
+        label: name,
+        onRemove: () =>
+          remove({ genreIds: (criteria.genreIds ?? []).filter((id) => id !== genreId) }),
+      });
+    }
   }
   for (const tagId of criteria.tagIds ?? []) {
     const tag = tags.find((candidate) => candidate.id === tagId);

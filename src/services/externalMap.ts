@@ -8,7 +8,7 @@ import { detectSourceType } from "@/domain/urlNormalize";
  * 開いてよいのはhttp/httpsのみ (docs/standards/security.md)。
  */
 export function buildExternalMapUrl(
-  restaurant: Pick<Restaurant, "name" | "area" | "nearestStation" | "sourceUrl" | "extraUrls">,
+  restaurant: Pick<Restaurant, "name" | "areas" | "nearestStation" | "sourceUrl" | "extraUrls">,
 ): string {
   const registeredUrls = [restaurant.sourceUrl, ...(restaurant.extraUrls ?? [])];
   for (const url of registeredUrls) {
@@ -17,7 +17,7 @@ export function buildExternalMapUrl(
       return sourceMapUrl;
     }
   }
-  const query = [restaurant.name, restaurant.area ?? restaurant.nearestStation]
+  const query = [restaurant.name, restaurant.areas[0]?.name ?? restaurant.nearestStation]
     .filter(Boolean)
     .join(" ");
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;

@@ -410,7 +410,11 @@ function CandidateRow({
   tallyUnit: string;
   onPress: () => void;
 }) {
-  const meta = [restaurant.genre, restaurant.area, restaurant.priceRange]
+  const meta = [
+    ...restaurant.genres.map((g) => g.name),
+    ...restaurant.areas.map((a) => a.name),
+    restaurant.priceRange,
+  ]
     .filter(Boolean)
     .join(" / ");
 

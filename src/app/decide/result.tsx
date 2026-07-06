@@ -37,8 +37,8 @@ export default function DecideResultScreen() {
   }
 
   const meta = [
-    restaurant.genre,
-    restaurant.area,
+    ...restaurant.genres.map((g) => g.name),
+    ...restaurant.areas.map((a) => a.name),
     restaurant.nearestStation,
     priceRangeLabel(restaurant.priceRange),
   ]

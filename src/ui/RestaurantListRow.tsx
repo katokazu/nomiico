@@ -28,7 +28,9 @@ export function RestaurantListRow({
   onToggleSelect?: (id: string) => void;
 }) {
   const queryClient = useQueryClient();
-  const meta = [restaurant.genre, restaurant.area].filter(Boolean).join(" / ");
+  const meta = [...restaurant.genres.map((g) => g.name), ...restaurant.areas.map((a) => a.name)]
+    .filter(Boolean)
+    .join(" / ");
 
   const deleteMutation = useMutation({
     mutationFn: () => localSqliteRepository.restaurants.delete(restaurant.id),

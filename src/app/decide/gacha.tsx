@@ -259,7 +259,9 @@ function GachaSpinner({
           <Text style={styles.spinnerName} numberOfLines={1}>
             {restaurant.name}
           </Text>
-          {!!restaurant.genre && <Text style={styles.spinnerGenre}>{restaurant.genre}</Text>}
+          {restaurant.genres.length > 0 && (
+            <Text style={styles.spinnerGenre}>{restaurant.genres[0].name}</Text>
+          )}
         </View>
       </View>
       <Text style={styles.spinnerHint}>{candidates.length}店から選んでいます</Text>
@@ -287,7 +289,12 @@ function SingleResultView({
   onBack: () => void;
 }) {
   const restaurant = pick.restaurant;
-  const meta = [restaurant.genre, restaurant.area, restaurant.nearestStation, restaurant.priceRange]
+  const meta = [
+    ...restaurant.genres.map((g) => g.name),
+    ...restaurant.areas.map((a) => a.name),
+    restaurant.nearestStation,
+    restaurant.priceRange,
+  ]
     .filter(Boolean)
     .join(" / ");
   const reasons = buildSuggestionReasons(pick, new Date());
@@ -362,7 +369,11 @@ function TripleResultView({
       <Text style={styles.tripleLead}>この{picks.length}店から選んでください</Text>
       {picks.map((pick) => {
         const restaurant = pick.restaurant;
-        const meta = [restaurant.genre, restaurant.area, restaurant.priceRange]
+        const meta = [
+          ...restaurant.genres.map((g) => g.name),
+          ...restaurant.areas.map((a) => a.name),
+          restaurant.priceRange,
+        ]
           .filter(Boolean)
           .join(" / ");
         return (

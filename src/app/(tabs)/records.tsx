@@ -261,7 +261,9 @@ function VisitCard({
           <Text style={styles.name}>{restaurant?.name ?? "削除されたお店"}</Text>
           {!!restaurant && (
             <Text style={styles.meta}>
-              {[restaurant.genre, restaurant.area].filter(Boolean).join(" / ")}
+              {[...restaurant.genres.map((g) => g.name), ...restaurant.areas.map((a) => a.name)]
+                .filter(Boolean)
+                .join(" / ")}
             </Text>
           )}
         </View>
