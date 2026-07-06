@@ -1,7 +1,20 @@
 import { Ionicons } from "@expo/vector-icons";
+import { useMutation } from "@tanstack/react-query";
 import { router } from "expo-router";
-import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
+import { useState } from "react";
+import {
+  Alert,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
 
+import { submitFeedback } from "@/services/contact";
+import { Button } from "@/ui/Button";
 import { useThemeMode } from "@/ui/ThemeContext";
 import { colors, themedStyles } from "@/ui/theme";
 
@@ -14,6 +27,20 @@ import { colors, themedStyles } from "@/ui/theme";
  */
 export default function SettingsScreen() {
   const { mode, setMode } = useThemeMode();
+  const [feedback, setFeedback] = useState("");
+
+  const feedbackMutation = useMutation({
+    mutationFn: () => submitFeedback({ message: feedback }),
+    onSuccess: () => {
+      setFeedback("");
+      Alert.alert("送信しました", "フィードバックありがとうございます。");
+    },
+    onError: () => {
+      Alert.alert("送信できませんでした", "通信状況を確認して、もう一度お試しください。");
+    },
+  });
+
+  const canSendFeedback = feedback.trim().length > 0 && !feedbackMutation.isPending;
 
   return (
     <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.container}>
@@ -36,6 +63,33 @@ export default function SettingsScreen() {
         <Ionicons name="chevron-forward" size={16} color={colors.faint} />
       </Pressable>
       <Text style={styles.section}>アカウント連携</Text>
+      <Text style={styles.section}>管理</Text>
+      <View style={styles.feedbackBox}>
+        <View style={styles.feedbackHeader}>
+          <Ionicons name="chatbubble-ellipses-outline" size={20} color={colors.sub} />
+          <Text style={styles.feedbackTitle}>フィードバック</Text>
+        </View>
+        <TextInput
+          style={styles.feedbackInput}
+          value={feedback}
+          onChangeText={setFeedback}
+          placeholder="気づいたことを短く送る"
+          placeholderTextColor={colors.faint}
+          multiline
+          textAlignVertical="top"
+        />
+        <Button
+          label={feedbackMutation.isPending ? "送信中..." : "送信する"}
+          icon="send-outline"
+          onPress={() => feedbackMutation.mutate()}
+          disabled={!canSendFeedback}
+        />
+      </View>
+      <Pressable style={styles.row} onPress={() => router.push("/contact" as never)}>
+        <Ionicons name="mail-outline" size={20} color={colors.sub} />
+        <Text style={styles.rowLabel}>ご意見・ご要望</Text>
+        <Ionicons name="chevron-forward" size={16} color={colors.faint} />
+      </Pressable>
       <Text style={styles.section}>アプリ情報</Text>
       <Pressable style={styles.row} onPress={() => router.push("/app-info" as never)}>
         <Ionicons name="information-circle-outline" size={20} color={colors.sub} />
@@ -62,5 +116,26 @@ const styles = themedStyles((c) =>
       paddingVertical: 14,
     },
     rowLabel: { flex: 1, fontSize: 15, fontWeight: "600", color: c.ink },
+    feedbackBox: {
+      gap: 12,
+      backgroundColor: c.surface,
+      borderWidth: 1,
+      borderColor: c.border,
+      borderRadius: 12,
+      padding: 14,
+    },
+    feedbackHeader: { flexDirection: "row", alignItems: "center", gap: 10 },
+    feedbackTitle: { fontSize: 15, fontWeight: "700", color: c.ink },
+    feedbackInput: {
+      minHeight: 96,
+      borderWidth: 1,
+      borderColor: c.border,
+      borderRadius: 10,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      fontSize: 15,
+      color: c.ink,
+      backgroundColor: c.surfaceAlt,
+    },
   }),
 );
