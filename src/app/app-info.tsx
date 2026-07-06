@@ -1,7 +1,6 @@
-import { Ionicons } from "@expo/vector-icons";
 import Constants from "expo-constants";
 import { Stack } from "expo-router";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { Image, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { colors, themedStyles } from "@/ui/theme";
 
@@ -22,9 +21,11 @@ export default function AppInfoScreen() {
       <Stack.Screen options={{ title: "アプリ情報" }} />
 
       <View style={styles.hero}>
-        <View style={styles.iconCircle}>
-          <Ionicons name="restaurant-outline" size={30} color={colors.onPrimary} />
-        </View>
+        <Image
+          source={require("../../assets/images/icon.png")}
+          style={styles.appIcon}
+          resizeMode="cover"
+        />
         <View style={styles.heroText}>
           <Text style={styles.appName} selectable>
             {appName}
@@ -65,13 +66,12 @@ const styles = themedStyles((c) =>
       borderRadius: 14,
       padding: 16,
     },
-    iconCircle: {
+    appIcon: {
       width: 56,
       height: 56,
       borderRadius: 18,
-      alignItems: "center",
-      justifyContent: "center",
-      backgroundColor: c.primary,
+      borderWidth: 1,
+      borderColor: c.border,
     },
     heroText: { flex: 1, gap: 4 },
     appName: { fontSize: 22, fontWeight: "800", color: c.ink },
