@@ -68,8 +68,6 @@ export const restaurants = sqliteTable(
     extraUrls: text("extra_urls"), // 2件目以降のURL(JSON配列)。1件目はsource_url
 
     thumbnailUrl: text("thumbnail_url"),
-    genre: text("genre"),
-    area: text("area"),
     nearestStation: text("nearest_station"),
     address: text("address"),
     priceRange: text("price_range"),
@@ -112,8 +110,6 @@ export const restaurants = sqliteTable(
       table.archived,
       table.searchName,
     ),
-    index("idx_restaurants_owner_archived_area").on(table.ownerId, table.archived, table.area),
-    index("idx_restaurants_owner_archived_genre").on(table.ownerId, table.archived, table.genre),
     index("idx_restaurants_owner_archived_hof").on(
       table.ownerId,
       table.archived,
@@ -176,6 +172,54 @@ export const genres = sqliteTable(
     createdAt: text("created_at").notNull(),
   },
   (table) => [uniqueIndex("uq_genres_owner_name").on(table.ownerId, table.name)],
+);
+
+export const areas = sqliteTable(
+  "areas",
+  {
+    id: text("id").primaryKey(),
+    ownerId: text("owner_id")
+      .notNull()
+      .references(() => appUser.id),
+    name: text("name").notNull(),
+    icon: text("icon"),
+    color: text("color"),
+    isSystem: integer("is_system").notNull().default(0),
+    createdAt: text("created_at").notNull(),
+  },
+  (table) => [uniqueIndex("uq_areas_owner_name").on(table.ownerId, table.name)],
+);
+
+export const restaurantGenres = sqliteTable(
+  "restaurant_genres",
+  {
+    restaurantId: text("restaurant_id")
+      .notNull()
+      .references(() => restaurants.id, { onDelete: "cascade" }),
+    genreId: text("genre_id")
+      .notNull()
+      .references(() => genres.id, { onDelete: "cascade" }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.restaurantId, table.genreId] }),
+    index("idx_restaurant_genres_genre").on(table.genreId),
+  ],
+);
+
+export const restaurantAreas = sqliteTable(
+  "restaurant_areas",
+  {
+    restaurantId: text("restaurant_id")
+      .notNull()
+      .references(() => restaurants.id, { onDelete: "cascade" }),
+    areaId: text("area_id")
+      .notNull()
+      .references(() => areas.id, { onDelete: "cascade" }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.restaurantId, table.areaId] }),
+    index("idx_restaurant_areas_area").on(table.areaId),
+  ],
 );
 
 export const restaurantTags = sqliteTable(

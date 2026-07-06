@@ -45,6 +45,15 @@ export interface Genre {
   isSystem: boolean;
 }
 
+/** エリアマスタ。タグ/ジャンルと同じくマスタ+多対多で店舗に紐づく。 */
+export interface Area {
+  id: string;
+  name: string;
+  icon?: string; // Ioniconsのアイコン名(タグと同じプリセット)
+  color?: string; // 表示色(HEX)
+  isSystem: boolean;
+}
+
 export interface Restaurant {
   id: string;
   name: string;
@@ -53,8 +62,6 @@ export interface Restaurant {
   sourceType: SourceType;
   normalizedUrl?: string;
   thumbnailUrl?: string;
-  genre?: string;
-  area?: string;
   nearestStation?: string;
   address?: string;
   priceRange?: string; // 固定選択の上限値文字列(domain/priceRange.ts)。旧データは自由文字列
@@ -66,6 +73,8 @@ export interface Restaurant {
   visited: boolean;
   visitCount: number;
   archived: boolean;
+  genres: Genre[];
+  areas: Area[];
   tags: Tag[];
   createdAt: string; // UTC ISO8601
   updatedAt: string;
@@ -96,14 +105,9 @@ export interface CandidateQueryOptions {
   orderBy?: "decisionPrefilter";
 }
 
-export interface CandidateFilterOptions {
-  areas: string[];
-  genres: string[];
-}
-
 export interface CandidateFilter {
-  area?: string;
-  genre?: string;
+  areaIds?: string[];
+  genreIds?: string[];
   people?: number;
   scene?: string;
   budgetMax?: number;
@@ -126,8 +130,8 @@ export interface CandidateFilter {
  */
 export interface RestaurantSearchCriteria {
   nameQuery?: string; // 店名の部分一致
-  area?: string;
-  genre?: string;
+  areaIds?: string[];
+  genreIds?: string[];
   budgetMax?: number;
   tagIds?: string[]; // シーン等のタグ(いずれかを持つ)
   excludeVisited?: boolean;
