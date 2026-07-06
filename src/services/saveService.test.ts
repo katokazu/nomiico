@@ -1,8 +1,10 @@
 import { SqliteRestaurantRepository } from "@/data/sqlite/restaurantRepository";
 import { createTestDb, seedTestOwner, TEST_OWNER_ID } from "@/data/sqlite/testDb";
 import type { db as Database } from "@/data/sqlite/client";
+import type { Restaurant } from "@/domain/models";
 
 import { ValidationError, saveFromShareIntent, saveManual, updateManual } from "./saveService";
+import { fetchOgp } from "./ogp";
 
 jest.mock("./ogp", () => ({
   fetchOgp: jest.fn().mockResolvedValue(null),
@@ -69,6 +71,31 @@ describe("saveManual", () => {
 
     expect(restaurant.sourceType).toBe("screenshot");
     expect(restaurant.thumbnailUrl).toBe("file:///tmp/photo.jpg");
+  });
+
+  it("notifies when OGP fills a thumbnail after manual url save", async () => {
+    const repo = await makeRepo();
+    jest.mocked(fetchOgp).mockResolvedValueOnce({
+      title: "OGPタイトル",
+      imageUrl: "https://example.com/ogp.jpg",
+      raw: "{}",
+    });
+
+    const ogpUpdated = new Promise<Restaurant>((resolve) => {
+      void saveManual(
+        repo,
+        {
+          name: "町中華",
+          sourceUrls: ["https://example.com/shop"],
+        },
+        { onOgpUpdated: resolve },
+      );
+    });
+
+    const restaurant = await ogpUpdated;
+
+    expect(restaurant.name).toBe("町中華");
+    expect(restaurant.thumbnailUrl).toBe("https://example.com/ogp.jpg");
   });
 });
 

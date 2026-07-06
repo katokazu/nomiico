@@ -53,6 +53,17 @@ function extractMetaTags(html: string): Record<string, string> {
   return tags;
 }
 
+function resolveMaybeRelativeUrl(value: string | undefined, baseUrl: string): string | undefined {
+  if (!value) {
+    return undefined;
+  }
+  try {
+    return new URL(value, baseUrl).toString();
+  } catch {
+    return undefined;
+  }
+}
+
 /** 取得失敗はnullを返す。呼出側はエラーにせず暫定値を維持する(正常系)。 */
 export async function fetchOgp(sourceUrl: string): Promise<OgpResult | null> {
   let url: URL;
@@ -85,7 +96,7 @@ export async function fetchOgp(sourceUrl: string): Promise<OgpResult | null> {
 
     return {
       title: meta["og:title"],
-      imageUrl: meta["og:image"],
+      imageUrl: resolveMaybeRelativeUrl(meta["og:image"], response.url || url.toString()),
       siteName: meta["og:site_name"],
       description: meta["og:description"],
       raw: JSON.stringify(meta),

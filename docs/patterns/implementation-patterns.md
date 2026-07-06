@@ -87,8 +87,11 @@ src/
 - 保存は 2 段階: ①即時 INSERT（暫定値）→ ②バックグラウンドで OGP 取得 → 後追い UPDATE（[save-flow](../specs/save-flow.md)）。
 - OGP 取得はセキュリティ制約（URL allowlist / サイズ・タイムアウト上限 / プライベート IP 拒否）を `ogp.ts` に集約（[security](../standards/security.md)）。
 - 取得失敗はエラーにせず黙って暫定値維持。
-- アプリ内登録入口は `カメラ撮影` / `保存済み画像` / `シンプル新規追加` の 3 つ。画像起点は画像 URI を
+- アプリ内登録入口は `カメラ撮影` / `保存済み画像` / `Webで探して登録` / `シンプル新規追加` の 4 つ。画像起点は画像 URI を
   `restaurant-form` へ渡し、フォーム保存時に `source_type = screenshot` / `thumbnail_url` 付きで作成する。
+- `Webで探して登録` は `restaurant-form?startWebSearch=1` で同じフォームを開き、フォーム内の WebView 検索モードで
+  Google Maps 検索または食べログ検索からユーザーが選んだ現在 URL を URL 欄へ反映する。外部サイト本文の
+  自動スクレイピングは行わず、保存後の OGP 取得のみ既存制約でベストエフォート実行する。
 - 登録フォームのシーンは `situation` タグを複数選択し、保存時に `restaurant_tags` を付け替える。
 - ホームと保存タブの登録入口は `src/ui/RestaurantRegistrationActions.tsx` を共用する。
 - 登録フォームの自由タグは既存タグからの複数選択 + `custom` タグ追加で扱う。タグの `icon` は任意で、表示時は

@@ -28,6 +28,14 @@ export default function SaveCompleteScreen() {
         webUrl: intent.webUrl,
         text: intent.text,
         files: intent.files?.map((file) => ({ path: file.path })) ?? null,
+      }, {
+        onOgpUpdated: (restaurant) => {
+          setResult((prev) =>
+            prev && prev.restaurant.id === restaurant.id ? { ...prev, restaurant } : prev,
+          );
+          queryClient.invalidateQueries({ queryKey: ["restaurants"] });
+          queryClient.invalidateQueries({ queryKey: ["restaurant", restaurant.id] });
+        },
       }),
     onSuccess: (data) => {
       setResult(data);
