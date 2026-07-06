@@ -1,4 +1,5 @@
 import { SqliteGenreRepository } from "./genreRepository";
+import { restaurants, restaurantGenres } from "./schema";
 import { createTestDb, seedTestOwner, TEST_OWNER_ID } from "./testDb";
 import type { db as Database } from "./client";
 
@@ -50,5 +51,30 @@ describe("SqliteGenreRepository", () => {
     const genres = await makeRepo();
     await genres.createGenre("イタリアン");
     await expect(genres.createGenre("イタリアン")).rejects.toThrow();
+  });
+
+  it("updates, counts and deletes with M2M links", async () => {
+    const db: typeof Database = createTestDb();
+    await seedTestOwner(db);
+    const genres = new SqliteGenreRepository(db, async () => TEST_OWNER_ID);
+    const yakiniku = await genres.createGenre("焼肉", "flame", "#EF4444");
+
+    const now = new Date().toISOString();
+    await db.insert(restaurants).values({
+      id: "r1", ownerId: TEST_OWNER_ID, name: "店1", searchName: "店1",
+      sourceType: "manual", desireLevel: 3, createdAt: now, updatedAt: now,
+    });
+    await genres.setRestaurantGenres("r1", [yakiniku.id]);
+
+    const withCounts = await genres.listGenresWithCounts();
+    expect(withCounts.find((g) => g.id === yakiniku.id)?.restaurantCount).toBe(1);
+
+    const renamed = await genres.updateGenre(yakiniku.id, { name: "焼き肉" });
+    expect(renamed.name).toBe("焼き肉");
+
+    await genres.deleteGenre(yakiniku.id);
+    expect(await genres.listGenres()).toHaveLength(0);
+    const links = await db.select().from(restaurantGenres);
+    expect(links).toHaveLength(0); // CASCADE
   });
 });

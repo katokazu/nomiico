@@ -1,11 +1,12 @@
-import { eq } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 
 import type { GenreRepository } from "@/data/repository";
 import type { Genre } from "@/domain/models";
 
 import type { db as Database } from "./client";
+import { toGenre } from "./mappers";
 import { getOwnerId, type OwnerIdProvider } from "./ownerId";
-import { genres } from "./schema";
+import { genres, restaurantGenres } from "./schema";
 import { newId, nowIso } from "./util";
 
 /**
@@ -45,6 +46,49 @@ export class SqliteGenreRepository implements GenreRepository {
     return toGenre(row);
   }
 
+  async listGenresWithCounts(): Promise<(Genre & { restaurantCount: number })[]> {
+    const ownerId = await this.ownerId();
+    const rows = await this.db.select().from(genres).where(eq(genres.ownerId, ownerId));
+    const counts = await this.db
+      .select({ genreId: restaurantGenres.genreId, c: sql<number>`count(*)` })
+      .from(restaurantGenres)
+      .groupBy(restaurantGenres.genreId);
+    const countMap = new Map(counts.map((row) => [row.genreId, Number(row.c)]));
+    return rows.map((row) => ({ ...toGenre(row), restaurantCount: countMap.get(row.id) ?? 0 }));
+  }
+
+  async updateGenre(
+    id: string,
+    patch: { name?: string; icon?: string; color?: string },
+  ): Promise<Genre> {
+    const ownerId = await this.ownerId();
+    const values: Partial<typeof genres.$inferInsert> = {};
+    if (patch.name !== undefined) values.name = patch.name;
+    if ("icon" in patch) values.icon = patch.icon ?? null;
+    if ("color" in patch) values.color = patch.color ?? null;
+    const [row] = await this.db
+      .update(genres)
+      .set(values)
+      .where(and(eq(genres.id, id), eq(genres.ownerId, ownerId)))
+      .returning();
+    return toGenre(row);
+  }
+
+  async deleteGenre(id: string): Promise<void> {
+    const ownerId = await this.ownerId();
+    await this.db.delete(genres).where(and(eq(genres.id, id), eq(genres.ownerId, ownerId)));
+  }
+
+  async setRestaurantGenres(restaurantId: string, genreIds: string[]): Promise<void> {
+    await this.db
+      .delete(restaurantGenres)
+      .where(eq(restaurantGenres.restaurantId, restaurantId));
+    if (genreIds.length === 0) return;
+    await this.db
+      .insert(restaurantGenres)
+      .values(genreIds.map((genreId) => ({ restaurantId, genreId })));
+  }
+
   async seedSystemGenres(): Promise<void> {
     const ownerId = await this.ownerId();
     const now = nowIso();
@@ -64,14 +108,4 @@ export class SqliteGenreRepository implements GenreRepository {
         .onConflictDoNothing({ target: [genres.ownerId, genres.name] });
     }
   }
-}
-
-function toGenre(row: typeof genres.$inferSelect): Genre {
-  return {
-    id: row.id,
-    name: row.name,
-    icon: row.icon ?? undefined,
-    color: row.color ?? undefined,
-    isSystem: row.isSystem === 1,
-  };
 }

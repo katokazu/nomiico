@@ -90,7 +90,15 @@ export interface ViewHistoryRepository {
 /** ジャンルマスタ。restaurants.genreの名前に対する見た目(アイコン/色)と選択肢を提供する。 */
 export interface GenreRepository {
   listGenres(): Promise<Genre[]>;
+  listGenresWithCounts(): Promise<(Genre & { restaurantCount: number })[]>;
   createGenre(name: string, icon?: string, color?: string): Promise<Genre>;
+  updateGenre(
+    id: string,
+    patch: { name?: string; icon?: string; color?: string },
+  ): Promise<Genre>;
+  /** マスタ削除。restaurant_genresはCASCADEで外れる。 */
+  deleteGenre(id: string): Promise<void>;
+  setRestaurantGenres(restaurantId: string, genreIds: string[]): Promise<void>;
   seedSystemGenres(): Promise<void>;
 }
 
