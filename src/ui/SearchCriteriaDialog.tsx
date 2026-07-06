@@ -47,34 +47,21 @@ function SearchCriteriaSheet({
 }: Omit<SearchCriteriaDialogProps, "visible">) {
   const [draft, setDraft] = useState<RestaurantSearchCriteria>(initial);
 
-  // 選択肢の導出元は未アーカイブ全店舗(訪問済み含む)のdistinct値。
-  const { data: allRestaurants } = useQuery({
-    queryKey: ["restaurants", { includeVisited: true }],
-    queryFn: () => localSqliteRepository.restaurants.list({ includeVisited: true }),
-  });
   const { data: tags } = useQuery({
     queryKey: ["tags"],
     queryFn: () => localSqliteRepository.tags.listTags(),
   });
 
-  // ジャンルはマスタのアイコン/色で表示する(マスタ未登録の旧データは名前のみ)。
+  // エリア/ジャンルはマスタから複数選択で絞る。
   const { data: genreMaster } = useQuery({
     queryKey: ["genres"],
     queryFn: () => localSqliteRepository.genres.listGenres(),
   });
-  const genreVisuals = useMemo(
-    () => new Map((genreMaster ?? []).map((genre) => [genre.name, genre])),
-    [genreMaster],
-  );
+  const { data: areaMaster } = useQuery({
+    queryKey: ["areas"],
+    queryFn: () => localSqliteRepository.areas.listAreas(),
+  });
 
-  const areas = useMemo(
-    () => distinct((allRestaurants ?? []).map((r) => r.area)),
-    [allRestaurants],
-  );
-  const genres = useMemo(
-    () => distinct((allRestaurants ?? []).map((r) => r.genre)),
-    [allRestaurants],
-  );
   const sceneTags = useMemo(
     () =>
       (tags ?? [])
@@ -101,31 +88,39 @@ function SearchCriteriaSheet({
         </View>
 
         <ScrollView contentContainerStyle={styles.body}>
-          {areas.length > 0 && (
+          {(areaMaster?.length ?? 0) > 0 && (
             <Section label="エリア">
-              {areas.map((area) => (
-                <Chip
-                  key={area}
-                  label={area}
-                  selected={draft.area === area}
-                  onPress={() =>
-                    setDraft({ ...draft, area: draft.area === area ? undefined : area })
-                  }
+              {areaMaster!.map((area) => (
+                <TagChip
+                  key={area.id}
+                  tag={area}
+                  selected={(draft.areaIds ?? []).includes(area.id)}
+                  onPress={() => {
+                    const current = draft.areaIds ?? [];
+                    const next = current.includes(area.id)
+                      ? current.filter((id) => id !== area.id)
+                      : [...current, area.id];
+                    setDraft({ ...draft, areaIds: next.length > 0 ? next : undefined });
+                  }}
                 />
               ))}
             </Section>
           )}
 
-          {genres.length > 0 && (
+          {(genreMaster?.length ?? 0) > 0 && (
             <Section label="ジャンル">
-              {genres.map((genre) => (
+              {genreMaster!.map((genre) => (
                 <TagChip
-                  key={genre}
-                  tag={genreVisuals.get(genre) ?? { name: genre }}
-                  selected={draft.genre === genre}
-                  onPress={() =>
-                    setDraft({ ...draft, genre: draft.genre === genre ? undefined : genre })
-                  }
+                  key={genre.id}
+                  tag={genre}
+                  selected={(draft.genreIds ?? []).includes(genre.id)}
+                  onPress={() => {
+                    const current = draft.genreIds ?? [];
+                    const next = current.includes(genre.id)
+                      ? current.filter((id) => id !== genre.id)
+                      : [...current, genre.id];
+                    setDraft({ ...draft, genreIds: next.length > 0 ? next : undefined });
+                  }}
                 />
               ))}
             </Section>
@@ -250,10 +245,6 @@ function Chip({
       <Text style={[styles.chipLabel, selected && styles.chipLabelSelected]}>{label}</Text>
     </Pressable>
   );
-}
-
-function distinct(values: (string | undefined)[]): string[] {
-  return [...new Set(values.filter((value): value is string => !!value))];
 }
 
 function sceneOrder(name: string): number {

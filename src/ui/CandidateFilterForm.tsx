@@ -39,8 +39,8 @@ const SCENE_TAG_ORDER = ["商談", "デート", "友人", "家族", "記念日",
 
 /** 候補ゼロ時に1つずつ外して件数を提案するフィルタ条件 (docs/specs/decide-flow.md #edge-cases)。 */
 type RelaxKey =
-  | "area"
-  | "genre"
+  | "areaIds"
+  | "genreIds"
   | "budgetMax"
   | "tagIds"
   | "hallOfFame"
@@ -55,15 +55,15 @@ const RELAX_RULES: Record<
   RelaxKey,
   { label: string; isActive: (filter: CandidateFilter) => boolean; strip: (filter: CandidateFilter) => CandidateFilter }
 > = {
-  area: {
+  areaIds: {
     label: "エリア",
-    isActive: (filter) => filter.area !== undefined,
-    strip: ({ area: _area, ...rest }) => rest,
+    isActive: (filter) => (filter.areaIds?.length ?? 0) > 0,
+    strip: ({ areaIds: _a, ...rest }) => rest,
   },
-  genre: {
+  genreIds: {
     label: "ジャンル",
-    isActive: (filter) => filter.genre !== undefined,
-    strip: ({ genre: _genre, ...rest }) => rest,
+    isActive: (filter) => (filter.genreIds?.length ?? 0) > 0,
+    strip: ({ genreIds: _g, ...rest }) => rest,
   },
   budgetMax: {
     label: "予算",
@@ -139,10 +139,14 @@ export function CandidateFilterForm({
   const queryClient = useQueryClient();
   const [favoriteNameInput, setFavoriteNameInput] = useState<string | null>(null);
 
-  // フィルタ選択肢はDBのdistinctで導出し、店舗全件を画面へ持ち上げない。
-  const { data: filterOptions } = useQuery({
-    queryKey: ["restaurants", "candidate-filter-options"],
-    queryFn: () => localSqliteRepository.restaurants.listCandidateFilterOptions(),
+  // エリア/ジャンルはマスタから複数選択で絞る。
+  const { data: genreMaster } = useQuery({
+    queryKey: ["genres"],
+    queryFn: () => localSqliteRepository.genres.listGenres(),
+  });
+  const { data: areaMaster } = useQuery({
+    queryKey: ["areas"],
+    queryFn: () => localSqliteRepository.areas.listAreas(),
   });
 
   const { data: candidateCount, isLoading } = useQuery({
@@ -197,19 +201,6 @@ export function CandidateFilterForm({
         .sort((a, b) => a.name.localeCompare(b.name, "ja")),
     [tags],
   );
-
-  // ジャンルはマスタのアイコン/色で表示する(マスタ未登録の旧データは名前のみ)。
-  const { data: genreMaster } = useQuery({
-    queryKey: ["genres"],
-    queryFn: () => localSqliteRepository.genres.listGenres(),
-  });
-  const genreVisuals = useMemo(
-    () => new Map((genreMaster ?? []).map((genre) => [genre.name, genre])),
-    [genreMaster],
-  );
-
-  const areas = filterOptions?.areas ?? [];
-  const genres = filterOptions?.genres ?? [];
 
   const recordHistory = (target: CandidateFilter) => {
     if (!isEmptyCandidateFilter(target)) {
@@ -267,7 +258,14 @@ export function CandidateFilterForm({
           <SavedFilterStrip
             label="お気に入り条件"
             items={favorites!}
-            buildLabel={(item) => item.name ?? describeCandidateFilter(item.criteria, tags ?? [])}
+            buildLabel={(item) =>
+              item.name ??
+              describeCandidateFilter(item.criteria, {
+                tags: tags ?? [],
+                genres: genreMaster ?? [],
+                areas: areaMaster ?? [],
+              })
+            }
             icon="star"
             iconColor={colors.star}
             onPressItem={applySaved}
@@ -279,38 +277,52 @@ export function CandidateFilterForm({
           <SavedFilterStrip
             label="条件履歴"
             items={history!}
-            buildLabel={(item) => describeCandidateFilter(item.criteria, tags ?? [])}
+            buildLabel={(item) =>
+              describeCandidateFilter(item.criteria, {
+                tags: tags ?? [],
+                genres: genreMaster ?? [],
+                areas: areaMaster ?? [],
+              })
+            }
             icon="time-outline"
             iconColor={colors.sub}
             onPressItem={applySaved}
           />
         )}
 
-      {areas.length > 0 && (
+      {(areaMaster?.length ?? 0) > 0 && (
         <FilterSection label="エリア">
-          {areas.map((area) => (
-            <Chip
-              key={area}
-              label={area}
-              selected={filter.area === area}
-              onPress={() =>
-                onChangeFilter({ ...filter, area: filter.area === area ? undefined : area })
-              }
+          {areaMaster!.map((area) => (
+            <TagChip
+              key={area.id}
+              tag={area}
+              selected={(filter.areaIds ?? []).includes(area.id)}
+              onPress={() => {
+                const current = filter.areaIds ?? [];
+                const next = current.includes(area.id)
+                  ? current.filter((id) => id !== area.id)
+                  : [...current, area.id];
+                onChangeFilter({ ...filter, areaIds: next.length > 0 ? next : undefined });
+              }}
             />
           ))}
         </FilterSection>
       )}
 
-      {genres.length > 0 && (
+      {(genreMaster?.length ?? 0) > 0 && (
         <FilterSection label="ジャンル">
-          {genres.map((genre) => (
+          {genreMaster!.map((genre) => (
             <TagChip
-              key={genre}
-              tag={genreVisuals.get(genre) ?? { name: genre }}
-              selected={filter.genre === genre}
-              onPress={() =>
-                onChangeFilter({ ...filter, genre: filter.genre === genre ? undefined : genre })
-              }
+              key={genre.id}
+              tag={genre}
+              selected={(filter.genreIds ?? []).includes(genre.id)}
+              onPress={() => {
+                const current = filter.genreIds ?? [];
+                const next = current.includes(genre.id)
+                  ? current.filter((id) => id !== genre.id)
+                  : [...current, genre.id];
+                onChangeFilter({ ...filter, genreIds: next.length > 0 ? next : undefined });
+              }}
             />
           ))}
         </FilterSection>
@@ -475,7 +487,11 @@ export function CandidateFilterForm({
           <View style={styles.favoriteCard}>
             <Text style={styles.favoriteTitle}>お気に入り条件として保存</Text>
             <Text style={styles.favoriteCriteria}>
-              {describeCandidateFilter(filter, tags ?? [])}
+              {describeCandidateFilter(filter, {
+                tags: tags ?? [],
+                genres: genreMaster ?? [],
+                areas: areaMaster ?? [],
+              })}
             </Text>
             <TextInput
               style={styles.favoriteInput}
