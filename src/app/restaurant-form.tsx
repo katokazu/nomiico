@@ -1,7 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Stack, router, useLocalSearchParams } from "expo-router";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -16,13 +16,11 @@ import {
 } from "react-native";
 
 import { localSqliteRepository } from "@/data/sqlite";
-import type { Genre, Restaurant, SourceType, Tag } from "@/domain/models";
+import type { Restaurant, SourceType, Tag } from "@/domain/models";
 import { PRICE_RANGE_OPTIONS } from "@/domain/priceRange";
 import { ValidationError, saveManual, updateManual } from "@/services/saveService";
 import { Button } from "@/ui/Button";
-import { GenreSelector, type CreateGenreDraft, type GenreOption } from "@/ui/GenreSelector";
 import { ImagePickerField } from "@/ui/ImagePickerField";
-import { SearchableOptionInput } from "@/ui/SearchableOptionInput";
 import { StarRating } from "@/ui/StarRating";
 import { TagChip } from "@/ui/TagChip";
 import { TagSelector, type CreateTagDraft } from "@/ui/TagSelector";
@@ -100,8 +98,12 @@ function RestaurantFormBody({
   const [hallOfFame, setHallOfFame] = useState(initial?.hallOfFame ?? false);
   const [visited, setVisited] = useState(initial?.visited ?? false);
   const [memo, setMemo] = useState(initial?.memo ?? "");
-  const [genre, setGenre] = useState(initial?.genre ?? "");
-  const [area, setArea] = useState(initial?.area ?? "");
+  const [selectedGenreIds, setSelectedGenreIds] = useState(
+    () => initial?.genres.map((g) => g.id) ?? [],
+  );
+  const [selectedAreaIds, setSelectedAreaIds] = useState(
+    () => initial?.areas.map((a) => a.id) ?? [],
+  );
   const [priceRange, setPriceRange] = useState(initial?.priceRange ?? "");
   const [selectedSceneTagIds, setSelectedSceneTagIds] = useState(
     () => initial?.tags.filter((tag) => tag.category === "situation").map((tag) => tag.id) ?? [],
@@ -121,38 +123,49 @@ function RestaurantFormBody({
     .filter((tag) => tag.category !== "situation")
     .sort((a, b) => a.name.localeCompare(b.name, "ja"));
 
-  // エリアの検索候補: 保存済み店舗のdistinct値。ジャンルはマスタ+旧データの自由文字列。
-  const { data: allRestaurants } = useQuery({
-    queryKey: ["restaurants", { includeArchived: true, includeVisited: true }],
-    queryFn: () =>
-      localSqliteRepository.restaurants.list({ includeArchived: true, includeVisited: true }),
-  });
   const { data: genres } = useQuery({
     queryKey: ["genres"],
     queryFn: () => localSqliteRepository.genres.listGenres(),
   });
-  const genreOptions = useMemo<GenreOption[]>(() => {
-    const master = (genres ?? []).slice().sort((a, b) => a.name.localeCompare(b.name, "ja"));
-    const known = new Set(master.map((genre) => genre.name));
-    // マスタ未登録の旧データ(自由文字列)も名前だけの選択肢として残す。
-    const extras = [...new Set((allRestaurants ?? []).map((r) => r.genre ?? ""))]
-      .filter((name) => name && !known.has(name))
-      .map((name) => ({ name }));
-    return [...master, ...extras];
-  }, [genres, allRestaurants]);
-  const areaOptions = [...new Set((allRestaurants ?? []).map((r) => r.area ?? ""))].filter(Boolean);
+  const { data: areas } = useQuery({
+    queryKey: ["areas"],
+    queryFn: () => localSqliteRepository.areas.listAreas(),
+  });
+  const genreList = (genres ?? []).slice().sort((a, b) => a.name.localeCompare(b.name, "ja"));
+  const areaList = (areas ?? []).slice().sort((a, b) => a.name.localeCompare(b.name, "ja"));
 
   const createGenreMutation = useMutation({
-    mutationFn: (draft: CreateGenreDraft) =>
+    mutationFn: (draft: CreateTagDraft) =>
       localSqliteRepository.genres.createGenre(draft.name, draft.icon, draft.color),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["genres"] }),
+    onSuccess: (genre) => {
+      setSelectedGenreIds((current) => uniqueIds([...current, genre.id]));
+      queryClient.invalidateQueries({ queryKey: ["genres"] });
+    },
   });
 
-  const createGenre = async (draft: CreateGenreDraft): Promise<Genre | null> => {
+  const createGenre = async (draft: CreateTagDraft) => {
     try {
       return await createGenreMutation.mutateAsync(draft);
     } catch {
       Alert.alert("ジャンルを追加できませんでした", "同じ名前のジャンルがないか確認してください。");
+      return null;
+    }
+  };
+
+  const createAreaMutation = useMutation({
+    mutationFn: (draft: CreateTagDraft) =>
+      localSqliteRepository.areas.createArea(draft.name, draft.icon, draft.color),
+    onSuccess: (area) => {
+      setSelectedAreaIds((current) => uniqueIds([...current, area.id]));
+      queryClient.invalidateQueries({ queryKey: ["areas"] });
+    },
+  });
+
+  const createArea = async (draft: CreateTagDraft) => {
+    try {
+      return await createAreaMutation.mutateAsync(draft);
+    } catch {
+      Alert.alert("エリアを追加できませんでした", "同じ名前のエリアがないか確認してください。");
       return null;
     }
   };
@@ -187,8 +200,6 @@ function RestaurantFormBody({
         personalRating,
         hallOfFame,
         visited,
-        genre,
-        area,
         address,
         priceRange,
         memo,
@@ -201,11 +212,15 @@ function RestaurantFormBody({
         saved.id,
         uniqueIds([...selectedSceneTagIds, ...selectedTagIds]),
       );
+      await localSqliteRepository.genres.setRestaurantGenres(saved.id, selectedGenreIds);
+      await localSqliteRepository.areas.setRestaurantAreas(saved.id, selectedAreaIds);
       return localSqliteRepository.restaurants.findById(saved.id);
     },
     onSuccess: (restaurant) => {
       queryClient.invalidateQueries({ queryKey: ["restaurants"] });
       queryClient.invalidateQueries({ queryKey: ["tags"] });
+      queryClient.invalidateQueries({ queryKey: ["genres"] });
+      queryClient.invalidateQueries({ queryKey: ["areas"] });
       if (restaurant) {
         queryClient.invalidateQueries({ queryKey: ["restaurant", restaurant.id] });
       }
@@ -245,7 +260,10 @@ function RestaurantFormBody({
     );
 
   const saving =
-    mutation.isPending || createTagMutation.isPending || createGenreMutation.isPending;
+    mutation.isPending ||
+    createTagMutation.isPending ||
+    createGenreMutation.isPending ||
+    createAreaMutation.isPending;
 
   return (
     <KeyboardAvoidingView
@@ -385,12 +403,16 @@ function RestaurantFormBody({
 
         <View style={styles.field}>
           <Text style={styles.label}>
-            ジャンル <Text style={styles.optional}>任意</Text>
+            ジャンル <Text style={styles.optional}>任意・複数選択可</Text>
           </Text>
-          <GenreSelector
-            options={genreOptions}
-            value={genre}
-            onChange={setGenre}
+          <TagSelector
+            tags={genreList}
+            selectedIds={selectedGenreIds}
+            onToggle={(id) =>
+              setSelectedGenreIds((current) =>
+                current.includes(id) ? current.filter((x) => x !== id) : [...current, id],
+              )
+            }
             onCreate={createGenre}
             creating={createGenreMutation.isPending}
           />
@@ -398,13 +420,18 @@ function RestaurantFormBody({
 
         <View style={styles.field}>
           <Text style={styles.label}>
-            エリア <Text style={styles.optional}>任意</Text>
+            エリア <Text style={styles.optional}>任意・複数選択可</Text>
           </Text>
-          <SearchableOptionInput
-            value={area}
-            onChange={setArea}
-            options={areaOptions}
-            placeholder="入力して検索、なければそのまま追加"
+          <TagSelector
+            tags={areaList}
+            selectedIds={selectedAreaIds}
+            onToggle={(id) =>
+              setSelectedAreaIds((current) =>
+                current.includes(id) ? current.filter((x) => x !== id) : [...current, id],
+              )
+            }
+            onCreate={createArea}
+            creating={createAreaMutation.isPending}
           />
         </View>
 
@@ -489,6 +516,9 @@ function RestaurantFormBody({
 
         <Text style={styles.hint}>
           エリア・ジャンル・予算は後からでもOK。まず保存して、決めるとき・行ったときに育てましょう。
+        </Text>
+        <Text style={styles.hint}>
+          ジャンル・エリア・タグの名前変更や削除は、設定 →「ラベルの整理」からまとめてできます。
         </Text>
 
         <Button

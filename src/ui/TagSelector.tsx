@@ -19,12 +19,15 @@ export interface CreateTagDraft {
   color: string;
 }
 
+/** TagSelectorが実際に使うのはid/name/icon/colorのみ。Tag/Genre/Areaはいずれも構造的に代入可能。 */
+export type LabelOption = Pick<Tag, "id" | "name" | "icon" | "color">;
+
 interface TagSelectorProps {
-  tags: Tag[];
+  tags: LabelOption[];
   selectedIds: string[];
   onToggle: (tagId: string) => void;
   /** 作成に成功したらTagを返す(呼出側で選択に加える)。失敗時はnull。 */
-  onCreate: (draft: CreateTagDraft) => Promise<Tag | null>;
+  onCreate: (draft: CreateTagDraft) => Promise<LabelOption | null>;
   creating: boolean;
 }
 
