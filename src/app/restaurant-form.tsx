@@ -704,6 +704,7 @@ function RestaurantWebSearchPanel({
         startInLoadingState
         setSupportMultipleWindows={false}
         allowsBackForwardNavigationGestures
+        onShouldStartLoadWithRequest={(request) => isLoadableWebSearchUrl(request.url)}
         renderLoading={() => (
           <View style={styles.webLoading}>
             <ActivityIndicator />
@@ -947,6 +948,13 @@ function isSelectableWebSearchUrl(url: string): boolean {
   } catch {
     return false;
   }
+}
+
+function isLoadableWebSearchUrl(url: string): boolean {
+  if (url === "about:blank") {
+    return true;
+  }
+  return isSelectableWebSearchUrl(url);
 }
 
 function extractTabelogRestaurantName(title: string): string {
