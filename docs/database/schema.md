@@ -43,6 +43,7 @@
 | notify_max_per_day      | INTEGER | NOT NULL, default 1         | 1 日あたり通知上限（[resurfacing](../specs/resurfacing.md)）                                                |
 | resurface_after_days    | INTEGER | NOT NULL, default 90        | 寝かせ再浮上のしきい日数（[resurfacing](../specs/resurfacing.md)）                                          |
 | notif_permission_status | TEXT    | NOT NULL, default `unasked` | enum: `unasked`/`granted`/`denied`/`deferred`。初回保存後シートの状態（[save-flow](../specs/save-flow.md)） |
+| presets_seeded_at       | TEXT    | NULL可                      | プリセット(システムタグ/ジャンル)を初回一度だけシードするためのマーカー。NULL のときのみ起動時にシードし、完了後に現在時刻を記録する。以降は再シードしない |
 | updated_at              | TEXT    | NOT NULL                    | 更新日時(UTC)                                                                                               |
 
 - `notif_permission_status = unasked` の間は、初回保存完了後に文脈付き許可シートを出す。`deferred`（あとで）はシート再提示を抑制し、設定からはいつでもオンにできる。
@@ -62,8 +63,6 @@
 | normalized_url    | TEXT    | NULL可                                          | 重複判定用に正規化した URL                                                 |
 | extra_urls        | TEXT    | NULL可                                          | 2件目以降の URL（JSON 配列）。1件目は source_url                           |
 | thumbnail_url     | TEXT    | NULL可                                          | og:image 等                                                                |
-| genre             | TEXT    | NULL可                                          | ジャンル                                                                   |
-| area              | TEXT    | NULL可                                          | エリア（文字列）                                                           |
 | nearest_station   | TEXT    | NULL可                                          | 最寄駅                                                                     |
 | address           | TEXT    | NULL可                                          | 住所                                                                       |
 | price_range       | TEXT    | NULL可                                          | 予算上限の数値文字列（固定選択、`src/domain/priceRange.ts`。旧データは自由文字列） |
@@ -89,8 +88,6 @@
 - `idx_restaurants_owner_archived_updated` (owner_id, archived, updated_at) — 探すタブ既定ソート用
 - `idx_restaurants_owner_archived_created` (owner_id, archived, created_at) — 保存順/寝かせ候補用
 - `idx_restaurants_owner_archived_search_name` (owner_id, archived, search_name) — 店名検索用
-- `idx_restaurants_owner_archived_area` (owner_id, archived, area) — エリア条件用
-- `idx_restaurants_owner_archived_genre` (owner_id, archived, genre) — ジャンル条件用
 - `idx_restaurants_owner_archived_hof` (owner_id, archived, hall_of_fame) — 殿堂入り条件用
 - `idx_restaurants_owner_archived_desire` (owner_id, archived, desire_level) — 行きたい度ソート/候補プール用
 - `idx_restaurants_owner_archived_favorite` (owner_id, archived, favorite_level) — お気に入り度ソート用
@@ -119,13 +116,13 @@
 
 ### genres
 
-ジャンルマスタ。`restaurants.genre` は名前文字列のまま保持し、アイコン/色の見た目はこのマスタを名前で引いて解決する（マスタ未登録の旧データは名前のみで成立）。
+ジャンルマスタ。`restaurant_genres` の多対多で店舗に紐づく（1店舗に複数ジャンルを付けられる）。
 
 | カラム     | 型      | 制約                | 説明                                                         |
 | ---------- | ------- | ------------------- | ------------------------------------------------------------ |
 | id         | TEXT    | PK                  | UUID                                                         |
 | owner_id   | TEXT    | NOT NULL, FK        | 所有者                                                       |
-| name       | TEXT    | NOT NULL            | ジャンル名（restaurants.genre と名前で対応）                 |
+| name       | TEXT    | NOT NULL            | ジャンル名                                                    |
 | icon       | TEXT    | NULL可              | Ionicons のアイコン名（タグと同じプリセット、`src/ui/tagIcons.ts`） |
 | color      | TEXT    | NULL可              | 表示色（HEX、プリセットパレットから選択）                    |
 | is_system  | INTEGER | NOT NULL, default 0 | プリセットか                                                 |
@@ -133,7 +130,45 @@
 
 制約: UNIQUE (owner_id, name)
 
-初期プリセットは `焼肉` / `焼鳥` / `ラーメン` / `カフェ` / `居酒屋`（各 icon/color 付き）。同名ジャンルをユーザーが先に作っていた場合、シードは上書きしない。登録フォームからタグと同様にアイコン/色を選んで自由追加できる。
+初期プリセットは `焼肉` / `焼鳥` / `ラーメン` / `カフェ` / `居酒屋`（各 icon/color 付き）。同名ジャンルをユーザーが先に作っていた場合、シードは上書きしない。登録フォームからタグと同様にアイコン/色を選んで自由追加できる。プリセットの再シードは初回起動時の一度きり（`user_settings.presets_seeded_at` 参照）で、以降ユーザーが削除・改名しても復活しない。
+
+### areas
+
+エリアマスタ。`genres` と同形で、地域名に汎用的なプリセットは持たない（ユーザーが自由に追加）。
+
+| カラム     | 型      | 制約                | 説明                                       |
+| ---------- | ------- | ------------------- | ------------------------------------------ |
+| id         | TEXT    | PK                  | UUID                                       |
+| owner_id   | TEXT    | NOT NULL, FK        | 所有者                                     |
+| name       | TEXT    | NOT NULL            | エリア名                                   |
+| icon       | TEXT    | NULL可              | Ionicons のアイコン名                      |
+| color      | TEXT    | NULL可              | 表示色（HEX）                              |
+| is_system  | INTEGER | NOT NULL, default 0 | プリセットか（現状プリセットなし。将来用） |
+| created_at | TEXT    | NOT NULL            |                                            |
+
+制約: UNIQUE (owner_id, name)
+
+### restaurant_genres
+
+多対多。
+
+| カラム        | 型   | 制約                                          | 説明 |
+| ------------- | ---- | --------------------------------------------- | ---- |
+| restaurant_id | TEXT | NOT NULL, FK restaurants.id ON DELETE CASCADE |      |
+| genre_id      | TEXT | NOT NULL, FK genres.id ON DELETE CASCADE      |      |
+
+PK (restaurant_id, genre_id)。インデックス `idx_restaurant_genres_genre` (genre_id)。
+
+### restaurant_areas
+
+多対多。
+
+| カラム        | 型   | 制約                                          | 説明 |
+| ------------- | ---- | --------------------------------------------- | ---- |
+| restaurant_id | TEXT | NOT NULL, FK restaurants.id ON DELETE CASCADE |      |
+| area_id       | TEXT | NOT NULL, FK areas.id ON DELETE CASCADE       |      |
+
+PK (restaurant_id, area_id)。インデックス `idx_restaurant_areas_area` (area_id)。
 
 ### restaurant_tags
 
@@ -273,12 +308,13 @@ CSV 一括取り込みの単位（[csv-import](../specs/csv-import.md)）。Undo
 - 最寄駅からの所要（モックの「徒歩6分」）を別カラムにするか、`nearest_station` 文字列に内包するか（[home-and-decision-ux](../specs/home-and-decision-ux.md) 未決事項）。MVP は座標を持たないため計算ではなく保存時の静的値。当面は `nearest_station` に内包し、別カラム化は需要を見て判断。
 - 1 訪問あたりの写真を複数枚にするか（現状 `visits.photo_uri` 1 枚。将来 `visit_photos` テーブル）。
 - ranking（順位制）の加点配分（候補数可変。上位 3 件に 3/2/1 が有力だが未確定）と vote 同票時の決着（[decide-flow](../specs/decide-flow.md)）。
-- `genre`（店舗の単一文字列属性）と `food` カテゴリのタグの関係。両者は別物として併存させ、手動フォームのジャンルチップは DB マスタではなく UI プリセットとして扱う。
+- `genres`（マスタ + 多対多）と `food` カテゴリのタグの関係。両者は別物として併存させる（ジャンルは `genres` マスタで管理し、タグの `food` カテゴリとは統合しない）。
 
 ## 削除規則
 
 - 店舗削除は物理削除（CASCADE で tags 関連・visits・candidates も削除）。ただし UI からの通常操作は `archived=1` を優先し、物理削除は明示操作のみ。
 - アーカイブ済み店舗は決定セッションの候補抽出から除外する（open question への回答）。
+- ジャンル/エリア/タグのマスタ削除は `restaurant_genres`/`restaurant_areas`/`restaurant_tags` の関連行を CASCADE で外す（店舗自体は削除されず、当該ラベルが外れるのみ）。設定→「ラベルの整理」からの削除操作は、使用店舗数を示した確認ダイアログを必須とする。
 
 ## マイグレーション
 
