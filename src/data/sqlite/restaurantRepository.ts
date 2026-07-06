@@ -141,11 +141,9 @@ export class SqliteRestaurantRepository implements RestaurantRepository {
       values.extraUrls =
         patch.extraUrls && patch.extraUrls.length > 0 ? JSON.stringify(patch.extraUrls) : null;
     }
-    // 任意メタ(画像/ジャンル/エリア/住所/予算)はキーが渡されたら値で上書きし、undefinedならNULLへ
+    // 任意メタ(画像/住所/予算)はキーが渡されたら値で上書きし、undefinedならNULLへ
     // 戻す。編集フォームで「削除/未選択に戻す」を成立させるため(lastSuggestedAtと同じ規約)。
     if ("thumbnailUrl" in patch) values.thumbnailUrl = patch.thumbnailUrl ?? null;
-    if ("genre" in patch) values.genre = patch.genre ?? null;
-    if ("area" in patch) values.area = patch.area ?? null;
     if (patch.nearestStation !== undefined) values.nearestStation = patch.nearestStation;
     if ("address" in patch) values.address = patch.address ?? null;
     if ("priceRange" in patch) values.priceRange = patch.priceRange ?? null;
