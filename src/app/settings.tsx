@@ -47,7 +47,7 @@ export default function SettingsScreen() {
       <Text style={styles.section}>表示</Text>
       <View style={styles.row}>
         <Ionicons name="moon-outline" size={20} color={colors.sub} />
-        <Text style={styles.rowLabel}>ダークモード</Text>
+        <RowLabel>ダークモード</RowLabel>
         <Switch
           value={mode === "dark"}
           onValueChange={(next) => setMode(next ? "dark" : "light")}
@@ -59,7 +59,7 @@ export default function SettingsScreen() {
       <Text style={styles.section}>データ</Text>
       <Pressable style={styles.row} onPress={() => router.push("/organize" as never)}>
         <Ionicons name="pricetags-outline" size={20} color={colors.sub} />
-        <Text style={styles.rowLabel}>ラベルの整理（ジャンル・エリア・タグ）</Text>
+        <RowLabel>ラベルの整理（ジャンル・エリア・タグ）</RowLabel>
         <Ionicons name="chevron-forward" size={16} color={colors.faint} />
       </Pressable>
       <Text style={styles.section}>アカウント連携</Text>
@@ -87,16 +87,24 @@ export default function SettingsScreen() {
       </View>
       <Pressable style={styles.row} onPress={() => router.push("/contact" as never)}>
         <Ionicons name="mail-outline" size={20} color={colors.sub} />
-        <Text style={styles.rowLabel}>ご意見・ご要望</Text>
+        <RowLabel>ご意見・ご要望</RowLabel>
         <Ionicons name="chevron-forward" size={16} color={colors.faint} />
       </Pressable>
       <Text style={styles.section}>アプリ情報</Text>
       <Pressable style={styles.row} onPress={() => router.push("/app-info" as never)}>
         <Ionicons name="information-circle-outline" size={20} color={colors.sub} />
-        <Text style={styles.rowLabel}>アプリ情報</Text>
+        <RowLabel>アプリ情報</RowLabel>
         <Ionicons name="chevron-forward" size={16} color={colors.faint} />
       </Pressable>
     </ScrollView>
+  );
+}
+
+function RowLabel({ children }: { children: string }) {
+  return (
+    <Text style={styles.rowLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+      {children}
+    </Text>
   );
 }
 
