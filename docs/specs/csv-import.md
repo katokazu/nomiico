@@ -2,6 +2,22 @@
 
 関連: [save-flow](save-flow.md) / [ADR 0004](../adr/0004-metadata-extraction-strategy.md) / [repository-contract](../api/api-design.md) / [database/schema.md](../database/schema.md)。
 
+## 実装状況
+
+設定→「取り込み・書き出し」（`src/app/data-io.tsx`）に**取り込み入口を2種類**用意し、実装済み。
+
+1. **バックアップから復元**（`ImportRepository.importBackup`）: 本アプリの書き出しCSV（全19列）から、
+   評価・殿堂入り・訪問済み/回数・最終訪問日・店舗メモ・URL群・ジャンル/エリア/タグ（名前で解決、
+   無ければ作成＝**Pro作成上限は免除**）まで**丸ごと復元**する。非破壊の追加（URL、無ければ店名で
+   重複判定しスキップ）。書き出し（`src/services/csv/exportRestaurants.ts`、Pro機能）と往復する。
+2. **Google Takeoutから追加**（`ImportRepository.importBatch`）: Title/URL/Note のみを自動推定して
+   取り込む軽量版（評価・タグは付かない旨を画面に明記）。
+
+フォーマット判定は `src/services/csv/importFormat.ts`（`looksLikeBackup`/`looksLikeTakeout`）。
+選んだ入口に合わない形式はエラーダイアログで案内し、取り込まない。列の手動再割当は将来。
+復元されるのは店単位の情報まで（訪問記録の個票＝日付/写真/訪問メモ、ラベルのアイコン/色は CSV に
+含まれないため復元対象外）。
+
 ## 位置づけ / スコープ
 
 **MVP 直後の初期拡張。** 単体の保存・決定体験（MVP）が成立した後に追加する。

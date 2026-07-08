@@ -88,6 +88,10 @@ function AppStack() {
         <Stack.Screen name="contact" options={{ headerShown: true, title: "ご意見・ご要望" }} />
         <Stack.Screen name="organize" options={{ headerShown: true, title: "ラベルの整理" }} />
         <Stack.Screen
+          name="data-io"
+          options={{ headerShown: true, title: "取り込み・書き出し" }}
+        />
+        <Stack.Screen
           name="restaurant-form"
           options={{ headerShown: true, title: "お店を登録", presentation: "modal" }}
         />

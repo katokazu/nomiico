@@ -13,6 +13,8 @@
 - [scoring.md](scoring.md): 「今行くべき」スコア式
 - [resurfacing.md](resurfacing.md): 思い出す（ローカル通知）
 - [csv-import.md](csv-import.md): CSV 一括取り込み（MVP 直後の初期拡張）
+- [pro-features.md](pro-features.md): Pro機能の無料/有料の線引き
+- [stats-dashboard.md](stats-dashboard.md): 振り返り・統計ダッシュボード（Pro）
 
 ## 新しい仕様のテンプレート
 

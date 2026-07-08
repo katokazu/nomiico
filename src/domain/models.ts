@@ -208,6 +208,9 @@ export interface UserSettings {
   notifyMaxPerDay: number; // 既定1
   resurfaceAfterDays: number; // 既定90
   notifPermissionStatus: NotifPermission;
+  // Pro課金の有効状態 (docs/adr/0009-billing-and-entitlement.md)。
+  // RevenueCat未接続の現状は設定画面のトグルで切り替える。
+  proEntitlement: boolean;
 }
 
 export interface DecisionCandidate {

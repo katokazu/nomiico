@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { localSqliteRepository } from "@/data/sqlite";
+import { handleLimitReached } from "@/services/entitlement/upsell";
 import { LabelManager, type LabelItem } from "@/ui/LabelManager";
 import { themedStyles } from "@/ui/theme";
 import type { TagIconName } from "@/ui/tagIcons";
@@ -70,7 +71,10 @@ function GenreManager() {
     mutationFn: (d: { name: string; icon?: TagIconName; color: string }) =>
       localSqliteRepository.genres.createGenre(d.name, d.icon, d.color),
     onSuccess: invalidate,
-    onError: () => Alert.alert("追加できませんでした", "同じ名前がないか確認してください。"),
+    onError: (error) => {
+      if (handleLimitReached(error)) return;
+      Alert.alert("追加できませんでした", "同じ名前がないか確認してください。");
+    },
   });
   const update = useMutation({
     mutationFn: (v: { id: string; patch: { name: string; icon?: TagIconName; color: string } }) =>
@@ -104,7 +108,10 @@ function AreaManager() {
     mutationFn: (d: { name: string; icon?: TagIconName; color: string }) =>
       localSqliteRepository.areas.createArea(d.name, d.icon, d.color),
     onSuccess: invalidate,
-    onError: () => Alert.alert("追加できませんでした", "同じ名前がないか確認してください。"),
+    onError: (error) => {
+      if (handleLimitReached(error)) return;
+      Alert.alert("追加できませんでした", "同じ名前がないか確認してください。");
+    },
   });
   const update = useMutation({
     mutationFn: (v: { id: string; patch: { name: string; icon?: TagIconName; color: string } }) =>
@@ -138,7 +145,10 @@ function TagManager() {
     mutationFn: (d: { name: string; icon?: TagIconName; color: string }) =>
       localSqliteRepository.tags.createTag(d.name, "custom", d.icon, d.color),
     onSuccess: invalidate,
-    onError: () => Alert.alert("追加できませんでした", "同じ名前がないか確認してください。"),
+    onError: (error) => {
+      if (handleLimitReached(error)) return;
+      Alert.alert("追加できませんでした", "同じ名前がないか確認してください。");
+    },
   });
   const update = useMutation({
     mutationFn: (v: { id: string; patch: { name: string; icon?: TagIconName; color: string } }) =>

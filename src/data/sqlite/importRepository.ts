@@ -1,27 +1,355 @@
+import { and, eq } from "drizzle-orm";
+
 import type { ImportRepository } from "@/data/repository";
 import type { ImportResult, ParsedRow } from "@/domain/models";
+import { detectSourceType, normalizeUrl } from "@/domain/urlNormalize";
+import { parseCsvWithHeader } from "@/services/csv/csv";
+import {
+  parseBackupRow,
+  type BackupRecord,
+  type ImportColumnMapping,
+} from "@/services/csv/importFormat";
 
 import type { db as Database } from "./client";
+import { getOwnerId, type OwnerIdProvider } from "./ownerId";
+import {
+  areas,
+  genres,
+  importBatches,
+  restaurantAreas,
+  restaurantGenres,
+  restaurantTags,
+  restaurants,
+  tags,
+} from "./schema";
+import { newId, nowIso } from "./util";
+
+const CHUNK_SIZE = 100;
 
 /**
- * CSV一括取り込み (docs/specs/csv-import.md)。MVP直後の初期拡張のため、
- * ひな型段階では未実装。
+ * CSV 一括取り込み (docs/specs/csv-import.md)。
+ * 「散らばった行きたいを集約する」核心機能。入口は2種類:
+ * - importBatch: Google Takeout 形式(店名/URL/メモのみ)。
+ * - importBackup: 本アプリの書き出しCSV(全項目)からの復元。
+ * OGP 補完は同期実行しない(遅延・任意)。
  */
 export class SqliteImportRepository implements ImportRepository {
-  constructor(private readonly db: typeof Database) {}
+  constructor(
+    private readonly db: typeof Database,
+    private readonly ownerId: OwnerIdProvider = getOwnerId,
+  ) {}
 
-  async parseCsv(_fileContent: string): Promise<ParsedRow[]> {
-    throw new Error("not implemented: SqliteImportRepository.parseCsv");
+  async parseCsv(fileContent: string): Promise<ParsedRow[]> {
+    const { rows } = parseCsvWithHeader(fileContent);
+    return rows.map((raw) => ({ raw }));
   }
 
   async importBatch(
-    _rows: ParsedRow[],
-    _mapping: Record<string, string>,
+    rows: ParsedRow[],
+    mapping: Record<string, string>,
   ): Promise<ImportResult> {
-    throw new Error("not implemented: SqliteImportRepository.importBatch");
+    const ownerId = await this.ownerId();
+    const now = nowIso();
+    const map = mapping as ImportColumnMapping;
+
+    const { existingUrls, existingNames } = await this.loadDedupSets(ownerId);
+    const batchId = await this.createBatch(ownerId, "csv", now);
+
+    const seenUrls = new Set<string>();
+    const seenNames = new Set<string>();
+    const toInsert: (typeof restaurants.$inferInsert)[] = [];
+    let skipped = 0;
+    let failed = 0;
+
+    for (const row of rows) {
+      try {
+        const title = map.name ? (row.raw[map.name] ?? "").trim() : "";
+        const url = map.url ? (row.raw[map.url] ?? "").trim() : "";
+        const note = map.note ? (row.raw[map.note] ?? "").trim() : "";
+
+        // Title / URL の両方が空の行はスキップ(取り込み対象なし)。
+        if (!title && !url) {
+          skipped += 1;
+          continue;
+        }
+
+        const normalizedUrl = url ? safeNormalizeUrl(url) : undefined;
+        const name = title || provisionalNameFromUrl(url) || "名称未設定";
+        const searchName = searchNameOf(name);
+
+        if (
+          this.isDuplicate(normalizedUrl, searchName, existingUrls, existingNames, seenUrls, seenNames)
+        ) {
+          skipped += 1;
+          continue;
+        }
+
+        toInsert.push({
+          id: newId(),
+          ownerId,
+          name,
+          searchName,
+          sourceUrl: url || undefined,
+          sourceType: detectSourceType(url || undefined),
+          normalizedUrl,
+          rawMetadata: note ? JSON.stringify({ note }) : undefined,
+          importBatchId: batchId,
+          createdAt: now,
+          updatedAt: now,
+        });
+      } catch {
+        // 壊れた行は行単位でスキップし、全体は失敗させない。
+        failed += 1;
+      }
+    }
+
+    await this.insertChunked(toInsert);
+    return this.finishBatch(batchId, toInsert.length, skipped, failed);
   }
 
-  async undoBatch(_batchId: string): Promise<void> {
-    throw new Error("not implemented: SqliteImportRepository.undoBatch");
+  async importBackup(rows: ParsedRow[]): Promise<ImportResult> {
+    const ownerId = await this.ownerId();
+    const now = nowIso();
+
+    const { existingUrls, existingNames } = await this.loadDedupSets(ownerId);
+    const labels = await this.loadLabelMaps(ownerId);
+    const batchId = await this.createBatch(ownerId, "backup", now);
+
+    const seenUrls = new Set<string>();
+    const seenNames = new Set<string>();
+    const toInsert: (typeof restaurants.$inferInsert)[] = [];
+    // 復元は店舗行の挿入後にラベルを結び直す。店舗IDと名前解決を対で保持する。
+    const links: { restaurantId: string; record: BackupRecord }[] = [];
+    let skipped = 0;
+    let failed = 0;
+
+    for (const row of rows) {
+      try {
+        const record = parseBackupRow(row.raw);
+        if (!record) {
+          skipped += 1;
+          continue;
+        }
+        const normalizedUrl = record.sourceUrl ? safeNormalizeUrl(record.sourceUrl) : undefined;
+        const searchName = searchNameOf(record.name);
+
+        if (
+          this.isDuplicate(normalizedUrl, searchName, existingUrls, existingNames, seenUrls, seenNames)
+        ) {
+          skipped += 1;
+          continue;
+        }
+
+        const id = newId();
+        toInsert.push({
+          id,
+          ownerId,
+          name: record.name,
+          searchName,
+          sourceUrl: record.sourceUrl,
+          sourceType: detectSourceType(record.sourceUrl),
+          normalizedUrl,
+          extraUrls: record.extraUrls.length > 0 ? JSON.stringify(record.extraUrls) : undefined,
+          address: record.address,
+          nearestStation: record.nearestStation,
+          priceRange: record.priceRange,
+          memo: record.memo,
+          desireLevel: record.desireLevel,
+          favoriteLevel: record.favoriteLevel,
+          personalRating: record.personalRating,
+          hallOfFame: record.hallOfFame ? 1 : 0,
+          visited: record.visited ? 1 : 0,
+          visitCount: record.visitCount,
+          archived: record.archived ? 1 : 0,
+          importBatchId: batchId,
+          createdAt: record.createdAt ?? now,
+          updatedAt: now,
+          lastVisitedAt: record.lastVisitedAt,
+        });
+        links.push({ restaurantId: id, record });
+      } catch {
+        failed += 1;
+      }
+    }
+
+    await this.insertChunked(toInsert);
+    await this.restoreLabels(ownerId, now, labels, links);
+    return this.finishBatch(batchId, toInsert.length, skipped, failed);
   }
+
+  async undoBatch(batchId: string): Promise<void> {
+    const ownerId = await this.ownerId();
+    // このバッチで新規作成した店舗のみ削除(既存だった重複は import_batch_id を持たない)。
+    // 復元で作られたジャンル/エリア/タグのマスタは残す(他店にも付きうるため)。
+    await this.db
+      .delete(restaurants)
+      .where(and(eq(restaurants.ownerId, ownerId), eq(restaurants.importBatchId, batchId)));
+    await this.db
+      .delete(importBatches)
+      .where(and(eq(importBatches.ownerId, ownerId), eq(importBatches.id, batchId)));
+  }
+
+  // --- 内部ヘルパ ---
+
+  private async loadDedupSets(
+    ownerId: string,
+  ): Promise<{ existingUrls: Set<string>; existingNames: Set<string> }> {
+    const existing = await this.db
+      .select({ normalizedUrl: restaurants.normalizedUrl, searchName: restaurants.searchName })
+      .from(restaurants)
+      .where(eq(restaurants.ownerId, ownerId));
+    return {
+      existingUrls: new Set(
+        existing.map((r) => r.normalizedUrl).filter((v): v is string => !!v),
+      ),
+      existingNames: new Set(existing.map((r) => r.searchName).filter((v) => v.length > 0)),
+    };
+  }
+
+  private isDuplicate(
+    normalizedUrl: string | undefined,
+    searchName: string,
+    existingUrls: Set<string>,
+    existingNames: Set<string>,
+    seenUrls: Set<string>,
+    seenNames: Set<string>,
+  ): boolean {
+    // 重複判定: URL があれば normalized_url、無ければ店名の完全一致。
+    if (normalizedUrl) {
+      if (existingUrls.has(normalizedUrl) || seenUrls.has(normalizedUrl)) return true;
+      seenUrls.add(normalizedUrl);
+      return false;
+    }
+    if (existingNames.has(searchName) || seenNames.has(searchName)) return true;
+    seenNames.add(searchName);
+    return false;
+  }
+
+  private async createBatch(ownerId: string, label: string, now: string): Promise<string> {
+    const batchId = newId();
+    await this.db.insert(importBatches).values({
+      id: batchId,
+      ownerId,
+      sourceLabel: label,
+      createdCount: 0,
+      skippedCount: 0,
+      createdAt: now,
+    });
+    return batchId;
+  }
+
+  private async insertChunked(toInsert: (typeof restaurants.$inferInsert)[]): Promise<void> {
+    for (let i = 0; i < toInsert.length; i += CHUNK_SIZE) {
+      await this.db.insert(restaurants).values(toInsert.slice(i, i + CHUNK_SIZE));
+    }
+  }
+
+  private async finishBatch(
+    batchId: string,
+    created: number,
+    skipped: number,
+    failed: number,
+  ): Promise<ImportResult> {
+    await this.db
+      .update(importBatches)
+      .set({ createdCount: created, skippedCount: skipped })
+      .where(eq(importBatches.id, batchId));
+    return { batchId, created, skipped, failed };
+  }
+
+  private async loadLabelMaps(
+    ownerId: string,
+  ): Promise<{ genres: Map<string, string>; areas: Map<string, string>; tags: Map<string, string> }> {
+    const [genreRows, areaRows, tagRows] = await Promise.all([
+      this.db.select({ id: genres.id, name: genres.name }).from(genres).where(eq(genres.ownerId, ownerId)),
+      this.db.select({ id: areas.id, name: areas.name }).from(areas).where(eq(areas.ownerId, ownerId)),
+      this.db.select({ id: tags.id, name: tags.name }).from(tags).where(eq(tags.ownerId, ownerId)),
+    ]);
+    const toMap = (list: { id: string; name: string }[]) =>
+      new Map(list.map((r) => [r.name.trim().toLocaleLowerCase(), r.id]));
+    return { genres: toMap(genreRows), areas: toMap(areaRows), tags: toMap(tagRows) };
+  }
+
+  /**
+   * 復元した店舗にジャンル/エリア/タグを結び直す。名前で既存を引き、無ければ新規作成する。
+   * バックアップ復元では Pro の作成上限を免除する(直接 insert のためゲートを通らない)。
+   */
+  private async restoreLabels(
+    ownerId: string,
+    now: string,
+    labels: { genres: Map<string, string>; areas: Map<string, string>; tags: Map<string, string> },
+    links: { restaurantId: string; record: BackupRecord }[],
+  ): Promise<void> {
+    const genreLinks: { restaurantId: string; genreId: string }[] = [];
+    const areaLinks: { restaurantId: string; areaId: string }[] = [];
+    const tagLinks: { restaurantId: string; tagId: string }[] = [];
+
+    for (const { restaurantId, record } of links) {
+      for (const name of record.genres) {
+        const genreId = await this.ensureLabel(labels.genres, name, (id) =>
+          this.db.insert(genres).values({ id, ownerId, name, createdAt: now }),
+        );
+        genreLinks.push({ restaurantId, genreId });
+      }
+      for (const name of record.areas) {
+        const areaId = await this.ensureLabel(labels.areas, name, (id) =>
+          this.db.insert(areas).values({ id, ownerId, name, createdAt: now }),
+        );
+        areaLinks.push({ restaurantId, areaId });
+      }
+      for (const name of record.tags) {
+        const tagId = await this.ensureLabel(labels.tags, name, (id) =>
+          this.db
+            .insert(tags)
+            .values({ id, ownerId, name, category: "custom", createdAt: now }),
+        );
+        tagLinks.push({ restaurantId, tagId });
+      }
+    }
+
+    for (let i = 0; i < genreLinks.length; i += CHUNK_SIZE) {
+      await this.db.insert(restaurantGenres).values(genreLinks.slice(i, i + CHUNK_SIZE));
+    }
+    for (let i = 0; i < areaLinks.length; i += CHUNK_SIZE) {
+      await this.db.insert(restaurantAreas).values(areaLinks.slice(i, i + CHUNK_SIZE));
+    }
+    for (let i = 0; i < tagLinks.length; i += CHUNK_SIZE) {
+      await this.db.insert(restaurantTags).values(tagLinks.slice(i, i + CHUNK_SIZE));
+    }
+  }
+
+  private async ensureLabel(
+    map: Map<string, string>,
+    name: string,
+    insert: (id: string) => Promise<unknown>,
+  ): Promise<string> {
+    const key = name.trim().toLocaleLowerCase();
+    const existing = map.get(key);
+    if (existing) return existing;
+    const id = newId();
+    await insert(id);
+    map.set(key, id);
+    return id;
+  }
+}
+
+function safeNormalizeUrl(sourceUrl: string): string | undefined {
+  try {
+    return normalizeUrl(sourceUrl);
+  } catch {
+    return undefined;
+  }
+}
+
+function provisionalNameFromUrl(url: string): string | undefined {
+  if (!url) return undefined;
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return undefined;
+  }
+}
+
+function searchNameOf(value: string): string {
+  return value.normalize("NFKC").trim().toLocaleLowerCase();
 }

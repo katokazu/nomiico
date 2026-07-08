@@ -2,6 +2,7 @@ import { and, eq, sql } from "drizzle-orm";
 
 import type { AreaRepository } from "@/data/repository";
 import type { Area } from "@/domain/models";
+import { assertWithinLimit, type ProProvider } from "@/services/entitlement/limits";
 
 import type { db as Database } from "./client";
 import { toArea } from "./mappers";
@@ -14,6 +15,7 @@ export class SqliteAreaRepository implements AreaRepository {
   constructor(
     private readonly db: typeof Database,
     private readonly ownerId: OwnerIdProvider = getOwnerId,
+    private readonly isPro: ProProvider = async () => false,
   ) {}
 
   async listAreas(): Promise<Area[]> {
@@ -35,6 +37,12 @@ export class SqliteAreaRepository implements AreaRepository {
 
   async createArea(name: string, icon?: string, color?: string): Promise<Area> {
     const ownerId = await this.ownerId();
+    // 無料上限は「ユーザー作成分」で数える(プリセット=is_system は除く)。
+    const [{ c }] = await this.db
+      .select({ c: sql<number>`count(*)` })
+      .from(areas)
+      .where(and(eq(areas.ownerId, ownerId), eq(areas.isSystem, 0)));
+    await assertWithinLimit("areas", Number(c), this.isPro);
     const [row] = await this.db
       .insert(areas)
       .values({ id: newId(), ownerId, name, icon, color, createdAt: nowIso() })

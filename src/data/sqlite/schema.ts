@@ -34,6 +34,10 @@ export const userSettings = sqliteTable("user_settings", {
   resurfaceAfterDays: integer("resurface_after_days").notNull().default(90),
   notifPermissionStatus: text("notif_permission_status").notNull().default("unasked"),
   presetsSeededAt: text("presets_seeded_at"),
+  // Pro課金のエンタイトルメント (docs/adr/0009-billing-and-entitlement.md)。
+  // オフラインでも判定できるよう最後に確認できたPro状態をローカルにキャッシュする。
+  proEntitlement: integer("pro_entitlement").notNull().default(0),
+  proCheckedAt: text("pro_checked_at"), // 最後にRevenueCatで確認できた日時(UTC)
   updatedAt: text("updated_at").notNull(),
 });
 

@@ -1,5 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
 import { useState } from "react";
 import {
@@ -13,6 +13,7 @@ import {
   View,
 } from "react-native";
 
+import { localSqliteRepository } from "@/data/sqlite";
 import { submitFeedback } from "@/services/contact";
 import { Button } from "@/ui/Button";
 import { useThemeMode } from "@/ui/ThemeContext";
@@ -28,6 +29,18 @@ import { colors, themedStyles } from "@/ui/theme";
 export default function SettingsScreen() {
   const { mode, setMode } = useThemeMode();
   const [feedback, setFeedback] = useState("");
+  const queryClient = useQueryClient();
+
+  const settingsQuery = useQuery({
+    queryKey: ["settings"],
+    queryFn: () => localSqliteRepository.settings.getSettings(),
+  });
+  const proMutation = useMutation({
+    mutationFn: (next: boolean) =>
+      localSqliteRepository.settings.updateSettings({ proEntitlement: next }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["settings"] }),
+  });
+  const isPro = settingsQuery.data?.proEntitlement ?? false;
 
   const feedbackMutation = useMutation({
     mutationFn: () => submitFeedback({ message: feedback }),
@@ -62,6 +75,23 @@ export default function SettingsScreen() {
         <RowLabel>ラベルの整理（ジャンル・エリア・タグ）</RowLabel>
         <Ionicons name="chevron-forward" size={16} color={colors.faint} />
       </Pressable>
+      <Pressable style={styles.row} onPress={() => router.push("/data-io" as never)}>
+        <Ionicons name="swap-vertical-outline" size={20} color={colors.sub} />
+        <RowLabel>取り込み・書き出し（CSV）</RowLabel>
+        <Ionicons name="chevron-forward" size={16} color={colors.faint} />
+      </Pressable>
+      <Text style={styles.section}>Pro</Text>
+      <View style={styles.row}>
+        <Ionicons name="star-outline" size={20} color={colors.sub} />
+        <RowLabel>Pro（テスト）</RowLabel>
+        <Switch
+          value={isPro}
+          onValueChange={(next) => proMutation.mutate(next)}
+          disabled={settingsQuery.isLoading || proMutation.isPending}
+          trackColor={{ false: colors.border, true: colors.primary }}
+          thumbColor={colors.surface}
+        />
+      </View>
       <Text style={styles.section}>アカウント連携</Text>
       <Text style={styles.section}>管理</Text>
       <View style={styles.feedbackBox}>

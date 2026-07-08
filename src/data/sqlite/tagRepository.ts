@@ -2,6 +2,7 @@ import { and, eq, ne, notInArray, sql } from "drizzle-orm";
 
 import type { TagRepository } from "@/data/repository";
 import type { Tag, TagCategory } from "@/domain/models";
+import { assertWithinLimit, type ProProvider } from "@/services/entitlement/limits";
 
 import type { db as Database } from "./client";
 import { toTag } from "./mappers";
@@ -30,6 +31,7 @@ export class SqliteTagRepository implements TagRepository {
   constructor(
     private readonly db: typeof Database,
     private readonly ownerId: OwnerIdProvider = getOwnerId,
+    private readonly isPro: ProProvider = async () => false,
   ) {}
 
   async listTags(): Promise<Tag[]> {
@@ -40,6 +42,12 @@ export class SqliteTagRepository implements TagRepository {
 
   async createTag(name: string, category: TagCategory, icon?: string, color?: string): Promise<Tag> {
     const ownerId = await this.ownerId();
+    // 無料上限は「ユーザー作成分」で数える(プリセット=is_system は除く)。
+    const [{ c }] = await this.db
+      .select({ c: sql<number>`count(*)` })
+      .from(tags)
+      .where(and(eq(tags.ownerId, ownerId), eq(tags.isSystem, 0)));
+    await assertWithinLimit("tags", Number(c), this.isPro);
     const [row] = await this.db
       .insert(tags)
       .values({ id: newId(), ownerId, name, category, icon, color, createdAt: nowIso() })

@@ -23,6 +23,7 @@ import type {
   SaveRestaurantInput,
 } from "@/domain/models";
 import { normalizeUrl } from "@/domain/urlNormalize";
+import { assertWithinLimit, type ProProvider } from "@/services/entitlement/limits";
 
 import type { db as Database } from "./client";
 import { getOwnerId, type OwnerIdProvider } from "./ownerId";
@@ -43,6 +44,7 @@ export class SqliteRestaurantRepository implements RestaurantRepository {
   constructor(
     private readonly db: typeof Database,
     private readonly ownerId: OwnerIdProvider = getOwnerId,
+    private readonly isPro: ProProvider = async () => false,
   ) {}
 
   async create(input: SaveRestaurantInput): Promise<Restaurant> {
@@ -151,7 +153,24 @@ export class SqliteRestaurantRepository implements RestaurantRepository {
     if (patch.desireLevel !== undefined) values.desireLevel = patch.desireLevel;
     if (patch.favoriteLevel !== undefined) values.favoriteLevel = patch.favoriteLevel;
     if (patch.personalRating !== undefined) values.personalRating = patch.personalRating;
-    if (patch.hallOfFame !== undefined) values.hallOfFame = patch.hallOfFame ? 1 : 0;
+    if (patch.hallOfFame !== undefined) {
+      // 殿堂入りへ切り替えるとき(false→true)のみ無料上限を判定する。
+      // 既に殿堂入りの店の再保存や解除はゲートしない(データを人質にしない)。
+      if (patch.hallOfFame) {
+        const [current] = await this.db
+          .select({ hof: restaurants.hallOfFame })
+          .from(restaurants)
+          .where(and(eq(restaurants.id, id), eq(restaurants.ownerId, ownerId)));
+        if (current && current.hof === 0) {
+          const [{ c }] = await this.db
+            .select({ c: sql<number>`count(*)` })
+            .from(restaurants)
+            .where(and(eq(restaurants.ownerId, ownerId), eq(restaurants.hallOfFame, 1)));
+          await assertWithinLimit("hallOfFame", Number(c), this.isPro);
+        }
+      }
+      values.hallOfFame = patch.hallOfFame ? 1 : 0;
+    }
     if (patch.visited !== undefined) values.visited = patch.visited ? 1 : 0;
     if (patch.visitCount !== undefined) values.visitCount = patch.visitCount;
     if (patch.archived !== undefined) values.archived = patch.archived ? 1 : 0;

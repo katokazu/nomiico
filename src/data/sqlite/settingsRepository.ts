@@ -62,6 +62,11 @@ export class SqliteSettingsRepository implements SettingsRepository {
     if (patch.notifPermissionStatus !== undefined) {
       values.notifPermissionStatus = patch.notifPermissionStatus;
     }
+    if (patch.proEntitlement !== undefined) {
+      // 最後に確認できたPro状態としてキャッシュする(docs/adr/0009-billing-and-entitlement.md)。
+      values.proEntitlement = patch.proEntitlement ? 1 : 0;
+      values.proCheckedAt = nowIso();
+    }
 
     await this.db.update(userSettings).set(values).where(eq(userSettings.ownerId, ownerId));
     return this.getSettings();

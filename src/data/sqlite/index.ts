@@ -3,6 +3,7 @@ import { db } from "./client";
 import { SqliteDecisionRepository } from "./decisionRepository";
 import { SqliteGenreRepository } from "./genreRepository";
 import { SqliteImportRepository } from "./importRepository";
+import { getOwnerId } from "./ownerId";
 import { SqliteRestaurantRepository } from "./restaurantRepository";
 import { SqliteSavedSearchRepository } from "./savedSearchRepository";
 import { SqliteSettingsRepository } from "./settingsRepository";
@@ -14,17 +15,23 @@ import { SqliteVisitRepository } from "./visitRepository";
  * 端末ローカルSQLite実装のまとめ (docs/architecture/overview.md #Layers `LocalSqliteRepository`)。
  * 画面/サービス層はこれ経由でのみ永続化に触れる。
  */
-const restaurantRepository = new SqliteRestaurantRepository(db);
+const settingsRepository = new SqliteSettingsRepository(db);
+
+// Pro判定はローカルにキャッシュしたエンタイトルメントを唯一の窓口経由で読む
+// (docs/adr/0009-billing-and-entitlement.md)。作成上限ゲートはこのプロバイダを参照する。
+const isPro = async () => (await settingsRepository.getSettings()).proEntitlement;
+
+const restaurantRepository = new SqliteRestaurantRepository(db, getOwnerId, isPro);
 
 export const localSqliteRepository = {
   restaurants: restaurantRepository,
-  tags: new SqliteTagRepository(db),
-  genres: new SqliteGenreRepository(db),
-  areas: new SqliteAreaRepository(db),
+  tags: new SqliteTagRepository(db, getOwnerId, isPro),
+  genres: new SqliteGenreRepository(db, getOwnerId, isPro),
+  areas: new SqliteAreaRepository(db, getOwnerId, isPro),
   visits: new SqliteVisitRepository(db),
-  settings: new SqliteSettingsRepository(db),
+  settings: settingsRepository,
   savedSearches: new SqliteSavedSearchRepository(db),
   viewHistory: new SqliteViewHistoryRepository(db),
-  imports: new SqliteImportRepository(db),
+  imports: new SqliteImportRepository(db, getOwnerId),
   decisions: new SqliteDecisionRepository(db, restaurantRepository),
 };

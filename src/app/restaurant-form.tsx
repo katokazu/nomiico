@@ -20,6 +20,7 @@ import { localSqliteRepository } from "@/data/sqlite";
 import type { Restaurant, SourceType, Tag } from "@/domain/models";
 import { PRICE_RANGE_OPTIONS } from "@/domain/priceRange";
 import { detectSourceType } from "@/domain/urlNormalize";
+import { handleLimitReached } from "@/services/entitlement/upsell";
 import { fetchOgp } from "@/services/ogp";
 import { ValidationError, saveManual, updateManual } from "@/services/saveService";
 import { Button } from "@/ui/Button";
@@ -206,7 +207,8 @@ function RestaurantFormBody({
   const createGenre = async (draft: CreateTagDraft) => {
     try {
       return await createGenreMutation.mutateAsync(draft);
-    } catch {
+    } catch (error) {
+      if (handleLimitReached(error)) return null;
       Alert.alert("ジャンルを追加できませんでした", "同じ名前のジャンルがないか確認してください。");
       return null;
     }
@@ -224,7 +226,8 @@ function RestaurantFormBody({
   const createArea = async (draft: CreateTagDraft) => {
     try {
       return await createAreaMutation.mutateAsync(draft);
-    } catch {
+    } catch (error) {
+      if (handleLimitReached(error)) return null;
       Alert.alert("エリアを追加できませんでした", "同じ名前のエリアがないか確認してください。");
       return null;
     }
@@ -242,7 +245,8 @@ function RestaurantFormBody({
   const createTag = async (draft: CreateTagDraft): Promise<Tag | null> => {
     try {
       return await createTagMutation.mutateAsync(draft);
-    } catch {
+    } catch (error) {
+      if (handleLimitReached(error)) return null;
       Alert.alert("タグを追加できませんでした", "同じ名前のタグがないか確認してください。");
       return null;
     }
@@ -295,6 +299,7 @@ function RestaurantFormBody({
         Alert.alert("入力エラー", error.message);
         return;
       }
+      if (handleLimitReached(error)) return;
       Alert.alert("保存に失敗しました", "しばらくしてからもう一度お試しください。");
     },
   });

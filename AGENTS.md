@@ -76,7 +76,13 @@
 
 `src/` 配下にプログラムのひな型（Expo Router 画面、ドメイン層、サービス層のスタブ）を作成済み。
 DB / Repository 層（Drizzle マイグレーション、`LocalSqliteRepository` 各実装、匿名 owner_id 起動処理）は
-実装済み（`imports`＝CSV 取り込みのみ後続フェーズとして未実装）。保存/手動登録（共有シート受信・
+実装済み。設定→「取り込み・書き出し」（`src/app/data-io.tsx`）に取り込み入口2種類（書き出しCSVを
+全項目復元する「バックアップから復元」＝`importBackup`、Title/URL/Noteのみの「Google Takeoutから追加」
+＝`importBatch`。形式不一致はダイアログで案内）と CSV 書き出し（Pro 機能）がある。書き出し⇔復元は往復可能。Pro 課金の土台
+（`user_settings.pro_entitlement` キャッシュ＋`src/services/entitlement/`＋タグ/ジャンル/エリア/殿堂入りの
+作成上限ゲート）は実装済みで、課金基盤（RevenueCat）は未接続（設定「Pro（テスト）」トグルで有効化して検証）。
+線引きは [docs/specs/pro-features.md](docs/specs/pro-features.md)、方針は
+[docs/adr/0009-billing-and-entitlement.md](docs/adr/0009-billing-and-entitlement.md)。保存/手動登録（共有シート受信・
 テキスト内 URL 抽出・手動登録編集フォーム・保存タブ一覧）は実装済み。ホーム今日の一店（日次抽選・
 スキップ即差し替え＋取り消し・記録うながしバナー・決定→外部マップの決定画面）は実装済み。
 ガチャ（条件選択・スコア重み付き抽選・もう一回・候補ゼロ時の緩和提案・提案理由文・抽選モード

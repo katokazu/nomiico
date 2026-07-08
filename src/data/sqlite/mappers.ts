@@ -228,6 +228,7 @@ export function toUserSettings(row: UserSettingsRow): UserSettings {
     notifyMaxPerDay: row.notifyMaxPerDay,
     resurfaceAfterDays: row.resurfaceAfterDays,
     notifPermissionStatus: row.notifPermissionStatus as UserSettings["notifPermissionStatus"],
+    proEntitlement: row.proEntitlement === 1,
   };
 }
 
