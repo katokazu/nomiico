@@ -181,4 +181,23 @@ describe("saveFromShareIntent", () => {
     expect(result.restaurant.sourceType).toBe("manual");
     expect(result.restaurant.name).toBe("ことぶき");
   });
+
+  it("extracts name and address from a Tabelog copy/share block", async () => {
+    const repo = await makeRepo();
+    const result = await saveFromShareIntent(repo, {
+      type: "text",
+      text: [
+        "おだしKOISHIKAWA",
+        "050-5592-4993",
+        "東京都文京区小石川5-5-1 内田ビル B1F",
+        "https://tabelog.com/tokyo/A1323/A132302/13290061/",
+      ].join("\n"),
+    });
+
+    expect(result.isNew).toBe(true);
+    expect(result.restaurant.name).toBe("おだしKOISHIKAWA");
+    expect(result.restaurant.address).toBe("東京都文京区小石川5-5-1 内田ビル B1F");
+    expect(result.restaurant.sourceType).toBe("tabelog");
+    expect(result.restaurant.sourceUrl).toBe("https://tabelog.com/tokyo/A1323/A132302/13290061/");
+  });
 });

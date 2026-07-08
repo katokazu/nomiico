@@ -1,6 +1,7 @@
 import type { RestaurantRepository } from "@/data/repository";
 import type { Restaurant, SaveRestaurantInput, SourceType } from "@/domain/models";
-import { detectSourceType, extractFirstUrl, normalizeUrl } from "@/domain/urlNormalize";
+import { parseSharedText } from "@/domain/sharedTextParse";
+import { detectSourceType, normalizeUrl } from "@/domain/urlNormalize";
 
 /**
  * 保存フロー (docs/specs/save-flow.md)。
@@ -156,6 +157,8 @@ export interface ShareIntentInput {
 
 /**
  * 共有シート受信の分岐 (docs/specs/save-flow.md #エントリポイント)。
+ * 共有/コピーされたテキストを parseSharedText で解析し、店名・住所を拾って補完する
+ * (外部サイトの取得はしない。ユーザーが共有した文字列を解釈するだけ)。
  * URL(直接 or 本文中)があればsaveFromUrlへ、画像のみはscreenshotとしてサムネイル保存、
  * それ以外はテキストを暫定名としてmanual保存する(店名未入力は「名称未設定」のまま正常系)。
  */
@@ -164,9 +167,19 @@ export async function saveFromShareIntent(
   share: ShareIntentInput,
   options: SaveServiceOptions = {},
 ): Promise<SaveFromUrlResult> {
-  const url = share.webUrl ?? extractFirstUrl(share.text ?? "");
+  const parsed = parseSharedText(share.text ?? "");
+  const url = share.webUrl ?? parsed.url;
   if (url) {
-    return saveFromUrl(restaurantRepository, url, undefined, options);
+    const result = await saveFromUrl(restaurantRepository, url, undefined, options);
+    // 新規保存のときだけ、共有テキストから拾えた店名・住所で仮名/空欄を上書きする。
+    if (result.isNew && (parsed.name || parsed.address)) {
+      const updated = await restaurantRepository.update(result.restaurant.id, {
+        ...(parsed.name ? { name: parsed.name } : {}),
+        ...(parsed.address ? { address: parsed.address } : {}),
+      });
+      return { restaurant: updated, isNew: true };
+    }
+    return result;
   }
 
   if (share.files && share.files.length > 0) {
@@ -181,9 +194,13 @@ export async function saveFromShareIntent(
   }
 
   const created = await restaurantRepository.create({
-    name: share.text?.trim() || undefined,
+    name: parsed.name ?? (share.text?.trim() || undefined),
     sourceType: "manual",
   });
+  if (parsed.address) {
+    const updated = await restaurantRepository.update(created.id, { address: parsed.address });
+    return { restaurant: updated, isNew: true };
+  }
   return { restaurant: created, isNew: true };
 }
 

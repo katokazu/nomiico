@@ -85,7 +85,8 @@ DB / Repository 層（Drizzle マイグレーション、`LocalSqliteRepository`
 作成上限ゲート）は実装済みで、課金基盤（RevenueCat）は未接続（設定「Pro（テスト）」トグルで有効化して検証）。
 線引きは [docs/specs/pro-features.md](docs/specs/pro-features.md)、方針は
 [docs/adr/0009-billing-and-entitlement.md](docs/adr/0009-billing-and-entitlement.md)。保存/手動登録（共有シート受信・
-テキスト内 URL 抽出・手動登録編集フォーム・保存タブ一覧）は実装済み。ホーム今日の一店（日次抽選・
+テキスト内 URL 抽出・共有/コピーテキストからの店名/住所解析＝`src/domain/sharedTextParse.ts`・
+手動登録編集フォーム・保存タブ一覧）は実装済み。ホーム今日の一店（日次抽選・
 スキップ即差し替え＋取り消し・記録うながしバナー・決定→外部マップの決定画面）は実装済み。
 ガチャ（条件選択・スコア重み付き抽選・もう一回・候補ゼロ時の緩和提案・提案理由文・抽選モード
 「1件おまかせ」/「3件から選ぶ」＝非復元抽選3候補から各カードの「ここにする」で決定）は実装済み。
