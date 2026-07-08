@@ -76,9 +76,11 @@
 
 `src/` 配下にプログラムのひな型（Expo Router 画面、ドメイン層、サービス層のスタブ）を作成済み。
 DB / Repository 層（Drizzle マイグレーション、`LocalSqliteRepository` 各実装、匿名 owner_id 起動処理）は
-実装済み。設定→「取り込み・書き出し」（`src/app/data-io.tsx`）に取り込み入口2種類（書き出しCSVを
-全項目復元する「バックアップから復元」＝`importBackup`、Title/URL/Noteのみの「Google Takeoutから追加」
-＝`importBatch`。形式不一致はダイアログで案内）と CSV 書き出し（Pro 機能）がある。書き出し⇔復元は往復可能。Pro 課金の土台
+実装済み。設定→「取り込み・書き出し」（`src/app/data-io.tsx`）に、取り込み（「バックアップから復元」＝
+軽量CSV`importBackup`とフルバックアップ`importFullBackup`を自動判別、「Google Takeoutから追加」
+＝`importBatch`。形式不一致はダイアログ案内）と書き出し（Pro。軽量CSV`exportRestaurantsToCsv`と
+画像base64同梱のフルバックアップ`exportFullBackup`＝`src/services/backup/`）がある。書き出し⇔復元は往復可能。
+画像は `src/services/media/persistImage.ts` で永続領域へコピーしてから保存する。Pro 課金の土台
 （`user_settings.pro_entitlement` キャッシュ＋`src/services/entitlement/`＋タグ/ジャンル/エリア/殿堂入りの
 作成上限ゲート）は実装済みで、課金基盤（RevenueCat）は未接続（設定「Pro（テスト）」トグルで有効化して検証）。
 線引きは [docs/specs/pro-features.md](docs/specs/pro-features.md)、方針は

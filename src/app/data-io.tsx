@@ -8,6 +8,12 @@ import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, View } from "re
 
 import { localSqliteRepository } from "@/data/sqlite";
 import type { ImportResult, ParsedRow } from "@/domain/models";
+import { isBundleText, type BackupBundle } from "@/services/backup/bundle";
+import {
+  exportFullBackup,
+  materializeImages,
+  parseBackupBundle,
+} from "@/services/backup/fullBackup";
 import { exportRestaurantsToCsv } from "@/services/csv/exportRestaurants";
 import {
   detectMapping,
@@ -20,19 +26,32 @@ import { colors, themedStyles } from "@/ui/theme";
 
 /**
  * データの取り込み・書き出し (docs/specs/csv-import.md、docs/specs/pro-features.md)。
- * 取り込み入口は2種類(バックアップ復元 / Takeout追加)、書き出し(Pro)。
+ * 取り込み: バックアップから復元(CSV/フルバンドルを自動判別) と Google Takeout追加。
+ * 書き出し(Pro): 軽量CSV と フルバックアップ(画像込み)。
  */
 
-type ImportKind = "backup" | "takeout";
-
 type Picked =
-  | { kind: "backup"; fileName: string; rows: ParsedRow[] }
+  | { kind: "backup-csv"; fileName: string; rows: ParsedRow[] }
+  | { kind: "backup-full"; fileName: string; bundle: BackupBundle }
   | { kind: "takeout"; fileName: string; rows: ParsedRow[]; mapping: ImportColumnMapping };
 
-// フォーマット不一致を利用者向けメッセージに変換するための識別コード。
 const ERR_EMPTY = "empty";
 const ERR_NOT_BACKUP = "not-backup";
 const ERR_NOT_TAKEOUT = "not-takeout";
+const ERR_CORRUPT = "corrupt";
+
+async function pickAndRead(): Promise<{ fileName: string; content: string } | null> {
+  const res = await DocumentPicker.getDocumentAsync({
+    type: ["text/csv", "text/comma-separated-values", "application/csv", "application/json", "*/*"],
+    copyToCacheDirectory: true,
+  });
+  if (res.canceled) return null;
+  const asset = res.assets[0];
+  const content = await FileSystem.readAsStringAsync(asset.uri, {
+    encoding: FileSystem.EncodingType.UTF8,
+  });
+  return { fileName: asset.name ?? "ファイル", content };
+}
 
 export default function DataIoScreen() {
   const queryClient = useQueryClient();
@@ -46,27 +65,30 @@ export default function DataIoScreen() {
   const isPro = settingsQuery.data?.proEntitlement ?? false;
 
   const pickMutation = useMutation({
-    mutationFn: async (kind: ImportKind): Promise<Picked | null> => {
-      const res = await DocumentPicker.getDocumentAsync({
-        type: ["text/csv", "text/comma-separated-values", "application/csv", "*/*"],
-        copyToCacheDirectory: true,
-      });
-      if (res.canceled) return null;
-      const asset = res.assets[0];
-      const content = await FileSystem.readAsStringAsync(asset.uri, {
-        encoding: FileSystem.EncodingType.UTF8,
-      });
+    mutationFn: async (mode: "restore" | "takeout"): Promise<Picked | null> => {
+      const file = await pickAndRead();
+      if (!file) return null;
+      const { fileName, content } = file;
+
+      if (mode === "restore") {
+        // フルバックアップ(JSON)か、書き出しCSVかを自動判別する。
+        if (isBundleText(content)) {
+          const bundle = parseBackupBundle(content);
+          if (!bundle) throw new Error(ERR_CORRUPT);
+          return { kind: "backup-full", fileName, bundle };
+        }
+        const rows = await localSqliteRepository.imports.parseCsv(content);
+        const headers = rows.length > 0 ? Object.keys(rows[0].raw) : [];
+        if (headers.length === 0) throw new Error(ERR_EMPTY);
+        if (!looksLikeBackup(headers)) throw new Error(ERR_NOT_BACKUP);
+        return { kind: "backup-csv", fileName, rows };
+      }
+
       const rows = await localSqliteRepository.imports.parseCsv(content);
       const headers = rows.length > 0 ? Object.keys(rows[0].raw) : [];
       if (headers.length === 0) throw new Error(ERR_EMPTY);
-
-      const fileName = asset.name ?? "CSV";
-      if (kind === "backup") {
-        if (!looksLikeBackup(headers)) throw new Error(ERR_NOT_BACKUP);
-        return { kind, fileName, rows };
-      }
       if (!looksLikeTakeout(headers)) throw new Error(ERR_NOT_TAKEOUT);
-      return { kind, fileName, rows, mapping: detectMapping(headers) };
+      return { kind: "takeout", fileName, rows, mapping: detectMapping(headers) };
     },
     onSuccess: (next) => {
       if (next) {
@@ -76,30 +98,37 @@ export default function DataIoScreen() {
     },
     onError: (error) => {
       const message = error instanceof Error ? error.message : "";
-      if (message === ERR_NOT_BACKUP) {
+      if (message === ERR_CORRUPT) {
+        Alert.alert("バックアップを読めません", "ファイルが壊れているか、対応していない形式です。");
+      } else if (message === ERR_NOT_BACKUP) {
         Alert.alert(
           "バックアップ形式ではありません",
-          "このアプリで書き出したCSVを選んでください。Googleマップ等のCSVは「Google Takeoutから追加」をお使いください。",
+          "このアプリで書き出したCSVまたはフルバックアップを選んでください。Googleマップ等のCSVは「Google Takeoutから追加」をお使いください。",
         );
       } else if (message === ERR_NOT_TAKEOUT) {
         Alert.alert(
           "取り込める形式が見つかりません",
-          "店名またはURLの列があるCSVを選んでください。このアプリのバックアップCSVは「バックアップから復元」をお使いください。",
+          "店名またはURLの列があるCSVを選んでください。このアプリのバックアップは「バックアップから復元」をお使いください。",
         );
       } else if (message === ERR_EMPTY) {
-        Alert.alert("空のファイルです", "中身のあるCSVファイルを選んでください。");
+        Alert.alert("空のファイルです", "中身のあるファイルを選んでください。");
       } else {
-        Alert.alert("読み込めませんでした", "CSVファイルを確認してもう一度お試しください。");
+        Alert.alert("読み込めませんでした", "ファイルを確認してもう一度お試しください。");
       }
     },
   });
 
   const importMutation = useMutation({
-    mutationFn: () => {
+    mutationFn: async (): Promise<ImportResult> => {
       if (!picked) throw new Error("no file");
-      return picked.kind === "backup"
-        ? localSqliteRepository.imports.importBackup(picked.rows)
-        : localSqliteRepository.imports.importBatch(picked.rows, picked.mapping);
+      if (picked.kind === "backup-full") {
+        const resolve = await materializeImages(picked.bundle);
+        return localSqliteRepository.imports.importFullBackup(picked.bundle, resolve);
+      }
+      if (picked.kind === "backup-csv") {
+        return localSqliteRepository.imports.importBackup(picked.rows);
+      }
+      return localSqliteRepository.imports.importBatch(picked.rows, picked.mapping);
     },
     onSuccess: (res) => {
       setResult(res);
@@ -120,7 +149,7 @@ export default function DataIoScreen() {
     },
   });
 
-  const exportMutation = useMutation({
+  const exportCsvMutation = useMutation({
     mutationFn: async () => {
       const all = await localSqliteRepository.restaurants.list({
         includeArchived: true,
@@ -129,31 +158,33 @@ export default function DataIoScreen() {
       if (all.length === 0) throw new Error("empty");
       await exportRestaurantsToCsv(all);
     },
-    onError: (e) =>
-      Alert.alert(
-        "書き出せませんでした",
-        e instanceof Error && e.message === "empty"
-          ? "保存されたお店がありません。"
-          : "もう一度お試しください。",
-      ),
+    onError: (e) => alertExportError(e),
   });
 
-  const onExport = () => {
+  const exportFullMutation = useMutation({
+    mutationFn: async () => {
+      const [all, visits] = await Promise.all([
+        localSqliteRepository.restaurants.list({ includeArchived: true, includeVisited: true }),
+        localSqliteRepository.visits.listRecent(),
+      ]);
+      if (all.length === 0) throw new Error("empty");
+      await exportFullBackup(all, visits);
+    },
+    onError: (e) => alertExportError(e),
+  });
+
+  const requireProThen = (run: () => void) => {
     if (!isPro) {
       Alert.alert(
-        "CSV書き出しは Pro の機能です",
+        "書き出しは Pro の機能です",
         "お店リストのバックアップ・移行に使えます。（現在は設定画面の「Pro（テスト）」をオンにすると試せます）",
       );
       return;
     }
-    exportMutation.mutate();
+    run();
   };
 
   const busy = pickMutation.isPending || importMutation.isPending;
-  const canImport =
-    picked !== null &&
-    picked.rows.length > 0 &&
-    (picked.kind === "backup" || !!picked.mapping.name || !!picked.mapping.url);
 
   return (
     <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.container}>
@@ -164,13 +195,13 @@ export default function DataIoScreen() {
           <Text style={styles.cardTitle}>バックアップから復元</Text>
         </View>
         <Text style={styles.help}>
-          このアプリで書き出したCSVから、評価・殿堂入り・訪問状況・ジャンル/エリア/タグまで含めて復元します。既にあるお店は重複としてスキップします。
+          このアプリで書き出したファイルから復元します。CSV（軽量）とフルバックアップ（画像込み）のどちらも自動で判別します。既にあるお店は重複としてスキップします。
         </Text>
         <Button
-          label={pickMutation.isPending ? "読み込み中..." : "バックアップCSVを選ぶ"}
+          label={pickMutation.isPending ? "読み込み中..." : "バックアップを選ぶ"}
           icon="cloud-download-outline"
           variant="secondary"
-          onPress={() => pickMutation.mutate("backup")}
+          onPress={() => pickMutation.mutate("restore")}
           disabled={busy}
         />
       </View>
@@ -197,10 +228,9 @@ export default function DataIoScreen() {
       {picked && (
         <View style={styles.preview}>
           <Text style={styles.previewName} numberOfLines={1}>
-            {picked.kind === "backup" ? "復元: " : "追加: "}
-            {picked.fileName}
+            {previewTitle(picked)}
           </Text>
-          <Text style={styles.previewMeta}>{picked.rows.length} 行を読み込みました</Text>
+          <Text style={styles.previewMeta}>{previewSummary(picked)}</Text>
           {picked.kind === "takeout" && (
             <>
               <MappingRow label="店名" value={picked.mapping.name} />
@@ -209,10 +239,10 @@ export default function DataIoScreen() {
             </>
           )}
           <Button
-            label={importMutation.isPending ? "取り込み中..." : `${picked.rows.length}件を取り込む`}
+            label={importMutation.isPending ? "取り込み中..." : "取り込む"}
             icon="add-circle-outline"
             onPress={() => importMutation.mutate()}
-            disabled={!canImport || importMutation.isPending}
+            disabled={!canImport(picked) || importMutation.isPending}
           />
         </View>
       )}
@@ -237,7 +267,7 @@ export default function DataIoScreen() {
       <View style={styles.card}>
         <View style={styles.cardHead}>
           <Ionicons name="cloud-upload-outline" size={20} color={colors.primary} />
-          <Text style={styles.cardTitle}>CSVに書き出す</Text>
+          <Text style={styles.cardTitle}>書き出す</Text>
           {!isPro && (
             <View style={styles.proBadge}>
               <Ionicons name="star" size={11} color={colors.onPrimary} />
@@ -246,13 +276,20 @@ export default function DataIoScreen() {
           )}
         </View>
         <Text style={styles.help}>
-          保存したお店をすべてCSVに書き出します。バックアップや機種変更に。書き出したCSVは「バックアップから復元」で丸ごと戻せます。
+          バックアップや機種変更に。フルバックアップは画像も含むぶんファイルが大きくなります。どちらも「バックアップから復元」で戻せます。
         </Text>
         <Button
-          label={exportMutation.isPending ? "書き出し中..." : "お店リストを書き出す"}
-          icon={isPro ? "share-outline" : "lock-closed-outline"}
-          onPress={onExport}
-          disabled={exportMutation.isPending}
+          label={exportFullMutation.isPending ? "書き出し中..." : "フルバックアップ（画像込み）"}
+          icon={isPro ? "images-outline" : "lock-closed-outline"}
+          onPress={() => requireProThen(() => exportFullMutation.mutate())}
+          disabled={exportFullMutation.isPending || exportCsvMutation.isPending}
+        />
+        <Button
+          label={exportCsvMutation.isPending ? "書き出し中..." : "軽量CSV（画像なし）"}
+          icon={isPro ? "document-text-outline" : "lock-closed-outline"}
+          variant="secondary"
+          onPress={() => requireProThen(() => exportCsvMutation.mutate())}
+          disabled={exportFullMutation.isPending || exportCsvMutation.isPending}
         />
       </View>
 
@@ -262,6 +299,35 @@ export default function DataIoScreen() {
         閉じる
       </Text>
     </ScrollView>
+  );
+}
+
+function canImport(picked: Picked): boolean {
+  if (picked.kind === "backup-full") return picked.bundle.restaurants.length > 0;
+  if (picked.kind === "backup-csv") return picked.rows.length > 0;
+  return picked.rows.length > 0 && (!!picked.mapping.name || !!picked.mapping.url);
+}
+
+function previewTitle(picked: Picked): string {
+  const prefix =
+    picked.kind === "takeout" ? "追加: " : picked.kind === "backup-full" ? "復元(フル): " : "復元: ";
+  return `${prefix}${picked.fileName}`;
+}
+
+function previewSummary(picked: Picked): string {
+  if (picked.kind === "backup-full") {
+    const b = picked.bundle;
+    return `${b.restaurants.length} 店舗・訪問 ${b.visits.length} 件・画像 ${Object.keys(b.images).length} 枚`;
+  }
+  return `${picked.rows.length} 行を読み込みました`;
+}
+
+function alertExportError(e: unknown) {
+  Alert.alert(
+    "書き出せませんでした",
+    e instanceof Error && e.message === "empty"
+      ? "保存されたお店がありません。"
+      : "もう一度お試しください。",
   );
 }
 

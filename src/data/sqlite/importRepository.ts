@@ -3,6 +3,7 @@ import { and, eq } from "drizzle-orm";
 import type { ImportRepository } from "@/data/repository";
 import type { ImportResult, ParsedRow } from "@/domain/models";
 import { detectSourceType, normalizeUrl } from "@/domain/urlNormalize";
+import type { BackupBundle } from "@/services/backup/bundle";
 import { parseCsvWithHeader } from "@/services/csv/csv";
 import {
   parseBackupRow,
@@ -21,6 +22,7 @@ import {
   restaurantTags,
   restaurants,
   tags,
+  visits,
 } from "./schema";
 import { newId, nowIso } from "./util";
 
@@ -150,6 +152,7 @@ export class SqliteImportRepository implements ImportRepository {
           sourceType: detectSourceType(record.sourceUrl),
           normalizedUrl,
           extraUrls: record.extraUrls.length > 0 ? JSON.stringify(record.extraUrls) : undefined,
+          thumbnailUrl: record.thumbnailUrl,
           address: record.address,
           nearestStation: record.nearestStation,
           priceRange: record.priceRange,
@@ -174,6 +177,110 @@ export class SqliteImportRepository implements ImportRepository {
 
     await this.insertChunked(toInsert);
     await this.restoreLabels(ownerId, now, labels, links);
+    return this.finishBatch(batchId, toInsert.length, skipped, failed);
+  }
+
+  async importFullBackup(
+    bundle: BackupBundle,
+    resolveImage: (imageId: string) => string | undefined,
+  ): Promise<ImportResult> {
+    const ownerId = await this.ownerId();
+    const now = nowIso();
+
+    const { existingUrls, existingNames } = await this.loadDedupSets(ownerId);
+    const labels = await this.loadLabelMaps(ownerId);
+    const batchId = await this.createBatch(ownerId, "full-backup", now);
+
+    const seenUrls = new Set<string>();
+    const seenNames = new Set<string>();
+    const toInsert: (typeof restaurants.$inferInsert)[] = [];
+    const links: { restaurantId: string; record: { genres: string[]; areas: string[]; tags: string[] } }[] = [];
+    const refToId = new Map<string, string>();
+    let skipped = 0;
+    let failed = 0;
+
+    for (const r of bundle.restaurants) {
+      try {
+        const name = (r.name ?? "").trim();
+        if (!name) {
+          skipped += 1;
+          continue;
+        }
+        const normalizedUrl = r.sourceUrl ? safeNormalizeUrl(r.sourceUrl) : undefined;
+        const searchName = searchNameOf(name);
+        if (
+          this.isDuplicate(normalizedUrl, searchName, existingUrls, existingNames, seenUrls, seenNames)
+        ) {
+          skipped += 1;
+          continue;
+        }
+        const id = newId();
+        // ローカル登録画像は展開先へ、無ければリモートURLを採用。
+        const thumbnailUrl = r.thumbnailImage
+          ? resolveImage(r.thumbnailImage)
+          : remoteUrl(r.thumbnailUrl);
+        toInsert.push({
+          id,
+          ownerId,
+          name,
+          searchName,
+          sourceUrl: r.sourceUrl,
+          sourceType: detectSourceType(r.sourceUrl),
+          normalizedUrl,
+          extraUrls:
+            r.extraUrls && r.extraUrls.length > 0 ? JSON.stringify(r.extraUrls) : undefined,
+          thumbnailUrl,
+          address: r.address,
+          nearestStation: r.nearestStation,
+          priceRange: r.priceRange,
+          memo: r.memo,
+          desireLevel: clampInt(r.desireLevel, 3, 1, 5),
+          favoriteLevel: clampInt(r.favoriteLevel, 0, 0, 5),
+          personalRating: clampInt(r.personalRating, 0, 0, 5),
+          hallOfFame: r.hallOfFame ? 1 : 0,
+          visited: r.visited ? 1 : 0,
+          visitCount: Math.max(0, Math.trunc(r.visitCount ?? 0)),
+          archived: r.archived ? 1 : 0,
+          importBatchId: batchId,
+          createdAt: r.createdAt ?? now,
+          updatedAt: now,
+          lastVisitedAt: r.lastVisitedAt,
+        });
+        links.push({
+          restaurantId: id,
+          record: { genres: r.genres ?? [], areas: r.areas ?? [], tags: r.tags ?? [] },
+        });
+        refToId.set(r.ref, id);
+      } catch {
+        failed += 1;
+      }
+    }
+
+    await this.insertChunked(toInsert);
+    await this.restoreLabels(ownerId, now, labels, links);
+
+    // 訪問記録は新規作成した店舗ぶんだけ復元する(重複でスキップした店には足さない)。
+    const visitInserts: (typeof visits.$inferInsert)[] = [];
+    for (const v of bundle.visits) {
+      const restaurantId = refToId.get(v.restaurantRef);
+      if (!restaurantId) continue;
+      visitInserts.push({
+        id: newId(),
+        ownerId,
+        restaurantId,
+        visitedAt: v.visitedAt,
+        rating: v.rating,
+        memo: v.memo,
+        companion: v.companion,
+        revisit: v.revisit,
+        photoUri: v.photoImage ? resolveImage(v.photoImage) : undefined,
+        createdAt: v.createdAt ?? now,
+      });
+    }
+    for (let i = 0; i < visitInserts.length; i += CHUNK_SIZE) {
+      await this.db.insert(visits).values(visitInserts.slice(i, i + CHUNK_SIZE));
+    }
+
     return this.finishBatch(batchId, toInsert.length, skipped, failed);
   }
 
@@ -278,7 +385,7 @@ export class SqliteImportRepository implements ImportRepository {
     ownerId: string,
     now: string,
     labels: { genres: Map<string, string>; areas: Map<string, string>; tags: Map<string, string> },
-    links: { restaurantId: string; record: BackupRecord }[],
+    links: { restaurantId: string; record: { genres: string[]; areas: string[]; tags: string[] } }[],
   ): Promise<void> {
     const genreLinks: { restaurantId: string; genreId: string }[] = [];
     const areaLinks: { restaurantId: string; areaId: string }[] = [];
@@ -352,4 +459,14 @@ function provisionalNameFromUrl(url: string): string | undefined {
 
 function searchNameOf(value: string): string {
   return value.normalize("NFKC").trim().toLocaleLowerCase();
+}
+
+function remoteUrl(value: string | undefined): string | undefined {
+  const v = (value ?? "").trim();
+  return /^https?:\/\//i.test(v) ? v : undefined;
+}
+
+function clampInt(value: number | undefined, fallback: number, min: number, max: number): number {
+  const n = typeof value === "number" && Number.isFinite(value) ? Math.trunc(value) : fallback;
+  return Math.min(max, Math.max(min, n));
 }

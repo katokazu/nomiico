@@ -1,0 +1,61 @@
+import {
+  BUNDLE_APP,
+  BUNDLE_TYPE,
+  BUNDLE_VERSION,
+  isBundleText,
+  parseBundle,
+  serializeBundle,
+  type BackupBundle,
+} from "./bundle";
+
+function sampleBundle(): BackupBundle {
+  return {
+    app: BUNDLE_APP,
+    type: BUNDLE_TYPE,
+    version: BUNDLE_VERSION,
+    exportedAt: "2026-07-08T00:00:00.000Z",
+    restaurants: [
+      {
+        ref: "r1",
+        name: "焼鳥や",
+        extraUrls: [],
+        genres: ["焼鳥"],
+        areas: [],
+        tags: [],
+        desireLevel: 3,
+        favoriteLevel: 0,
+        personalRating: 0,
+        hallOfFame: false,
+        visited: false,
+        visitCount: 0,
+        archived: false,
+      },
+    ],
+    visits: [],
+    images: {},
+  };
+}
+
+describe("bundle serialize/parse", () => {
+  it("round-trips", () => {
+    const bundle = sampleBundle();
+    const parsed = parseBundle(serializeBundle(bundle));
+    expect(parsed).toEqual(bundle);
+  });
+
+  it("detects bundle text", () => {
+    expect(isBundleText(serializeBundle(sampleBundle()))).toBe(true);
+    expect(isBundleText("name,url\na,b")).toBe(false);
+  });
+
+  it("rejects invalid input", () => {
+    expect(parseBundle("not json")).toBeNull();
+    expect(parseBundle(JSON.stringify({ app: "other", type: BUNDLE_TYPE }))).toBeNull();
+    expect(parseBundle(JSON.stringify({ app: BUNDLE_APP, type: BUNDLE_TYPE }))).toBeNull();
+    expect(
+      parseBundle(
+        JSON.stringify({ app: BUNDLE_APP, type: BUNDLE_TYPE, restaurants: [], visits: [] }),
+      ),
+    ).toBeNull(); // images 欠落
+  });
+});

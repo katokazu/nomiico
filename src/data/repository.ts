@@ -1,3 +1,5 @@
+import type { BackupBundle } from "@/services/backup/bundle";
+
 import type {
   AddVisitInput,
   Area,
@@ -159,6 +161,14 @@ export interface ImportRepository {
    * ジャンル/エリア/タグ(名前で解決、無ければ作成=Pro上限は免除)まで戻す。非破壊の追加。
    */
   importBackup(rows: ParsedRow[]): Promise<ImportResult>;
+  /**
+   * フルバックアップ(画像込みJSONバンドル)からの復元。店舗・ラベルに加えて訪問記録も戻す。
+   * resolveImage は画像idを端末内へ展開済みのローカルURIへ解決する(services/backup/fullBackup.ts)。
+   */
+  importFullBackup(
+    bundle: BackupBundle,
+    resolveImage: (imageId: string) => string | undefined,
+  ): Promise<ImportResult>;
   /** バッチで新規作成した行のみ削除する。既存重複は削除しない。 */
   undoBatch(batchId: string): Promise<void>;
 }

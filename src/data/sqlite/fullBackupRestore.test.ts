@@ -1,0 +1,111 @@
+import { eq } from "drizzle-orm";
+
+import type { BackupBundle } from "@/services/backup/bundle";
+import { BUNDLE_APP, BUNDLE_TYPE, BUNDLE_VERSION } from "@/services/backup/bundle";
+
+import { SqliteImportRepository } from "./importRepository";
+import { SqliteRestaurantRepository } from "./restaurantRepository";
+import { genres, visits } from "./schema";
+import { createTestDb, seedTestOwner, TEST_OWNER_ID } from "./testDb";
+import type { db as Database } from "./client";
+
+/**
+ * docs/specs/csv-import.md フルバックアップ復元(店舗+ラベル+訪問+画像解決)を検証する。
+ */
+
+async function makeRepos(): Promise<{
+  db: typeof Database;
+  imports: SqliteImportRepository;
+  restaurantsRepo: SqliteRestaurantRepository;
+}> {
+  const db: typeof Database = createTestDb();
+  await seedTestOwner(db);
+  return {
+    db,
+    imports: new SqliteImportRepository(db, async () => TEST_OWNER_ID),
+    restaurantsRepo: new SqliteRestaurantRepository(db, async () => TEST_OWNER_ID),
+  };
+}
+
+function bundle(): BackupBundle {
+  return {
+    app: BUNDLE_APP,
+    type: BUNDLE_TYPE,
+    version: BUNDLE_VERSION,
+    exportedAt: "2026-07-08T00:00:00.000Z",
+    restaurants: [
+      {
+        ref: "orig-1",
+        name: "焼鳥や",
+        sourceUrl: "https://tabelog.com/x",
+        extraUrls: [],
+        thumbnailImage: "img-1",
+        genres: ["焼鳥"],
+        areas: ["渋谷"],
+        tags: ["友人"],
+        memo: "カウンター",
+        desireLevel: 4,
+        favoriteLevel: 3,
+        personalRating: 5,
+        hallOfFame: true,
+        visited: true,
+        visitCount: 1,
+        archived: false,
+        createdAt: "2026-01-01T00:00:00.000Z",
+      },
+    ],
+    visits: [
+      {
+        restaurantRef: "orig-1",
+        visitedAt: "2026-02-01T00:00:00.000Z",
+        rating: 5,
+        memo: "最高",
+        photoImage: "img-2",
+      },
+      // 存在しない店を指す訪問は無視される。
+      { restaurantRef: "missing", visitedAt: "2026-03-01T00:00:00.000Z" },
+    ],
+    images: { "img-1": "AAAA", "img-2": "BBBB" },
+  };
+}
+
+const resolver = (id: string) => `file:///restored/${id}.jpg`;
+
+describe("importFullBackup", () => {
+  it("restores restaurants, labels, thumbnail and visits with resolved images", async () => {
+    const { db, imports, restaurantsRepo } = await makeRepos();
+    const result = await imports.importFullBackup(bundle(), resolver);
+    expect(result.created).toBe(1);
+
+    const list = await restaurantsRepo.list({ includeArchived: true, includeVisited: true });
+    expect(list).toHaveLength(1);
+    const r = list[0];
+    expect(r.name).toBe("焼鳥や");
+    expect(r.personalRating).toBe(5);
+    expect(r.hallOfFame).toBe(true);
+    expect(r.thumbnailUrl).toBe("file:///restored/img-1.jpg");
+    expect(r.genres.map((g) => g.name)).toEqual(["焼鳥"]);
+    expect(r.areas.map((a) => a.name)).toEqual(["渋谷"]);
+    expect(r.tags.map((t) => t.name)).toEqual(["友人"]);
+
+    const visitRows = await db.select().from(visits).where(eq(visits.ownerId, TEST_OWNER_ID));
+    expect(visitRows).toHaveLength(1); // "missing" 参照はスキップ
+    expect(visitRows[0].restaurantId).toBe(r.id);
+    expect(visitRows[0].photoUri).toBe("file:///restored/img-2.jpg");
+  });
+
+  it("skips duplicate restaurants (and their visits) on a second restore", async () => {
+    const { db, imports } = await makeRepos();
+    await imports.importFullBackup(bundle(), resolver);
+    const second = await imports.importFullBackup(bundle(), resolver);
+
+    expect(second.created).toBe(0);
+    expect(second.skipped).toBe(1);
+    // 訪問も二重登録されない。
+    const visitRows = await db.select().from(visits).where(eq(visits.ownerId, TEST_OWNER_ID));
+    expect(visitRows).toHaveLength(1);
+    // ラベルも重複作成されない。
+    const genreRows = await db.select().from(genres).where(eq(genres.ownerId, TEST_OWNER_ID));
+    expect(genreRows.filter((g) => g.name === "焼鳥")).toHaveLength(1);
+  });
+});
