@@ -209,7 +209,7 @@ CSV 一括取り込み（[csv-import](../specs/csv-import.md)）。MVP 直後の
 | `importBatch(rows, mapping): Promise<ImportResult>` | 列マッピング適用 → 重複判定 → チャンク INSERT。`{ batchId, created, skipped, failed }` |
 | `undoBatch(batchId): Promise<void>`                 | バッチで新規作成した行のみ削除                                                         |
 
-OGP 補完は同期では行わず、作成行を遅延補完キューへ積む（[save-flow](../specs/save-flow.md) の OGP 経路を再利用）。
+外部サイトの OGP / メタタグ / 画像 / 本文は自動取得しない。取り込み時に得た URL は出典リンクとして保存する（[ADR 0010](../adr/0010-no-embedded-web-search-or-remote-metadata.md)）。
 
 ## DecisionRepository
 
@@ -229,7 +229,7 @@ OGP 補完は同期では行わず、作成行を遅延補完キューへ積む�
 
 Repository を組み合わせる純粋ロジック。ストレージ非依存でテスト可能（[implementation-patterns](../patterns/implementation-patterns.md)）。
 
-- `saveService.saveFromUrl(url, sourceTypeHint?)`: URL 正規化 → 重複判定 → OGP 取得 → `Restaurant` 生成 → `create`。
+- `saveService.saveFromUrl(url, sourceTypeHint?)`: URL 正規化 → 重複判定 → `Restaurant` 生成 → `create`。
 - `decisionEngine.draw(filter)`: `pickCandidates` → 重み付き抽選 1 件（[scoring](../specs/scoring.md)）。
 - `scoring.scoreCandidates(restaurants, context)`: 「今行くべきスコア」算出。
 - `resurfacing.scheduleReminders()`: ローカル通知の再スケジュール（[resurfacing](../specs/resurfacing.md)）。
@@ -237,5 +237,5 @@ Repository を組み合わせる純粋ロジック。ストレージ非依存で
 ## Open Questions（解消済み）
 
 - ~~REST / RPC / GraphQL / framework-native か~~ → **MVP は HTTP API なし**。アプリ内 Repository インターフェース。将来リモート化時に再検討。
-- ~~メタデータ抽出は同期 / 非同期か~~ → **非同期**。保存は即時完了し、OGP 取得はバックグラウンドで後追い更新（[save-flow](../specs/save-flow.md)）。
+- ~~メタデータ抽出は同期 / 非同期か~~ → **自動取得しない**。保存は即時完了し、URL は出典リンクとして保持する（[ADR 0010](../adr/0010-no-embedded-web-search-or-remote-metadata.md)）。
 - ~~スコアリングはサーバー / クライアントか~~ → **クライアント（端末内同期処理）**。

@@ -51,18 +51,6 @@ export function RestaurantRegistrationActions({ title }: RestaurantRegistrationA
         disabled={picking}
       />
       <Button
-        label="Webで探して登録"
-        icon="search-outline"
-        variant="secondary"
-        onPress={() =>
-          router.push({
-            pathname: "/restaurant-form",
-            params: { startWebSearch: "1" },
-          })
-        }
-        disabled={picking}
-      />
-      <Button
         label="シンプルに新規追加"
         icon="create-outline"
         variant="secondary"

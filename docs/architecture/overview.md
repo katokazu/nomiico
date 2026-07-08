@@ -30,7 +30,7 @@
 
 ## Shape
 
-単一の React Native（Expo）モバイルアプリ。バックエンドは持たず、端末内 SQLite を正とするローカルファースト構成。ネットワークは「保存時の OGP 取得」と「地図アプリへの遷移」など外部委譲のみで使う。
+単一の React Native（Expo）モバイルアプリ。バックエンドは持たず、端末内 SQLite を正とするローカルファースト構成。ネットワークは「地図アプリへの遷移」「保存済みURLを外部ブラウザで開く」など外部委譲のみで使う。
 
 ```text
 ┌─────────────────────────────────────────────┐
@@ -43,7 +43,7 @@
 │        │                                     │
 │        ▼                                     │
 │  Application Layer                           │
-│   - save service (OGP 取得 → 正規化 → 保存)   │
+│   - save service (URL 正規化 → 保存)          │
 │   - decision engine (gacha/swipe/roulette)   │
 │   - scoring (今行くべきスコア)                │
 │   - resurfacing (ローカル通知スケジュール)     │
@@ -58,8 +58,8 @@
 │  SQLite (端末ローカル)                         │
 └──────────┬───────────────────┬───────────────┘
            │                   │
-   外部 fetch (OGP)        外部アプリ起動
-   対象店舗 URL          (Googleマップ / ブラウザ)
+                         外部アプリ起動
+                       (Googleマップ / ブラウザ)
 ```
 
 将来 `SupabaseRepository` を Repository 実装として追加することでリモート同期へ拡張する（[ADR 0002](../adr/0002-local-first-with-sync-seam.md)）。UI / アプリ層は変更しない。
@@ -68,7 +68,7 @@
 
 - **UI Layer**: 画面とコンポーネント。`expo-router` によるファイルベースルーティング。状態は最小限（[implementation-patterns](../patterns/implementation-patterns.md)）。
 - **Application Layer**: ドメインのユースケース。ストレージ非依存の純粋な TypeScript に寄せ、テスト可能にする。
-  - 保存サービス: URL 正規化 → OGP 取得 → `Restaurant` 生成 → 重複判定 → 永続化。
+  - 保存サービス: URL 正規化 → 重複判定 → `Restaurant` 生成 → 永続化。
   - 決定エンジン: フィルタ → 候補抽出 → 重み付き抽選（[scoring](../specs/scoring.md)）。
   - リサーフェシング: 端末ローカル通知のスケジュールと再評価（[resurfacing](../specs/resurfacing.md)）。
 - **Repository Layer**: [repository-contract](../api/api-design.md) のインターフェース。永続化の唯一の入口。
@@ -85,13 +85,13 @@
 
 ## Cross-Cutting
 
-- **オフラインファースト**: 保存時の OGP 取得を除き、全機能がオフラインで完結する。OGP 取得失敗は正常系として扱う。
+- **オフラインファースト**: 保存と決定の主要機能はオフラインで完結する。URL 先の情報は自動取得しない。
 - **認証**: 端末ローカル匿名ユーザー（[ADR 0003](../adr/0003-anonymous-auth-upgrade.md)）。全データに `owner_id`。
 - **通知**: `expo-notifications` の端末ローカルスケジュール通知。サーバー Push はリモート導入後。
-- **セキュリティ / プライバシー**: [standards/security.md](../standards/security.md)。特に OGP fetch の SSRF / 入力検証、ローカルデータのエクスポート。
+- **セキュリティ / プライバシー**: [standards/security.md](../standards/security.md)。特に外部リンク入力の検証、ローカルデータのエクスポート。
 
 ## Constraints
 
-- 保存は速く（OGP 取得は非同期・バックグラウンドで、保存自体をブロックしない）。
+- 保存は速く（外部サイトの自動取得で保存をブロックしない）。
 - 地図・経路・予約など既存が優れる領域は外部委譲する。
 - 完全なメタデータ抽出に依存しない。

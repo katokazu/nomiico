@@ -2,12 +2,10 @@ import type { RestaurantRepository } from "@/data/repository";
 import type { Restaurant, SaveRestaurantInput, SourceType } from "@/domain/models";
 import { detectSourceType, extractFirstUrl, normalizeUrl } from "@/domain/urlNormalize";
 
-import { fetchOgp } from "./ogp";
-
 /**
  * 保存フロー (docs/specs/save-flow.md)。
- * URL正規化→重複判定→即時INSERT→バックグラウンドOGP取得→後追いUPDATE。
- * 保存は体感3秒以内に完了し、メタデータ取得の成否に依存しない。
+ * URL正規化→重複判定→即時INSERT。
+ * 外部サイト本文・画像・メタデータは自動取得せず、URLはユーザー自身のメモとして保持する。
  */
 
 /** ユーザー起因の入力エラー(店名未入力など)。UI表示用 (docs/standards/coding.md #エラーハンドリング)。 */
@@ -19,6 +17,7 @@ export interface SaveFromUrlResult {
 }
 
 export interface SaveServiceOptions {
+  /** @deprecated 外部サイトの自動メタデータ補完は行わない。 */
   onOgpUpdated?: (restaurant: Restaurant) => void;
 }
 
@@ -41,14 +40,7 @@ export async function saveFromUrl(
     sourceType: sourceTypeHint ?? detectSourceType(url),
   };
   const created = await restaurantRepository.create(input);
-
-  // 保存自体をブロックしない。OGP取得の成否に関わらず保存は成立している(正常系)。
-  scheduleOgpUpdate(restaurantRepository, created.id, url, {
-    fallbackName: created.name,
-    allowNameUpdate: true,
-    hasThumbnail: !!created.thumbnailUrl,
-    onUpdated: options.onOgpUpdated,
-  });
+  void options;
 
   return { restaurant: created, isNew: true };
 }
@@ -134,10 +126,10 @@ export async function saveManual(
       hallOfFame: patch.hallOfFame,
       visited: patch.visited,
     });
-    scheduleManualOgpUpdate(restaurantRepository, updated, patch.sourceUrl, options);
+    void options;
     return updated;
   }
-  scheduleManualOgpUpdate(restaurantRepository, created, patch.sourceUrl, options);
+  void options;
   return created;
 }
 
@@ -150,7 +142,7 @@ export async function updateManual(
 ): Promise<Restaurant> {
   const patch = validatedManualPatch(input);
   const updated = await restaurantRepository.update(id, patch);
-  scheduleManualOgpUpdate(restaurantRepository, updated, patch.sourceUrl, options);
+  void options;
   return updated;
 }
 
@@ -202,55 +194,4 @@ function provisionalName(sourceUrl: string): string {
   } catch {
     return "保存した店";
   }
-}
-
-function scheduleManualOgpUpdate(
-  restaurantRepository: RestaurantRepository,
-  restaurant: Restaurant,
-  sourceUrl: string | undefined,
-  options: SaveServiceOptions,
-): void {
-  if (!sourceUrl) {
-    return;
-  }
-  // 手入力の店名はユーザーの意図として尊重し、OGPでは未設定サムネイルのみ補う。
-  scheduleOgpUpdate(restaurantRepository, restaurant.id, sourceUrl, {
-    fallbackName: restaurant.name,
-    allowNameUpdate: false,
-    hasThumbnail: !!restaurant.thumbnailUrl,
-    onUpdated: options.onOgpUpdated,
-  });
-}
-
-function scheduleOgpUpdate(
-  restaurantRepository: RestaurantRepository,
-  restaurantId: string,
-  sourceUrl: string,
-  options: {
-    fallbackName: string;
-    allowNameUpdate: boolean;
-    hasThumbnail: boolean;
-    onUpdated?: (restaurant: Restaurant) => void;
-  },
-): void {
-  void fetchOgp(sourceUrl)
-    .then((ogp) => {
-      if (!ogp) return undefined;
-      const patch: Partial<Pick<Restaurant, "name" | "thumbnailUrl">> = {};
-      if (options.allowNameUpdate && ogp.title) {
-        patch.name = ogp.title ?? options.fallbackName;
-      }
-      // thumbnailUrlキーはNULL上書き規約があるため、取得できたときだけ渡す。
-      if (!options.hasThumbnail && ogp.imageUrl) {
-        patch.thumbnailUrl = ogp.imageUrl;
-      }
-      if (Object.keys(patch).length === 0) {
-        return undefined;
-      }
-      return restaurantRepository.update(restaurantId, patch).then((restaurant) => {
-        options.onUpdated?.(restaurant);
-        return restaurant;
-      });
-    })
-    .catch(() => undefined);
 }

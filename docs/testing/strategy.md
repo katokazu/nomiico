@@ -7,7 +7,7 @@
 ## MVPで重視するテスト
 
 - 最小限の必須データで店舗を保存できる
-- メタデータ抽出に失敗しても店舗を保存できる
+- 外部メタデータ取得なしで店舗を保存できる
 - 保存済み店舗を一覧表示できる
 - 候補をフィルタできる
 - ガチャ決定を実行できる
@@ -27,17 +27,17 @@
 
 - **ドメイン純関数（最重要・最優先）**: `scoring` / `decisionEngine` / `urlNormalize` は I/O を持たないため網羅的に単体テスト。
 - **Repository（結合）**: インメモリ or テスト用 SQLite に対して CRUD・重複判定・CASCADE を検証。
-- **services**: OGP 取得はネットワークをモックし、成功/失敗/タイムアウト/不正URLの分岐を検証。
+- **services**: URL 正規化、重複判定、手動登録、共有入力の分岐を検証。外部 URL の自動 fetch は行わないことを前提にする。
 - **UI**: 主要決定画面（gacha 結果 / swipe）の表示と操作を RTL で検証。
 - **E2E（後続）**: コアフロー（保存→決定→記録）を Maestro。
 
 ## MVP で必ずカバーするケース
 
 - 最小データで店舗を保存できる。
-- OGP 取得失敗でも保存が成立する（暫定名のまま）。
+- URL のみでも保存が成立する（暫定名のまま）。
 - 重複 URL が新規作成されず既存へ誘導される（[save-flow](../specs/save-flow.md)）。
 - URL 正規化がトラッキングパラメータを除去する。
-- 不正/プライベート IP URL を fetch しない（[security](../standards/security.md)）。
+- 外部 URL を自動 fetch しない（[security](../standards/security.md)、[ADR 0010](../adr/0010-no-embedded-web-search-or-remote-metadata.md)）。
 - 保存一覧の取得・フィルタ（候補がゼロにならない確認含む）。
 - gacha が候補母集合から有効な 1 件を返す。
 - gacha の重み付き抽選がスコアに比例する（統計的に検証）。

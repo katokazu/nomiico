@@ -60,7 +60,7 @@ describe("SqliteRestaurantRepository", () => {
     expect(created.tags).toEqual([]);
   });
 
-  it("keeps the source url even when the name is missing (OGP failure)", async () => {
+  it("keeps the source url even when the name is missing", async () => {
     const repo = await makeRepo();
     const created = await repo.create({
       sourceUrl: "https://example.com/shop",

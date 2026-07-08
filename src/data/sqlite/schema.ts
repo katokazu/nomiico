@@ -83,7 +83,7 @@ export const restaurants = sqliteTable(
     visited: integer("visited").notNull().default(0),
     visitCount: integer("visit_count").notNull().default(0),
     archived: integer("archived").notNull().default(0),
-    rawMetadata: text("raw_metadata"), // OGP生取得結果(JSON文字列)
+    rawMetadata: text("raw_metadata"), // インポート補助情報など(JSON文字列)
     importBatchId: text("import_batch_id").references(() => importBatches.id, {
       onDelete: "set null",
     }),

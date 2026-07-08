@@ -33,7 +33,7 @@ const CHUNK_SIZE = 100;
  * 「散らばった行きたいを集約する」核心機能。入口は2種類:
  * - importBatch: Google Takeout 形式(店名/URL/メモのみ)。
  * - importBackup: 本アプリの書き出しCSV(全項目)からの復元。
- * OGP 補完は同期実行しない(遅延・任意)。
+ * 外部サイトのメタデータ補完は行わない。
  */
 export class SqliteImportRepository implements ImportRepository {
   constructor(

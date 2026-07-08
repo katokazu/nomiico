@@ -1,7 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Stack, router, useLocalSearchParams } from "expo-router";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -14,14 +14,11 @@ import {
   TextInput,
   View,
 } from "react-native";
-import WebView from "react-native-webview";
 
 import { localSqliteRepository } from "@/data/sqlite";
 import type { Restaurant, SourceType, Tag } from "@/domain/models";
 import { PRICE_RANGE_OPTIONS } from "@/domain/priceRange";
-import { detectSourceType } from "@/domain/urlNormalize";
 import { handleLimitReached } from "@/services/entitlement/upsell";
-import { fetchOgp } from "@/services/ogp";
 import { ValidationError, saveManual, updateManual } from "@/services/saveService";
 import { Button } from "@/ui/Button";
 import { ImagePickerField } from "@/ui/ImagePickerField";
@@ -40,11 +37,10 @@ import { colors, radii, themedStyles } from "@/ui/theme";
 const SCENE_TAG_ORDER = ["商談", "デート", "友人", "家族", "記念日", "宴会", "一人で"];
 
 export default function RestaurantFormScreen() {
-  const { id, thumbnailUrl, sourceType, startWebSearch } = useLocalSearchParams<{
+  const { id, thumbnailUrl, sourceType } = useLocalSearchParams<{
     id?: string;
     thumbnailUrl?: string;
     sourceType?: string;
-    startWebSearch?: string;
   }>();
 
   const existingQuery = useQuery({
@@ -68,7 +64,6 @@ export default function RestaurantFormScreen() {
       initial={existingQuery.data ?? null}
       draftThumbnailUrl={thumbnailUrl}
       draftSourceType={sourceType === "screenshot" ? "screenshot" : undefined}
-      startWebSearch={startWebSearch === "1"}
     />
   );
 }
@@ -78,13 +73,11 @@ function RestaurantFormBody({
   initial,
   draftThumbnailUrl,
   draftSourceType,
-  startWebSearch,
 }: {
   id?: string;
   initial: Restaurant | null;
   draftThumbnailUrl?: string;
   draftSourceType?: SourceType;
-  startWebSearch?: boolean;
 }) {
   const queryClient = useQueryClient();
 
@@ -119,59 +112,6 @@ function RestaurantFormBody({
   const [selectedTagIds, setSelectedTagIds] = useState(
     () => initial?.tags.filter((tag) => tag.category !== "situation").map((tag) => tag.id) ?? [],
   );
-  const [webSearchOpen, setWebSearchOpen] = useState(startWebSearch ?? false);
-  const [webSearchQuery, setWebSearchQuery] = useState(initial?.name ?? "");
-  const [metadataLoading, setMetadataLoading] = useState(false);
-
-  const openWebSearch = () => {
-    setWebSearchQuery(name.trim() || webSearchQuery);
-    setWebSearchOpen(true);
-  };
-
-  const applyWebSearchUrl = (selectedUrl: string) => {
-    setUrls((current) => mergeUrlIntoList(current, selectedUrl));
-    if (!name.trim() && webSearchQuery.trim()) {
-      setName(webSearchQuery.trim());
-    }
-    setWebSearchOpen(false);
-    hydrateFormFromSelectedUrl(selectedUrl);
-  };
-
-  const hydrateFormFromSelectedUrl = async (selectedUrl: string) => {
-    setMetadataLoading(true);
-    try {
-      const ogp = await fetchOgp(selectedUrl);
-      if (!ogp) {
-        return;
-      }
-
-      const sourceType = detectSourceType(selectedUrl);
-      const tabelogName =
-        sourceType === "tabelog" && ogp.title ? extractTabelogRestaurantName(ogp.title) : undefined;
-
-      if (tabelogName) {
-        applyMetadataValue({
-          fieldLabel: "店名",
-          currentValue: name,
-          nextValue: tabelogName,
-          onApply: setName,
-          shouldConfirm: !!name.trim() && name.trim() !== tabelogName,
-        });
-      }
-
-      if (ogp.imageUrl) {
-        applyMetadataValue({
-          fieldLabel: "写真",
-          currentValue: thumbnailUrl,
-          nextValue: ogp.imageUrl,
-          onApply: setThumbnailUrl,
-          shouldConfirm: !!thumbnailUrl && thumbnailUrl !== ogp.imageUrl,
-        });
-      }
-    } finally {
-      setMetadataLoading(false);
-    }
-  };
 
   const { data: tags } = useQuery({
     queryKey: ["tags"],
@@ -254,10 +194,6 @@ function RestaurantFormBody({
 
   const mutation = useMutation({
     mutationFn: async () => {
-      const onOgpUpdated = (restaurant: Restaurant) => {
-        queryClient.invalidateQueries({ queryKey: ["restaurants"] });
-        queryClient.invalidateQueries({ queryKey: ["restaurant", restaurant.id] });
-      };
       const input = {
         name,
         sourceUrls: urls,
@@ -273,8 +209,8 @@ function RestaurantFormBody({
         memo,
       };
       const restaurant = id
-        ? updateManual(localSqliteRepository.restaurants, id, input, { onOgpUpdated })
-        : saveManual(localSqliteRepository.restaurants, input, { onOgpUpdated });
+        ? updateManual(localSqliteRepository.restaurants, id, input)
+        : saveManual(localSqliteRepository.restaurants, input);
       const saved = await restaurant;
       await localSqliteRepository.tags.setRestaurantTags(
         saved.id,
@@ -334,17 +270,6 @@ function RestaurantFormBody({
     createGenreMutation.isPending ||
     createAreaMutation.isPending;
 
-  if (webSearchOpen) {
-    return (
-      <RestaurantWebSearchPanel
-        query={webSearchQuery}
-        onQueryChange={setWebSearchQuery}
-        onSelectUrl={applyWebSearchUrl}
-        onClose={() => setWebSearchOpen(false)}
-      />
-    );
-  }
-
   return (
     <KeyboardAvoidingView
       style={styles.flex}
@@ -374,12 +299,6 @@ function RestaurantFormBody({
             写真 <Text style={styles.optional}>任意</Text>
           </Text>
           <ImagePickerField value={thumbnailUrl} onChange={setThumbnailUrl} />
-          {metadataLoading && (
-            <View style={styles.metadataLoading}>
-              <ActivityIndicator size="small" color={colors.primary} />
-              <Text style={styles.metadataLoadingLabel}>ページ情報を確認しています…</Text>
-            </View>
-          )}
         </View>
 
         <View style={styles.field}>
@@ -392,10 +311,6 @@ function RestaurantFormBody({
             placeholderTextColor={colors.faint}
             autoFocus={!id}
           />
-          <Pressable style={styles.webSearchButton} onPress={openWebSearch} hitSlop={6}>
-            <Ionicons name="search-outline" size={18} color={colors.primary} />
-            <Text style={styles.webSearchButtonLabel}>店名でWeb検索してURLを入れる</Text>
-          </Pressable>
         </View>
 
         <View style={styles.field}>
@@ -634,130 +549,6 @@ function RestaurantFormBody({
   );
 }
 
-type WebSearchMode = "google" | "tabelog";
-
-function RestaurantWebSearchPanel({
-  query,
-  onQueryChange,
-  onSelectUrl,
-  onClose,
-}: {
-  query: string;
-  onQueryChange: (query: string) => void;
-  onSelectUrl: (url: string) => void;
-  onClose: () => void;
-}) {
-  const webViewRef = useRef<WebView>(null);
-  const [mode, setMode] = useState<WebSearchMode>("google");
-  const [sourceUrl, setSourceUrl] = useState(() => buildSearchUrl("google", query));
-  const [currentUrl, setCurrentUrl] = useState(sourceUrl);
-  const [canGoBack, setCanGoBack] = useState(false);
-
-  const runSearch = (nextMode = mode) => {
-    const nextUrl = buildSearchUrl(nextMode, query);
-    setMode(nextMode);
-    setSourceUrl(nextUrl);
-    setCurrentUrl(nextUrl);
-  };
-
-  const selectable = isSelectableWebSearchUrl(currentUrl);
-
-  return (
-    <View style={styles.webPanel}>
-      <Stack.Screen
-        options={{
-          title: "Webで探す",
-          headerRight: () => (
-            <Pressable onPress={onClose} hitSlop={8}>
-              <Text style={styles.headerCloseLabel}>閉じる</Text>
-            </Pressable>
-          ),
-        }}
-      />
-      <View style={styles.webSearchControls}>
-        <View style={styles.webSearchInputRow}>
-          <TextInput
-            style={[styles.input, styles.webSearchInput]}
-            value={query}
-            onChangeText={onQueryChange}
-            placeholder="店名やエリアを入力"
-            placeholderTextColor={colors.faint}
-            returnKeyType="search"
-            onSubmitEditing={() => runSearch()}
-          />
-          <Pressable style={styles.webSearchSubmit} onPress={() => runSearch()} hitSlop={4}>
-            <Ionicons name="search" size={20} color={colors.onPrimary} />
-          </Pressable>
-        </View>
-        <View style={styles.webSearchModeRow}>
-          <ModeButton
-            label="Google Maps"
-            selected={mode === "google"}
-            onPress={() => runSearch("google")}
-          />
-          <ModeButton
-            label="食べログ"
-            selected={mode === "tabelog"}
-            onPress={() => runSearch("tabelog")}
-          />
-        </View>
-      </View>
-      <WebView
-        ref={webViewRef}
-        source={{ uri: sourceUrl }}
-        style={styles.webView}
-        startInLoadingState
-        setSupportMultipleWindows={false}
-        allowsBackForwardNavigationGestures
-        onShouldStartLoadWithRequest={(request) => isLoadableWebSearchUrl(request.url)}
-        renderLoading={() => (
-          <View style={styles.webLoading}>
-            <ActivityIndicator />
-          </View>
-        )}
-        onNavigationStateChange={(state) => {
-          setCurrentUrl(state.url);
-          setCanGoBack(state.canGoBack);
-        }}
-      />
-      <View style={styles.webBottomBar}>
-        <Pressable
-          style={[styles.webBackButton, !canGoBack && styles.webDisabledButton]}
-          onPress={() => webViewRef.current?.goBack()}
-          disabled={!canGoBack}
-        >
-          <Ionicons name="chevron-back" size={20} color={colors.primary} />
-          <Text style={styles.webBackButtonLabel}>戻る</Text>
-        </Pressable>
-        <Pressable
-          style={[styles.webUseButton, !selectable && styles.webDisabledButton]}
-          onPress={() => onSelectUrl(currentUrl)}
-          disabled={!selectable}
-        >
-          <Ionicons name="link-outline" size={18} color={colors.onPrimary} />
-          <Text style={styles.webUseButtonLabel}>このページで登録</Text>
-        </Pressable>
-      </View>
-    </View>
-  );
-}
-
-function ModeButton({
-  label,
-  selected,
-  onPress,
-}: {
-  label: string;
-  selected: boolean;
-  onPress: () => void;
-}) {
-  return (
-    <Pressable style={[styles.modeButton, selected && styles.modeButtonOn]} onPress={onPress}>
-      <Text style={[styles.modeButtonLabel, selected && styles.modeButtonLabelOn]}>{label}</Text>
-    </Pressable>
-  );
-}
-
 const styles = themedStyles((c) =>
   StyleSheet.create({
     loading: { flex: 1, alignItems: "center", justifyContent: "center" },
@@ -783,21 +574,6 @@ const styles = themedStyles((c) =>
     urlRemove: { padding: 2 },
     urlAdd: { flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start" },
     urlAddLabel: { fontSize: 14, fontWeight: "600", color: c.primary },
-    webSearchButton: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 6,
-      alignSelf: "flex-start",
-      paddingVertical: 4,
-    },
-    webSearchButtonLabel: { fontSize: 14, fontWeight: "700", color: c.primary },
-    metadataLoading: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 8,
-      paddingVertical: 4,
-    },
-    metadataLoadingLabel: { fontSize: 12, color: c.sub },
     chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
     chip: {
       borderWidth: 1,
@@ -828,85 +604,6 @@ const styles = themedStyles((c) =>
     },
     headerSaveDisabled: { opacity: 0.5 },
     headerSaveLabel: { fontSize: 14, fontWeight: "700", color: c.onPrimary },
-    headerCloseLabel: { fontSize: 14, fontWeight: "700", color: c.primary },
-    webPanel: { flex: 1, backgroundColor: c.background },
-    webSearchControls: {
-      gap: 10,
-      padding: 12,
-      borderBottomWidth: 1,
-      borderBottomColor: c.border,
-      backgroundColor: c.background,
-    },
-    webSearchInputRow: { flexDirection: "row", gap: 8, alignItems: "center" },
-    webSearchInput: { flex: 1 },
-    webSearchSubmit: {
-      width: 46,
-      height: 46,
-      alignItems: "center",
-      justifyContent: "center",
-      borderRadius: radii.sm,
-      backgroundColor: c.primary,
-    },
-    webSearchModeRow: { flexDirection: "row", gap: 8 },
-    modeButton: {
-      flex: 1,
-      alignItems: "center",
-      justifyContent: "center",
-      borderWidth: 1,
-      borderColor: c.border,
-      borderRadius: radii.sm,
-      paddingVertical: 9,
-      backgroundColor: c.surface,
-    },
-    modeButtonOn: { backgroundColor: c.primarySoft, borderColor: c.primaryBorder },
-    modeButtonLabel: { fontSize: 13, fontWeight: "700", color: c.body },
-    modeButtonLabelOn: { color: c.primaryDark },
-    webView: { flex: 1, backgroundColor: c.surface },
-    webLoading: {
-      position: "absolute",
-      top: 0,
-      right: 0,
-      bottom: 0,
-      left: 0,
-      alignItems: "center",
-      justifyContent: "center",
-      backgroundColor: c.surface,
-    },
-    webBottomBar: {
-      flexDirection: "row",
-      gap: 10,
-      padding: 12,
-      borderTopWidth: 1,
-      borderTopColor: c.border,
-      backgroundColor: c.surface,
-    },
-    webBackButton: {
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "center",
-      gap: 4,
-      minWidth: 86,
-      borderWidth: 1,
-      borderColor: c.primaryBorder,
-      borderRadius: radii.sm,
-      paddingVertical: 12,
-      paddingHorizontal: 12,
-      backgroundColor: c.surface,
-    },
-    webBackButtonLabel: { fontSize: 14, fontWeight: "700", color: c.primary },
-    webUseButton: {
-      flex: 1,
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "center",
-      gap: 6,
-      borderRadius: radii.sm,
-      paddingVertical: 12,
-      paddingHorizontal: 12,
-      backgroundColor: c.primary,
-    },
-    webUseButtonLabel: { fontSize: 15, fontWeight: "800", color: c.onPrimary },
-    webDisabledButton: { opacity: 0.45 },
   }),
 );
 
@@ -917,83 +614,4 @@ function sceneOrder(name: string): number {
 
 function uniqueIds(ids: string[]): string[] {
   return [...new Set(ids)];
-}
-
-function mergeUrlIntoList(current: string[], selectedUrl: string): string[] {
-  const trimmed = selectedUrl.trim();
-  if (!trimmed) {
-    return current;
-  }
-  const existing = current.map((url) => url.trim()).filter(Boolean);
-  if (existing.includes(trimmed)) {
-    return current;
-  }
-  const firstEmptyIndex = current.findIndex((url) => !url.trim());
-  if (firstEmptyIndex === -1) {
-    return [...current, trimmed];
-  }
-  return current.map((url, index) => (index === firstEmptyIndex ? trimmed : url));
-}
-
-function buildSearchUrl(mode: WebSearchMode, query: string): string {
-  const trimmed = query.trim();
-  if (!trimmed) {
-    return mode === "google" ? "https://www.google.com/maps" : "https://tabelog.com";
-  }
-  const encoded = encodeURIComponent(trimmed);
-  return mode === "google"
-    ? `https://www.google.com/maps/search/?api=1&query=${encoded}`
-    : `https://tabelog.com/rstLst/?sw=${encoded}`;
-}
-
-function isSelectableWebSearchUrl(url: string): boolean {
-  try {
-    const parsed = new URL(url);
-    return parsed.protocol === "https:" || parsed.protocol === "http:";
-  } catch {
-    return false;
-  }
-}
-
-function isLoadableWebSearchUrl(url: string): boolean {
-  if (url === "about:blank") {
-    return true;
-  }
-  return isSelectableWebSearchUrl(url);
-}
-
-function extractTabelogRestaurantName(title: string): string {
-  return title
-    .replace(/\s*[-|｜]\s*食べログ.*$/, "")
-    .replace(/\s*【食べログ】\s*$/, "")
-    .replace(/\s*[(（][^()（）]*\/[^()（）]*[)）]\s*$/, "")
-    .trim();
-}
-
-function applyMetadataValue({
-  fieldLabel,
-  currentValue,
-  nextValue,
-  onApply,
-  shouldConfirm,
-}: {
-  fieldLabel: string;
-  currentValue?: string;
-  nextValue: string;
-  onApply: (value: string) => void;
-  shouldConfirm: boolean;
-}) {
-  const current = currentValue?.trim();
-  const next = nextValue.trim();
-  if (!next || current === next) {
-    return;
-  }
-  if (!shouldConfirm || !current) {
-    onApply(next);
-    return;
-  }
-  Alert.alert(`${fieldLabel}を上書きしますか？`, `現在の${fieldLabel}を、取得した情報で上書きします。`, [
-    { text: "そのまま", style: "cancel" },
-    { text: "上書き", onPress: () => onApply(next) },
-  ]);
 }

@@ -19,7 +19,7 @@
 
 **書き出し（Pro）**は2種類（`src/app/data-io.tsx`）:
 - 軽量CSV（`exportRestaurantsToCsv`）: テキスト情報のみ。端末内のローカル画像は含まない
-  （リモートのOGP画像URLは含む）。
+  （ユーザーが保存したリモート画像URLがある場合のみ文字列として含む）。
 - フルバックアップ（`exportFullBackup`）: 画像も base64 で同梱（ファイルは大きくなる）。
 
 **画像の扱い**: 選んだ/撮った画像は `src/services/media/persistImage.ts` で端末の永続領域へコピーして
@@ -44,7 +44,7 @@
 ## Non-Goals
 
 - Google アカウント直接連携 / API 取り込み（後回し、[product-overview](../domain/product-overview.md) §5）。
-- 取り込み時の完全なメタデータ補完（OGP は遅延・任意）。
+- 取り込み時の完全なメタデータ補完（外部サイトの自動取得は行わない）。
 - 双方向同期。CSV は一方向の取り込みのみ。
 
 ## 入力フォーマット
@@ -89,7 +89,7 @@ Google Takeout 保存リスト CSV は概ね次の列を持つ（順序・有無
    - 取り込み元を識別する `import_batch_id` を付与（Undo 用）。
 2. **重複判定**: 既存 `(owner_id, normalized_url)` と一致、またはファイル内重複はスキップ（カウントのみ）。URL 無し行は Title 完全一致で簡易重複判定。
 3. **一括 INSERT**: チャンク（例 100 行）単位でトランザクション処理し、進捗を更新。
-4. **OGP 補完は同期実行しない**: 大量行のため取り込みをブロックしない。Google マップ URL は Title が既に良名のため優先度低。補完は遅延・レート制限つきでバックグラウンド実行（[save-flow](save-flow.md) の OGP 経路を再利用、任意）。
+4. **外部メタデータ補完は行わない**: 大量行の取り込み中・取り込み後とも、URL 先の HTML / OGP / メタタグ / 画像 / 本文は自動取得しない（[ADR 0010](../adr/0010-no-embedded-web-search-or-remote-metadata.md)）。
 
 ### Undo（取り消し）
 
@@ -109,12 +109,12 @@ Google Takeout 保存リスト CSV は概ね次の列を持つ（順序・有無
 - **巨大ファイル** → ファイルサイズ上限（例 5MB）と行数上限を設け、チャンク処理。超過時は警告。
 - **不正文字コード / 壊れた行** → 行単位でスキップしカウント、全体は失敗させない。
 - **全行重複** → 「新規 0 件」を明示。
-- **オフライン** → INSERT は成功（OGP 補完のみ後追い）。
-- **危険 URL（非 http(s) / プライベート IP）** → URL は保存するが OGP 補完対象から除外（[security](../standards/security.md)）。
+- **オフライン** → ファイル解析と INSERT は成功。
+- **危険 URL（非 http(s) / プライベート IP）** → URL は文字列として保存できるが、外部遷移時は [security](../standards/security.md) の許可スキームだけを開く。
 
 ## Security
 
-- インポート URL も OGP 取得時は [security](../standards/security.md) の SSRF 制約を適用。
+- インポート URL も自動 fetch しない。外部遷移時のみ [security](../standards/security.md) の制約を適用。
 - ファイルはローカル処理のみ。外部送信しない。
 
 ## Open Questions

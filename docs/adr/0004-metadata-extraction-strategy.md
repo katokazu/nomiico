@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (2026-06-29)
+Superseded in part by [ADR 0010](0010-no-embedded-web-search-or-remote-metadata.md) (2026-07-09)
 
 ## Context
 

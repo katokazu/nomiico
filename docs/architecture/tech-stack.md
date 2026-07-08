@@ -16,7 +16,7 @@
 | 共有受け口 | expo-share-intent | OS 共有シートからの URL / テキスト受信。 |
 | 通知 | expo-notifications | 端末ローカルスケジュール通知。 |
 | 秘匿ストレージ | expo-secure-store | owner_id 等の保管。 |
-| HTML/OGP 解析 | 軽量メタタグパーサ（正規表現ベース or `node-html-parser` 相当の軽量実装） | OGP 抽出（[ADR 0004](../adr/0004-metadata-extraction-strategy.md)）。 |
+| 外部メタデータ解析 | なし | 外部サイトの HTML / OGP / メタタグ / 画像は自動取得しない（[ADR 0010](../adr/0010-no-embedded-web-search-or-remote-metadata.md)）。 |
 
 ## Tooling
 

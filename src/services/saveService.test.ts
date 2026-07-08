@@ -1,14 +1,8 @@
 import { SqliteRestaurantRepository } from "@/data/sqlite/restaurantRepository";
 import { createTestDb, seedTestOwner, TEST_OWNER_ID } from "@/data/sqlite/testDb";
 import type { db as Database } from "@/data/sqlite/client";
-import type { Restaurant } from "@/domain/models";
 
 import { ValidationError, saveFromShareIntent, saveManual, updateManual } from "./saveService";
-import { fetchOgp } from "./ogp";
-
-jest.mock("./ogp", () => ({
-  fetchOgp: jest.fn().mockResolvedValue(null),
-}));
 
 /**
  * docs/testing/strategy.md #MVPで必ずカバーするケース の保存/手動登録まわりを検証する。
@@ -73,29 +67,15 @@ describe("saveManual", () => {
     expect(restaurant.thumbnailUrl).toBe("file:///tmp/photo.jpg");
   });
 
-  it("notifies when OGP fills a thumbnail after manual url save", async () => {
+  it("does not fetch remote metadata for a manually entered url", async () => {
     const repo = await makeRepo();
-    jest.mocked(fetchOgp).mockResolvedValueOnce({
-      title: "OGPタイトル",
-      imageUrl: "https://example.com/ogp.jpg",
-      raw: "{}",
+    const restaurant = await saveManual(repo, {
+      name: "町中華",
+      sourceUrls: ["https://example.com/shop"],
     });
-
-    const ogpUpdated = new Promise<Restaurant>((resolve) => {
-      void saveManual(
-        repo,
-        {
-          name: "町中華",
-          sourceUrls: ["https://example.com/shop"],
-        },
-        { onOgpUpdated: resolve },
-      );
-    });
-
-    const restaurant = await ogpUpdated;
 
     expect(restaurant.name).toBe("町中華");
-    expect(restaurant.thumbnailUrl).toBe("https://example.com/ogp.jpg");
+    expect(restaurant.thumbnailUrl).toBeUndefined();
   });
 });
 

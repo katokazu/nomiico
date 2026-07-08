@@ -67,7 +67,7 @@
 - プラットフォーム: Expo / React Native（モバイル）
 - データ: 端末ローカル SQLite ファースト（将来 Supabase 同期シーム）
 - 認証: 匿名ローカル → 任意昇格
-- メタデータ: OGP + 連携元保存 + 手動補完（無料運用、Google API 不使用）
+- メタデータ: 連携元URL保存 + 手動補完（Google API 不使用。外部サイトのHTML/OGP/画像/本文は自動取得しない）
 - 決定モード MVP: gacha / swipe / roulette / vote / ranking
 
 実装前に [docs/architecture/overview.md](docs/architecture/overview.md) と該当 spec を読むこと。

@@ -36,7 +36,7 @@
 
 - **Which platform first?** → モバイル（Expo / React Native）([ADR 0001](../adr/0001-platform-expo-react-native.md))。
 - **Which source URL types?** → instagram / googlemap / tabelog / line / web / screenshot / manual を `source_type` として受理。判定規則は [save-flow](save-flow.md)。
-- **How much metadata extraction for MVP?** → OGP ベストエフォート + 連携元 URL 保存 + 手動補完。Google API 不使用、失敗しても URL は保存([ADR 0004](../adr/0004-metadata-extraction-strategy.md))。
+- **How much metadata extraction for MVP?** → 外部サイトの自動メタデータ取得は行わず、連携元 URL 保存 + 手動補完。Google API 不使用、URL は出典リンクとして保存([ADR 0010](../adr/0010-no-embedded-web-search-or-remote-metadata.md))。
 
 ## Architecture Summary
 
@@ -46,7 +46,7 @@
 
 ## 詳細仕様
 
-- [save-flow.md](save-flow.md): 保存（共有/手動/OGP/重複）
+- [save-flow.md](save-flow.md): 保存（共有/手動/URL/重複）
 - [decide-flow.md](decide-flow.md): 決定モード
 - [scoring.md](scoring.md): 「今行くべき」スコア
 - [resurfacing.md](resurfacing.md): 思い出す通知

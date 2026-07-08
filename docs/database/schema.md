@@ -7,7 +7,7 @@
 - 全ユーザーデータ行に `owner_id` を持たせる（[ADR 0003](../adr/0003-anonymous-auth-upgrade.md)）。MVP では単一ローカルユーザーだが、将来の同期で所有境界を壊さないため最初から付与する。
 - ID は UUID v4 文字列（`TEXT`）。SQLite に自然で、リモート同期時に衝突しない。
 - 日時は **UTC の ISO8601 文字列**（`TEXT`）で統一保存し、表示時にローカルへ変換する。
-- メタデータは「構造化カラム + 生データ JSON」の両方を持つ（open question への回答）。構造化カラムは検索・フィルタ用、`raw_metadata` は OGP の生取得結果を将来再解析できるよう保全する。
+- メタデータは「構造化カラム + 生データ JSON」の両方を持つ。構造化カラムは検索・フィルタ用、`raw_metadata` はインポート補助情報などを将来再解析できるよう保全する。外部サイトの OGP / HTML は自動取得しない（[ADR 0010](../adr/0010-no-embedded-web-search-or-remote-metadata.md)）。
 - 真偽値は SQLite に boolean が無いため `INTEGER`（0/1）。
 
 ## 命名 / 規約
@@ -62,7 +62,7 @@
 | source_type       | TEXT    | NOT NULL                                        | enum: `instagram`/`googlemap`/`tabelog`/`line`/`web`/`screenshot`/`manual` |
 | normalized_url    | TEXT    | NULL可                                          | 重複判定用に正規化した URL                                                 |
 | extra_urls        | TEXT    | NULL可                                          | 2件目以降の URL（JSON 配列）。1件目は source_url                           |
-| thumbnail_url     | TEXT    | NULL可                                          | og:image 等                                                                |
+| thumbnail_url     | TEXT    | NULL可                                          | ユーザーが撮影・選択したローカル画像URI等                                  |
 | nearest_station   | TEXT    | NULL可                                          | 最寄駅                                                                     |
 | address           | TEXT    | NULL可                                          | 住所                                                                       |
 | price_range       | TEXT    | NULL可                                          | 予算上限の数値文字列（固定選択、`src/domain/priceRange.ts`。旧データは自由文字列） |
@@ -74,7 +74,7 @@
 | visited           | INTEGER | NOT NULL, default 0                             | 0/1                                                                        |
 | visit_count       | INTEGER | NOT NULL, default 0                             | 訪問回数                                                                   |
 | archived          | INTEGER | NOT NULL, default 0                             | 0/1                                                                        |
-| raw_metadata      | TEXT    | NULL可                                          | OGP 生取得結果 / インポート補助情報(JSON 文字列)                           |
+| raw_metadata      | TEXT    | NULL可                                          | インポート補助情報など(JSON 文字列)                                         |
 | import_batch_id   | TEXT    | NULL可, FK import_batches.id ON DELETE SET NULL | CSV 取り込み元（[csv-import](../specs/csv-import.md)、Undo 用）            |
 | created_at        | TEXT    | NOT NULL                                        | 保存日時(UTC)                                                              |
 | updated_at        | TEXT    | NOT NULL                                        | 更新日時(UTC)                                                              |
