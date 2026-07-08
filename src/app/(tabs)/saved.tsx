@@ -18,13 +18,13 @@ export default function SavedScreen() {
     queryKey: ["restaurants", { includeVisited: true }],
     queryFn: () => localSqliteRepository.restaurants.list({ includeVisited: true }),
   });
+  const hasRestaurants = (restaurants?.length ?? 0) > 0;
 
   return (
     <View style={styles.container}>
       <RestaurantRegistrationActions title="お店を登録" />
-      {!isLoading && (restaurants?.length ?? 0) === 0 && (
-        <Text style={styles.empty}>保存したお店はまだありません。</Text>
-      )}
+      {!isLoading && !hasRestaurants && <Text style={styles.empty}>保存したお店はまだありません。</Text>}
+      {hasRestaurants ? <Text style={styles.listTitle}>最近保存したお店</Text> : null}
       <FlatList
         data={restaurants ?? []}
         keyExtractor={(item) => item.id}
@@ -33,11 +33,6 @@ export default function SavedScreen() {
         maxToRenderPerBatch={12}
         windowSize={7}
         removeClippedSubviews
-        ListHeaderComponent={
-          (restaurants?.length ?? 0) > 0 ? (
-            <Text style={styles.listTitle}>最近保存したお店</Text>
-          ) : null
-        }
         renderItem={({ item }) => <RestaurantListRow restaurant={item} />}
       />
     </View>
