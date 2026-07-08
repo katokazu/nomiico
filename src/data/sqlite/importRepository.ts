@@ -152,7 +152,6 @@ export class SqliteImportRepository implements ImportRepository {
           sourceType: detectSourceType(record.sourceUrl),
           normalizedUrl,
           extraUrls: record.extraUrls.length > 0 ? JSON.stringify(record.extraUrls) : undefined,
-          thumbnailUrl: record.thumbnailUrl,
           address: record.address,
           nearestStation: record.nearestStation,
           priceRange: record.priceRange,
@@ -215,10 +214,8 @@ export class SqliteImportRepository implements ImportRepository {
           continue;
         }
         const id = newId();
-        // ローカル登録画像は展開先へ、無ければリモートURLを採用。
-        const thumbnailUrl = r.thumbnailImage
-          ? resolveImage(r.thumbnailImage)
-          : remoteUrl(r.thumbnailUrl);
+        // 登録画像はフルバックアップに同梱したローカル画像を展開先へ復元する。
+        const thumbnailUrl = r.thumbnailImage ? resolveImage(r.thumbnailImage) : undefined;
         toInsert.push({
           id,
           ownerId,
@@ -459,11 +456,6 @@ function provisionalNameFromUrl(url: string): string | undefined {
 
 function searchNameOf(value: string): string {
   return value.normalize("NFKC").trim().toLocaleLowerCase();
-}
-
-function remoteUrl(value: string | undefined): string | undefined {
-  const v = (value ?? "").trim();
-  return /^https?:\/\//i.test(v) ? v : undefined;
 }
 
 function clampInt(value: number | undefined, fallback: number, min: number, max: number): number {

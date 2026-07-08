@@ -64,7 +64,6 @@ export async function buildBundle(
       name: r.name,
       sourceUrl: r.sourceUrl,
       extraUrls: r.extraUrls ?? [],
-      thumbnailUrl: isRemote(r.thumbnailUrl) ? r.thumbnailUrl : undefined,
       thumbnailImage,
       genres: r.genres.map((g) => g.name),
       areas: r.areas.map((a) => a.name),

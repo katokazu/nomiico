@@ -74,15 +74,6 @@ describe("parseBackupRow", () => {
     expect(record?.desireLevel).toBe(5);
     expect(record?.personalRating).toBe(0);
   });
-
-  it("keeps remote thumbnails but drops local file paths", () => {
-    expect(parseBackupRow({ name: "x", thumbnail_url: "https://img.test/a.jpg" })?.thumbnailUrl).toBe(
-      "https://img.test/a.jpg",
-    );
-    expect(
-      parseBackupRow({ name: "x", thumbnail_url: "file:///data/user/0/app/cache/a.jpg" })?.thumbnailUrl,
-    ).toBeUndefined();
-  });
 });
 
 describe("export → parseBackupRow round trip", () => {

@@ -15,7 +15,6 @@ export interface BundleRestaurant {
   name: string;
   sourceUrl?: string;
   extraUrls: string[];
-  thumbnailUrl?: string; // リモート(http/https)のサムネイル
   thumbnailImage?: string; // ローカル登録画像の image id(images マップの参照)
   genres: string[];
   areas: string[];

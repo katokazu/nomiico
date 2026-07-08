@@ -47,8 +47,6 @@ export interface BackupRecord {
   name: string;
   sourceUrl?: string;
   extraUrls: string[];
-  /** リモート(http/https)のサムネイルのみ。ローカルファイルパスは復元先で無効なので落とす。 */
-  thumbnailUrl?: string;
   genres: string[];
   areas: string[];
   tags: string[];
@@ -88,12 +86,6 @@ function trimmedOrUndefined(value: string | undefined): string | undefined {
   return v.length > 0 ? v : undefined;
 }
 
-/** http(s) のURLのみ返す(ローカル file:// パスは復元先で無効なので捨てる)。 */
-function remoteUrlOrUndefined(value: string | undefined): string | undefined {
-  const v = (value ?? "").trim();
-  return /^https?:\/\//i.test(v) ? v : undefined;
-}
-
 /** 書き出しCSVの1行(ヘッダ名→値)をレコードへ。name が空なら null(取り込み不可)。 */
 export function parseBackupRow(raw: Record<string, string>): BackupRecord | null {
   const name = (raw.name ?? "").trim();
@@ -102,7 +94,6 @@ export function parseBackupRow(raw: Record<string, string>): BackupRecord | null
     name,
     sourceUrl: trimmedOrUndefined(raw.source_url),
     extraUrls: splitList(raw.extra_urls),
-    thumbnailUrl: remoteUrlOrUndefined(raw.thumbnail_url),
     genres: splitList(raw.genres),
     areas: splitList(raw.areas),
     tags: splitList(raw.tags),
