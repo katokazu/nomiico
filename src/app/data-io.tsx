@@ -213,7 +213,7 @@ export default function DataIoScreen() {
           <Text style={styles.cardTitle}>Google Takeoutから追加</Text>
         </View>
         <Text style={styles.help}>
-          Googleマップ等でエクスポートしたCSVからお店を追加します。取り込めるのは店名・URL・メモのみです（評価やタグは付きません）。
+          Google Takeout から書き出した本人の保存リストを、端末内の個人用データとして取り込みます。取り込み時に Google Maps へアクセスしたり、店舗情報を自動取得・補完したりはしません。
         </Text>
         <Button
           label={pickMutation.isPending ? "読み込み中..." : "CSVファイルを選ぶ"}

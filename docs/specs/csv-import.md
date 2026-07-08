@@ -16,6 +16,7 @@
    - いずれも非破壊の追加（URL、無ければ店名で重複判定しスキップ。重複店の訪問は足さない）。
 2. **Google Takeoutから追加**（`importBatch`）: Title/URL/Note のみを自動推定して取り込む軽量版
    （評価・タグは付かない旨を画面に明記）。
+   Google Takeout から書き出した本人の保存リストを、端末内の個人用データとして取り込む。取り込み時に Google Maps へアクセスしたり、店舗情報を自動取得・補完したりはしない。
 
 **書き出し（Pro）**は2種類（`src/app/data-io.tsx`）:
 - 軽量CSV（`exportRestaurantsToCsv`）: テキスト情報のみ。画像は含まない。

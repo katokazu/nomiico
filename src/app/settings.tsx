@@ -23,7 +23,7 @@ import { colors, themedStyles } from "@/ui/theme";
  * 設定画面 (docs/specs/home-and-decision-ux.md #設定とその入口)。
  * ホーム右上の歯車から入る。閲覧履歴は独立タブに置く。
  *
- * TODO(実装): 通知(ON/OFF・時間帯・頻度)、データ(CSV取り込み・エクスポート)、
+ * TODO(実装): 通知(ON/OFF・時間帯・頻度)、データ取り込み・書き出し、
  * アカウント連携(MVPは将来プレースホルダのみ)。
  */
 export default function SettingsScreen() {
@@ -77,7 +77,7 @@ export default function SettingsScreen() {
       </Pressable>
       <Pressable style={styles.row} onPress={() => router.push("/data-io" as never)}>
         <Ionicons name="swap-vertical-outline" size={20} color={colors.sub} />
-        <RowLabel>取り込み・書き出し（CSV）</RowLabel>
+        <RowLabel>取り込み・書き出し</RowLabel>
         <Ionicons name="chevron-forward" size={16} color={colors.faint} />
       </Pressable>
       <Text style={styles.section}>Pro</Text>
