@@ -57,13 +57,15 @@ describe("creation limit gate", () => {
     expect(created.name).toBe("ユーザーエリア");
   });
 
-  it("blocks a non-pro hall-of-fame transition past the limit but allows re-saving existing", async () => {
+  it("never limits hall-of-fame registrations for a non-pro user", async () => {
+    // 殿堂入りは決定モード共通フィルタの条件そのもの(決定品質の中核)なので無料で無制限
+    // (docs/specs/pro-features.md #無料のまま)。
     const db = createTestDb();
     await seedTestOwner(db);
-    const repo = new SqliteRestaurantRepository(db, async () => TEST_OWNER_ID, async () => false);
+    const repo = new SqliteRestaurantRepository(db, async () => TEST_OWNER_ID);
 
     const now = new Date().toISOString();
-    for (let i = 0; i < FREE_LIMITS.hallOfFame; i += 1) {
+    for (let i = 0; i < 100; i += 1) {
       await db.insert(restaurants).values({
         id: `hof_${i}`,
         ownerId: TEST_OWNER_ID,
@@ -76,14 +78,8 @@ describe("creation limit gate", () => {
       });
     }
 
-    // 上限ちょうどの殿堂入りがある状態で、新しい店を殿堂入りにするのはブロック。
     const fresh = await repo.create({ name: "新しい店", sourceType: "manual" });
-    await expect(repo.update(fresh.id, { hallOfFame: true })).rejects.toBeInstanceOf(
-      LimitReachedError,
-    );
-
-    // 既に殿堂入りの店を再保存(true のまま)はブロックしない。
-    const resaved = await repo.update("hof_0", { hallOfFame: true, memo: "再保存" });
-    expect(resaved.hallOfFame).toBe(true);
+    const updated = await repo.update(fresh.id, { hallOfFame: true });
+    expect(updated.hallOfFame).toBe(true);
   });
 });

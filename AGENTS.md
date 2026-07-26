@@ -78,11 +78,11 @@
 DB / Repository 層（Drizzle マイグレーション、`LocalSqliteRepository` 各実装、匿名 owner_id 起動処理）は
 実装済み。設定→「取り込み・書き出し」（`src/app/data-io.tsx`）に、取り込み（「バックアップから復元」＝
 軽量CSV`importBackup`とフルバックアップ`importFullBackup`を自動判別、「Google Takeoutから追加」
-＝`importBatch`。形式不一致はダイアログ案内）と書き出し（Pro。軽量CSV`exportRestaurantsToCsv`と
-画像base64同梱のフルバックアップ`exportFullBackup`＝`src/services/backup/`）がある。書き出し⇔復元は往復可能。
+＝`importBatch`。形式不一致はダイアログ案内）と書き出し（軽量CSV`exportRestaurantsToCsv`は無料、
+画像base64同梱のフルバックアップ`exportFullBackup`＝`src/services/backup/`は Pro）がある。書き出し⇔復元は往復可能。
 画像は `src/services/media/persistImage.ts` で永続領域へコピーしてから保存する。Pro 課金の土台
-（`user_settings.pro_entitlement` キャッシュ＋`src/services/entitlement/`＋タグ/ジャンル/エリア/殿堂入りの
-作成上限ゲート）は実装済みで、課金基盤（RevenueCat）は未接続（設定「Pro（テスト）」トグルで有効化して検証）。
+（`user_settings.pro_entitlement` キャッシュ＋`src/services/entitlement/`＋タグ/ジャンル/エリアの
+作成上限ゲート。殿堂入りと店舗数に上限はない）は実装済みで、課金基盤（RevenueCat）は未接続（設定「Pro（テスト）」トグルで有効化して検証）。
 線引きは [docs/specs/pro-features.md](docs/specs/pro-features.md)、方針は
 [docs/adr/0009-billing-and-entitlement.md](docs/adr/0009-billing-and-entitlement.md)。保存/手動登録（共有シート受信・
 テキスト内 URL 抽出・共有/コピーテキストからの店名/住所解析＝`src/domain/sharedTextParse.ts`・

@@ -18,10 +18,11 @@ import { SqliteVisitRepository } from "./visitRepository";
 const settingsRepository = new SqliteSettingsRepository(db);
 
 // Pro判定はローカルにキャッシュしたエンタイトルメントを唯一の窓口経由で読む
-// (docs/adr/0009-billing-and-entitlement.md)。作成上限ゲートはこのプロバイダを参照する。
+// (docs/adr/0009-billing-and-entitlement.md)。ラベル作成上限ゲートはこのプロバイダを参照する
+// (店舗そのものと殿堂入りは上限なし、docs/specs/pro-features.md)。
 const isPro = async () => (await settingsRepository.getSettings()).proEntitlement;
 
-const restaurantRepository = new SqliteRestaurantRepository(db, getOwnerId, isPro);
+const restaurantRepository = new SqliteRestaurantRepository(db, getOwnerId);
 
 export const localSqliteRepository = {
   restaurants: restaurantRepository,

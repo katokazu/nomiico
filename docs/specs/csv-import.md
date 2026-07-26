@@ -18,9 +18,10 @@
    （評価・タグは付かない旨を画面に明記）。
    Google Takeout から書き出した本人の保存リストを、端末内の個人用データとして取り込む。取り込み時に Google Maps へアクセスしたり、店舗情報を自動取得・補完したりはしない。
 
-**書き出し（Pro）**は2種類（`src/app/data-io.tsx`）:
-- 軽量CSV（`exportRestaurantsToCsv`）: テキスト情報のみ。画像は含まない。
-- フルバックアップ（`exportFullBackup`）: 画像も base64 で同梱（ファイルは大きくなる）。
+**書き出し**は2種類（`src/app/data-io.tsx`）。データの持ち出し（所有権）は無料で担保し、
+画像込みの完全復元のみ Pro とする（[pro-features](pro-features.md) 原則5）:
+- 軽量CSV（`exportRestaurantsToCsv`、**無料**）: テキスト情報のみ。画像は含まない。
+- フルバックアップ（`exportFullBackup`、**Pro**）: 画像も base64 で同梱（ファイルは大きくなる）。
 
 **画像の扱い**: 画像は登録画像・訪問写真とも端末内のローカルファイル（外部サイトのサムネイル画像 URL は
 取得・保存しない、[ADR 0010](../adr/0010-no-embedded-web-search-or-remote-metadata.md)）。選んだ/撮った

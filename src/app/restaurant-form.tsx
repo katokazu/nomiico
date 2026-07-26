@@ -235,7 +235,6 @@ function RestaurantFormBody({
         Alert.alert("入力エラー", error.message);
         return;
       }
-      if (handleLimitReached(error)) return;
       Alert.alert("保存に失敗しました", "しばらくしてからもう一度お試しください。");
     },
   });

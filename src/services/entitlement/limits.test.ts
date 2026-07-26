@@ -21,11 +21,9 @@ describe("assertWithinLimit", () => {
   });
 
   it("carries the resource and limit on the error", async () => {
-    const error = await assertWithinLimit("hallOfFame", FREE_LIMITS.hallOfFame, proFalse).catch(
-      (e) => e,
-    );
+    const error = await assertWithinLimit("areas", FREE_LIMITS.areas, proFalse).catch((e) => e);
     expect(error).toBeInstanceOf(LimitReachedError);
-    expect(error.resource).toBe("hallOfFame");
-    expect(error.limit).toBe(FREE_LIMITS.hallOfFame);
+    expect(error.resource).toBe("areas");
+    expect(error.limit).toBe(FREE_LIMITS.areas);
   });
 });

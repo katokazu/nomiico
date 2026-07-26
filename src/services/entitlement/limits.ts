@@ -6,15 +6,20 @@
  * (データを人質にしない、docs/specs/pro-features.md)。上限値は運用データで見直す仮値。
  */
 
-/** 無料上限を持つリソース。 */
-export type LimitedResource = "tags" | "genres" | "areas" | "hallOfFame";
+/**
+ * 無料上限を持つリソース。殿堂入りは決定モード共通フィルタの条件そのもの
+ * (＝決定品質の中核)なので上限を設けない (docs/specs/pro-features.md #無料のまま)。
+ */
+export type LimitedResource = "tags" | "genres" | "areas";
 
-/** 無料枠の作成数上限。Proは無制限。通常利用では当たらない値を狙う。 */
+/**
+ * 無料枠の作成数上限。Proは無制限。通常利用では当たらない値を狙うため、
+ * エリア/ジャンルは実利用(東京圏で20は容易に到達)を踏まえて広めに取る。
+ */
 export const FREE_LIMITS: Record<LimitedResource, number> = {
   tags: 50,
-  genres: 20,
-  areas: 20,
-  hallOfFame: 30,
+  genres: 50,
+  areas: 80,
 };
 
 /** アップセル文言用の日本語ラベル。 */
@@ -22,7 +27,6 @@ export const RESOURCE_LABELS: Record<LimitedResource, string> = {
   tags: "タグ",
   genres: "ジャンル",
   areas: "エリア",
-  hallOfFame: "殿堂入り",
 };
 
 /** 現在のPro状態を返す非同期プロバイダ。RevenueCat未接続の現状はローカル設定を読む。 */

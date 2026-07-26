@@ -27,7 +27,7 @@ import { colors, themedStyles } from "@/ui/theme";
 /**
  * データの取り込み・書き出し (docs/specs/csv-import.md、docs/specs/pro-features.md)。
  * 取り込み: バックアップから復元(CSV/フルバンドルを自動判別) と Google Takeout追加。
- * 書き出し(Pro): 軽量CSV と フルバックアップ(画像込み)。
+ * 書き出し: 軽量CSVは無料(データの持ち出し＝所有権は守る)、画像込みのフルバックアップはPro。
  */
 
 type Picked =
@@ -176,8 +176,8 @@ export default function DataIoScreen() {
   const requireProThen = (run: () => void) => {
     if (!isPro) {
       Alert.alert(
-        "書き出しは Pro の機能です",
-        "お店リストのバックアップ・移行に使えます。（現在は設定画面の「Pro（テスト）」をオンにすると試せます）",
+        "フルバックアップは Pro の機能です",
+        "写真もまとめて書き出せます。写真なしの「軽量CSV」は無料でお使いいただけます。（現在は設定画面の「Pro（テスト）」をオンにすると試せます）",
       );
       return;
     }
@@ -268,16 +268,19 @@ export default function DataIoScreen() {
         <View style={styles.cardHead}>
           <Ionicons name="cloud-upload-outline" size={20} color={colors.primary} />
           <Text style={styles.cardTitle}>書き出す</Text>
-          {!isPro && (
-            <View style={styles.proBadge}>
-              <Ionicons name="star" size={11} color={colors.onPrimary} />
-              <Text style={styles.proBadgeText}>Pro</Text>
-            </View>
-          )}
         </View>
         <Text style={styles.help}>
           バックアップや機種変更に。フルバックアップは画像も含むぶんファイルが大きくなります。どちらも「バックアップから復元」で戻せます。
         </Text>
+        {!isPro && (
+          <View style={styles.proRow}>
+            <View style={styles.proBadge}>
+              <Ionicons name="star" size={11} color={colors.onPrimary} />
+              <Text style={styles.proBadgeText}>Pro</Text>
+            </View>
+            <Text style={styles.proNote}>画像込みのフルバックアップは Pro の機能です</Text>
+          </View>
+        )}
         <Button
           label={exportFullMutation.isPending ? "書き出し中..." : "フルバックアップ（画像込み）"}
           icon={isPro ? "images-outline" : "lock-closed-outline"}
@@ -286,9 +289,9 @@ export default function DataIoScreen() {
         />
         <Button
           label={exportCsvMutation.isPending ? "書き出し中..." : "軽量CSV（画像なし）"}
-          icon={isPro ? "document-text-outline" : "lock-closed-outline"}
+          icon="document-text-outline"
           variant="secondary"
-          onPress={() => requireProThen(() => exportCsvMutation.mutate())}
+          onPress={() => exportCsvMutation.mutate()}
           disabled={exportFullMutation.isPending || exportCsvMutation.isPending}
         />
       </View>
@@ -385,6 +388,8 @@ const styles = themedStyles((c) =>
     },
     resultTitle: { fontSize: 14, fontWeight: "800", color: c.ink },
     resultLine: { fontSize: 13, color: c.sub },
+    proRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+    proNote: { flex: 1, fontSize: 12, color: c.sub },
     proBadge: {
       flexDirection: "row",
       alignItems: "center",

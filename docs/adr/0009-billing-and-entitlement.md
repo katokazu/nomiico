@@ -38,15 +38,19 @@ Repository シーム（[ADR 0002](0002-local-first-with-sync-seam.md)）と同�
 - **`EntitlementService`**（`src/services/entitlement/` 想定）を唯一の判定窓口にする。UI/ドメインは
   RevenueCat SDK を直接触らず、このサービス経由で `isPro` と機能ゲートを問い合わせる。
   - 例: `useIsPro(): boolean`、`assertWithinLimit(kind, currentCount)` 等。
-  - 機能キーは列挙で定義（`ProFeature` enum: `darkMode` / `csvExport` / `extendedIcons` /
-    `stats` / `unlimitedTags` / `unlimitedGenres` / `unlimitedAreas` / `unlimitedHallOfFame`）。
+  - 機能キーは列挙で定義（`ProFeature` enum: `fullBackup` / `stats` / `widget` / `extendedIcons` /
+    `unlimitedTags` / `unlimitedGenres` / `unlimitedAreas`）。
+  - 当初案にあった `darkMode` / `csvExport` / `unlimitedHallOfFame` は
+    [specs/pro-features.md](../specs/pro-features.md) の見直しで**無料に確定**したため列挙から外した
+    （ダークモードは提供済み、軽量CSV書き出しは所有権の担保、殿堂入りは決定モードのフィルタ条件）。
 - **オフライン耐性のためローカルにキャッシュ**する。最後に確認できた Pro 状態を `user_settings` に
   持たせる（`pro_entitlement` = 0/1、`pro_checked_at` = UTC）。起動時に RevenueCat の
   `customerInfo` を取得できたらキャッシュを更新し、取得できない（オフライン等）ときは
   **最後に既知の値**で判定する。判定がネットワークに同期依存しないようにする。
-- **無料上限の判定**（タグ/ジャンル/エリア/殿堂入りの作成数）は `EntitlementService` が
-  `pro_entitlement` と現在件数から下す。上限値は定数（`src/config/proLimits.ts` 想定）で持ち、
-  [specs/pro-features.md](../specs/pro-features.md) の値と一致させる。
+- **無料上限の判定**（タグ/ジャンル/エリアの作成数）は `EntitlementService` が
+  `pro_entitlement` と現在件数から下す。上限値は定数（`src/services/entitlement/limits.ts` の
+  `FREE_LIMITS`）で持ち、[specs/pro-features.md](../specs/pro-features.md) の値と一致させる。
+  店舗そのもの・URL・訪問記録・**殿堂入り**には上限を設けない。
 - **データを人質にしない**（[specs/pro-features.md](../specs/pro-features.md)）: 上限チェックは
   **新規作成時のみ**。既存データの閲覧・使用・削除はゲートしない。
 
