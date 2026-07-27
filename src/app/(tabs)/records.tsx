@@ -50,19 +50,30 @@ export default function RecordsScreen() {
   useEffect(() => {
     navigation.setOptions({
       headerRight: () => (
-        <HeaderMenuButton
-          items={[
-            {
-              icon: "trash-outline",
-              label: "まとめて削除",
-              color: colors.danger,
-              onPress: () => {
-                setBulkMode(true);
-                setSelectedIds(new Set());
+        <View style={styles.headerActions}>
+          {/* 振り返りダッシュボードの入口 (docs/specs/stats-dashboard.md #UXフロー)。 */}
+          <Pressable
+            onPress={() => router.push("/stats" as never)}
+            hitSlop={10}
+            accessibilityRole="button"
+            accessibilityLabel="振り返り"
+          >
+            <Ionicons name="stats-chart-outline" size={21} color={colors.body} />
+          </Pressable>
+          <HeaderMenuButton
+            items={[
+              {
+                icon: "trash-outline",
+                label: "まとめて削除",
+                color: colors.danger,
+                onPress: () => {
+                  setBulkMode(true);
+                  setSelectedIds(new Set());
+                },
               },
-            },
-          ]}
-        />
+            ]}
+          />
+        </View>
       ),
     });
   }, [navigation]);
@@ -295,6 +306,8 @@ function revisitLabel(revisit: Visit["revisit"]): string {
 const styles = themedStyles((c) =>
   StyleSheet.create({
     container: { flex: 1, paddingHorizontal: 20 },
+    // HeaderMenuButton自身が右marginを持つため、ここでは間隔だけ空ける。
+    headerActions: { flexDirection: "row", alignItems: "center", gap: 16 },
     emptyContainer: { flex: 1, padding: 20, justifyContent: "center", gap: 14 },
     emptyTitle: { fontSize: 20, fontWeight: "800", textAlign: "center", color: c.ink },
     empty: { fontSize: 14, color: c.sub, textAlign: "center", lineHeight: 21 },

@@ -35,6 +35,26 @@ export function normalizeCandidateFilter(filter: CandidateFilter): CandidateFilt
   return normalized;
 }
 
+/**
+ * 画面遷移パラメータ(JSON文字列)から候補条件を復元する。
+ * 壊れた値・想定外の型は「条件なし」として扱い、遷移自体は成立させる。
+ * 未知のキーはnormalizeCandidateFilterが落とすため、そのまま条件として渡らない。
+ */
+export function parseCandidateFilterParam(raw: string | undefined): CandidateFilter {
+  if (!raw) {
+    return {};
+  }
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return {};
+    }
+    return normalizeCandidateFilter(parsed as CandidateFilter);
+  } catch {
+    return {};
+  }
+}
+
 export function isEmptyCandidateFilter(filter: CandidateFilter): boolean {
   return Object.keys(normalizeCandidateFilter(filter)).length === 0;
 }

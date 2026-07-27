@@ -189,6 +189,21 @@ interface UserSettings {
 | `updateVisit(id, patch): Promise<Visit>`                      | 後から評価・メモ・写真・同行者を追記                                                                                          |
 | `findPendingRecordPrompt(): Promise<DecisionSession \| null>` | 決定済みで未記録のセッション（記録うながしバナー用）。`visits.decision_session_id` 未参照 & `record_prompt_dismissed_at` NULL |
 
+## StatsRepository
+
+振り返り・統計ダッシュボード（[stats-dashboard](../specs/stats-dashboard.md)）。Pro 機能。
+すべて読み取り専用の集計で、新規テーブルを持たず既存テーブルだけで完結する。
+どのメソッドもアーカイブ済み店舗を母集合から除外する。
+
+| メソッド                                                | 用途                                                                       |
+| ------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `getSummary(): Promise<StatsSummary>`                   | KPI カードの件数。割合はゼロ除算を避けるため呼出側で算出する               |
+| `listDormantWants(limit): Promise<Restaurant[]>`        | 眠っている行きたい（未訪問を保存が古い順に）                               |
+| `listMonthlyVisits(months): Promise<MonthlyVisitCount[]>` | 月別訪問回数を古い順に。訪問0件の月も0で埋め、直近 N か月ぶんを必ず返す |
+| `listTopGenres(limit): Promise<LabelVisitCount[]>`      | 訪問回数の多いジャンル上位（同数はジャンル名の昇順）                       |
+| `listTopAreas(limit): Promise<LabelVisitCount[]>`       | 訪問回数の多いエリア上位（同数はエリア名の昇順）                           |
+| `listMemoryHighlights(limit): Promise<MemoryHighlight[]>` | 思い出ハイライト（写真付きの訪問を新しい順に）                          |
+
 ## SettingsRepository
 
 設定画面・通知（[home-and-decision-ux](../specs/home-and-decision-ux.md) §設定、[resurfacing](../specs/resurfacing.md)）。

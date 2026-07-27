@@ -202,6 +202,48 @@ export interface AddVisitInput {
   photoUri?: string;
 }
 
+/**
+ * 振り返りダッシュボードのサマリー (docs/specs/stats-dashboard.md #1-サマリー)。
+ * 件数はいずれもアーカイブ済みを除いた母集合で数える。
+ */
+export interface StatsSummary {
+  /** 保存総数(未アーカイブ)。 */
+  savedCount: number;
+  /** 行った店の数(visited=1)。同じ店に何度行っても1と数える。 */
+  visitedRestaurantCount: number;
+  /** 未訪問数(= 行きたいの在庫)。 */
+  unvisitedCount: number;
+  /** 総訪問回数(visits件数)。同じ店への再訪もそれぞれ数える。 */
+  totalVisitCount: number;
+  /** 殿堂入り数。 */
+  hallOfFameCount: number;
+}
+
+/** 月別の訪問回数。monthはローカル時刻基準の "YYYY-MM"(記録タブの月見出しと同じ区切り)。 */
+export interface MonthlyVisitCount {
+  month: string;
+  count: number;
+}
+
+/** ジャンル/エリア別の訪問回数。1店舗に複数付く前提で重複カウントを許容する。 */
+export interface LabelVisitCount {
+  id: string;
+  name: string;
+  icon?: string;
+  color?: string;
+  count: number;
+}
+
+/** 思い出ハイライト1件(写真付きの訪問記録)。指標より写真・店名を主役にする。 */
+export interface MemoryHighlight {
+  visitId: string;
+  restaurantId: string;
+  restaurantName: string;
+  photoUri: string;
+  visitedAt: string; // UTC ISO8601
+  hallOfFame: boolean;
+}
+
 export interface UserSettings {
   notificationsEnabled: boolean;
   notifyTimes?: string[]; // 例 ["11:00","17:00"]

@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
@@ -8,6 +8,7 @@ import { DECISION_PREFILTER_LIMIT } from "@/config/scoring";
 import { colors, hofSurface, themedStyles } from "@/ui/theme";
 
 import { localSqliteRepository } from "@/data/sqlite";
+import { parseCandidateFilterParam } from "@/domain/candidateFilterCriteria";
 import {
   GACHA_MULTI_PICK_COUNT,
   rerollPick,
@@ -41,7 +42,12 @@ interface GachaResult {
 
 export default function GachaScreen() {
   const queryClient = useQueryClient();
-  const [filter, setFilter] = useState<CandidateFilter>({});
+  // 呼び出し元が条件を用意している場合(振り返りの「この中から決める」など)は
+  // その条件で条件選択を開く。壊れた値は条件なしとして扱う。
+  const { filter: filterParam } = useLocalSearchParams<{ filter?: string }>();
+  const [filter, setFilter] = useState<CandidateFilter>(() =>
+    parseCandidateFilterParam(filterParam),
+  );
   const [pickMode, setPickMode] = useState<PickMode>("single");
   const [result, setResult] = useState<GachaResult | null>(null);
   // 抽選演出中はtrue。結果(result)は先に確定しておき、演出終了で開示する。

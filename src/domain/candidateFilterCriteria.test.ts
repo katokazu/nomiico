@@ -4,6 +4,7 @@ import {
   describeCandidateFilter,
   isEmptyCandidateFilter,
   normalizeCandidateFilter,
+  parseCandidateFilterParam,
 } from "./candidateFilterCriteria";
 
 describe("candidateFilterCriteria", () => {
@@ -18,6 +19,18 @@ describe("candidateFilterCriteria", () => {
       visitedOnly: true,
     });
     expect(isEmptyCandidateFilter({ excludeVisited: false, visitedOnly: false })).toBe(true);
+  });
+
+  it("parses a filter route param and falls back to no condition on bad input", () => {
+    expect(parseCandidateFilterParam(JSON.stringify({ excludeVisited: true }))).toEqual({
+      excludeVisited: true,
+    });
+    // 未知のキーはnormalizeが落とすため、そのまま条件として渡らない。
+    expect(parseCandidateFilterParam(JSON.stringify({ unknown: "x" }))).toEqual({});
+    expect(parseCandidateFilterParam(undefined)).toEqual({});
+    expect(parseCandidateFilterParam("{壊れたJSON")).toEqual({});
+    expect(parseCandidateFilterParam(JSON.stringify(["a"]))).toEqual({});
+    expect(parseCandidateFilterParam("null")).toEqual({});
   });
 
   it("normalizes areaIds/genreIds by dedupe+sort and drops empties", () => {

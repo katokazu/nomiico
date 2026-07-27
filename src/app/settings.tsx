@@ -75,6 +75,11 @@ export default function SettingsScreen() {
         <RowLabel>ラベルの整理（ジャンル・エリア・タグ）</RowLabel>
         <Ionicons name="chevron-forward" size={16} color={colors.faint} />
       </Pressable>
+      <Pressable style={styles.row} onPress={() => router.push("/stats" as never)}>
+        <Ionicons name="stats-chart-outline" size={20} color={colors.sub} />
+        <RowLabel>振り返り（統計）</RowLabel>
+        <Ionicons name="chevron-forward" size={16} color={colors.faint} />
+      </Pressable>
       <Pressable style={styles.row} onPress={() => router.push("/data-io" as never)}>
         <Ionicons name="swap-vertical-outline" size={20} color={colors.sub} />
         <RowLabel>取り込み・書き出し</RowLabel>

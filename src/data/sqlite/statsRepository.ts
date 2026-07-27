@@ -1,0 +1,219 @@
+import { and, asc, desc, eq, gte, isNotNull, sql } from "drizzle-orm";
+
+import type { StatsRepository } from "@/data/repository";
+import type {
+  LabelVisitCount,
+  MemoryHighlight,
+  MonthlyVisitCount,
+  Restaurant,
+  StatsSummary,
+} from "@/domain/models";
+
+import type { db as Database } from "./client";
+import { toRestaurantsWithTags } from "./mappers";
+import { getOwnerId, type OwnerIdProvider } from "./ownerId";
+import { areas, genres, restaurantAreas, restaurantGenres, restaurants, visits } from "./schema";
+
+/**
+ * 振り返り・統計ダッシュボードの集計 (docs/specs/stats-dashboard.md #データ要件)。
+ *
+ * 新規テーブルは持たず、restaurants / visits / restaurant_genres / restaurant_areas の
+ * 読み取り集計だけで完結する。母集合はいずれもアーカイブ済みを除外する。
+ */
+export class SqliteStatsRepository implements StatsRepository {
+  constructor(
+    private readonly db: typeof Database,
+    private readonly ownerId: OwnerIdProvider = getOwnerId,
+  ) {}
+
+  async getSummary(): Promise<StatsSummary> {
+    const ownerId = await this.ownerId();
+
+    const [restaurantCounts] = await this.db
+      .select({
+        saved: sql<number>`count(*)`,
+        visited: sql<number>`sum(case when ${restaurants.visited} = 1 then 1 else 0 end)`,
+        hallOfFame: sql<number>`sum(case when ${restaurants.hallOfFame} = 1 then 1 else 0 end)`,
+      })
+      .from(restaurants)
+      .where(and(eq(restaurants.ownerId, ownerId), eq(restaurants.archived, 0)));
+
+    // 訪問回数はアーカイブ済み店舗の記録を除くため restaurants と結合して数える。
+    const [visitCount] = await this.db
+      .select({ c: sql<number>`count(*)` })
+      .from(visits)
+      .innerJoin(restaurants, eq(visits.restaurantId, restaurants.id))
+      .where(and(eq(visits.ownerId, ownerId), eq(restaurants.archived, 0)));
+
+    const savedCount = Number(restaurantCounts?.saved ?? 0);
+    const visitedRestaurantCount = Number(restaurantCounts?.visited ?? 0);
+
+    return {
+      savedCount,
+      visitedRestaurantCount,
+      unvisitedCount: savedCount - visitedRestaurantCount,
+      totalVisitCount: Number(visitCount?.c ?? 0),
+      hallOfFameCount: Number(restaurantCounts?.hallOfFame ?? 0),
+    };
+  }
+
+  async listDormantWants(limit: number): Promise<Restaurant[]> {
+    const ownerId = await this.ownerId();
+    const rows = await this.db
+      .select()
+      .from(restaurants)
+      .where(
+        and(
+          eq(restaurants.ownerId, ownerId),
+          eq(restaurants.archived, 0),
+          eq(restaurants.visited, 0),
+        ),
+      )
+      // 保存が古い順 = 一番長く眠っている行きたいから先に浮上させる。
+      .orderBy(asc(restaurants.createdAt))
+      .limit(limit);
+    return toRestaurantsWithTags(this.db, rows);
+  }
+
+  async listMonthlyVisits(months: number): Promise<MonthlyVisitCount[]> {
+    const ownerId = await this.ownerId();
+    const now = new Date();
+    const buckets = buildMonthBuckets(now, months);
+    // 集計はローカル時刻の月で区切る(記録タブの月見出しと同じ)。SQL側の絞り込みは
+    // 最古バケットの開始時刻をUTCへ直したものを使い、対象行だけを取り出す。
+    const since = new Date(now.getFullYear(), now.getMonth() - (months - 1), 1).toISOString();
+
+    const rows = await this.db
+      .select({ visitedAt: visits.visitedAt })
+      .from(visits)
+      .innerJoin(restaurants, eq(visits.restaurantId, restaurants.id))
+      .where(
+        and(
+          eq(visits.ownerId, ownerId),
+          eq(restaurants.archived, 0),
+          gte(visits.visitedAt, since),
+        ),
+      );
+
+    const counts = new Map(buckets.map((month) => [month, 0]));
+    for (const row of rows) {
+      const key = localMonthKey(row.visitedAt);
+      const current = counts.get(key);
+      // 未来日の記録などバケット外の行は捨てる(棒グラフの軸を直近Nか月に保つ)。
+      if (current !== undefined) {
+        counts.set(key, current + 1);
+      }
+    }
+    return buckets.map((month) => ({ month, count: counts.get(month) ?? 0 }));
+  }
+
+  async listTopGenres(limit: number): Promise<LabelVisitCount[]> {
+    const ownerId = await this.ownerId();
+    const rows = await this.db
+      .select({
+        id: genres.id,
+        name: genres.name,
+        icon: genres.icon,
+        color: genres.color,
+        count: sql<number>`count(*)`,
+      })
+      .from(visits)
+      .innerJoin(restaurants, eq(visits.restaurantId, restaurants.id))
+      .innerJoin(restaurantGenres, eq(restaurantGenres.restaurantId, restaurants.id))
+      .innerJoin(genres, eq(restaurantGenres.genreId, genres.id))
+      .where(and(eq(visits.ownerId, ownerId), eq(restaurants.archived, 0)))
+      .groupBy(genres.id)
+      .orderBy(desc(sql`count(*)`), asc(genres.name))
+      .limit(limit);
+    return rows.map(toLabelVisitCount);
+  }
+
+  async listTopAreas(limit: number): Promise<LabelVisitCount[]> {
+    const ownerId = await this.ownerId();
+    const rows = await this.db
+      .select({
+        id: areas.id,
+        name: areas.name,
+        icon: areas.icon,
+        color: areas.color,
+        count: sql<number>`count(*)`,
+      })
+      .from(visits)
+      .innerJoin(restaurants, eq(visits.restaurantId, restaurants.id))
+      .innerJoin(restaurantAreas, eq(restaurantAreas.restaurantId, restaurants.id))
+      .innerJoin(areas, eq(restaurantAreas.areaId, areas.id))
+      .where(and(eq(visits.ownerId, ownerId), eq(restaurants.archived, 0)))
+      .groupBy(areas.id)
+      .orderBy(desc(sql`count(*)`), asc(areas.name))
+      .limit(limit);
+    return rows.map(toLabelVisitCount);
+  }
+
+  async listMemoryHighlights(limit: number): Promise<MemoryHighlight[]> {
+    const ownerId = await this.ownerId();
+    const rows = await this.db
+      .select({
+        visitId: visits.id,
+        restaurantId: restaurants.id,
+        restaurantName: restaurants.name,
+        photoUri: visits.photoUri,
+        visitedAt: visits.visitedAt,
+        hallOfFame: restaurants.hallOfFame,
+      })
+      .from(visits)
+      .innerJoin(restaurants, eq(visits.restaurantId, restaurants.id))
+      .where(
+        and(
+          eq(visits.ownerId, ownerId),
+          eq(restaurants.archived, 0),
+          isNotNull(visits.photoUri),
+        ),
+      )
+      .orderBy(desc(visits.visitedAt))
+      .limit(limit);
+
+    return rows
+      // NOT NULL では空文字を弾けないため、実際にURIがある行だけ残す。
+      .filter((row): row is typeof row & { photoUri: string } => !!row.photoUri)
+      .map((row) => ({
+        visitId: row.visitId,
+        restaurantId: row.restaurantId,
+        restaurantName: row.restaurantName,
+        photoUri: row.photoUri,
+        visitedAt: row.visitedAt,
+        hallOfFame: row.hallOfFame === 1,
+      }));
+  }
+}
+
+function toLabelVisitCount(row: {
+  id: string;
+  name: string;
+  icon: string | null;
+  color: string | null;
+  count: number;
+}): LabelVisitCount {
+  return {
+    id: row.id,
+    name: row.name,
+    icon: row.icon ?? undefined,
+    color: row.color ?? undefined,
+    count: Number(row.count),
+  };
+}
+
+/** ローカル時刻での月キー("YYYY-MM")。記録タブの月見出しと同じ区切りにする。 */
+function localMonthKey(iso: string): string {
+  const date = new Date(iso);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+}
+
+/** nowを含む直近monthsか月ぶんの月キーを、古い順に返す。 */
+function buildMonthBuckets(now: Date, months: number): string[] {
+  const keys: string[] = [];
+  for (let offset = months - 1; offset >= 0; offset -= 1) {
+    const date = new Date(now.getFullYear(), now.getMonth() - offset, 1);
+    keys.push(`${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`);
+  }
+  return keys;
+}

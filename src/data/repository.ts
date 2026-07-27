@@ -9,7 +9,10 @@ import type {
   DecisionSession,
   Genre,
   ImportResult,
+  LabelVisitCount,
   ListQuery,
+  MemoryHighlight,
+  MonthlyVisitCount,
   NotifPermission,
   ParsedRow,
   Restaurant,
@@ -18,6 +21,7 @@ import type {
   SavedSearch,
   SaveRestaurantInput,
   StartSessionOptions,
+  StatsSummary,
   SwipeResult,
   Tag,
   TagCategory,
@@ -139,6 +143,29 @@ export interface VisitRepository {
   deleteVisit(id: string): Promise<void>;
   /** 決定済みで未記録のセッション(記録うながしバナー用)。 */
   findPendingRecordPrompt(): Promise<DecisionSession | null>;
+}
+
+/**
+ * 振り返り・統計ダッシュボードの集計 (docs/specs/stats-dashboard.md)。
+ *
+ * 全て読み取り専用で、新規テーブルを持たず既存テーブルの集計だけで完結する。
+ * UIに生SQLを持たせないための境界であり、将来のリモート実装でも同じ形にする
+ * (docs/adr/0002-local-first-with-sync-seam.md)。
+ * どのメソッドもアーカイブ済み店舗を母集合から除外する(決定候補の扱いと整合)。
+ */
+export interface StatsRepository {
+  /** KPIカード用の件数。保存0件でもゼロ除算しないよう、割合は算出側に委ねて件数だけ返す。 */
+  getSummary(): Promise<StatsSummary>;
+  /** 眠っている行きたい: 未訪問を保存が古い順に。振り返りを次の決定へ戻す主眼のセクション。 */
+  listDormantWants(limit: number): Promise<Restaurant[]>;
+  /** 月別の訪問回数を古い順に。訪問0件の月も0で埋め、直近Nか月ぶんを必ず返す。 */
+  listMonthlyVisits(months: number): Promise<MonthlyVisitCount[]>;
+  /** 訪問回数の多いジャンル上位。同数はジャンル名の昇順で安定させる。 */
+  listTopGenres(limit: number): Promise<LabelVisitCount[]>;
+  /** 訪問回数の多いエリア上位。同数はエリア名の昇順で安定させる。 */
+  listTopAreas(limit: number): Promise<LabelVisitCount[]>;
+  /** 思い出ハイライト: 写真付きの訪問を新しい順に。 */
+  listMemoryHighlights(limit: number): Promise<MemoryHighlight[]>;
 }
 
 export interface SettingsRepository {

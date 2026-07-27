@@ -220,6 +220,26 @@ pending` で永続化）。提示キューはドメイン純関数 `buildSwipeQu
   `restaurants.findById` で補う。
 - 店舗詳細は `visits.listByRestaurant(id)` で訪問履歴を表示し、同画面から記録フォームへ遷移できる。
 
+## 振り返り・統計ダッシュボード
+
+- 画面は `src/app/stats.tsx` の 1 ファイル（スクロール 1 枚）。集計は `SqliteStatsRepository`
+  （`stats.getSummary()` / `listDormantWants` / `listMonthlyVisits` / `listTopGenres` /
+  `listTopAreas` / `listMemoryHighlights`）に閉じ、UI は生 SQL を持たない。
+  表示件数は `src/config/stats.ts` に分離する。
+- 画面側は 6 本の集計を `Promise.all` でまとめた 1 つの `useQuery(["stats"])` で取る。
+  `["stats"]` を明示的に invalidate している箇所は無く、開き直したときの
+  refetch-on-mount（`staleTime` 既定 0）で最新化される前提。
+- **月バケットはローカル時刻で振り分ける**。SQL の `strftime` は UTC で切れてしまい、記録タブの
+  月見出し（`new Date(iso).getMonth()`）と境界がずれるため、SQL は最古バケット開始時刻での
+  絞り込みだけを行い、集約は JS 側で行う。
+- チャートはライブラリを使わず `View` の高さ／幅で描く（棒・横棒のみで足りるため依存を増やさない）。
+- **Pro ゲート**は `ProSection` でセクション単位に掛ける。未購入時は中身を `opacity: 0.25` +
+  `pointerEvents="none"` で薄く見せたうえに「Pro で見る」を重ね、タップで
+  `showProUpsell`（`src/services/entitlement/upsell.ts`）。サマリーだけは無料で実値を出す。
+- 「この中から決める」は `decide/gacha` へ `filter` パラメータ（`CandidateFilter` の JSON 文字列）を
+  渡す。ガチャ側は `parseCandidateFilterParam`（`src/domain/candidateFilterCriteria.ts`）で復元し、
+  壊れた値・未知のキーは条件なしに落とす。
+
 ## 通知
 
 - `expo-notifications` の権限要求は初回起動を避け、適切なタイミングで（[resurfacing](../specs/resurfacing.md)）。
