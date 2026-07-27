@@ -6,7 +6,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { router, useNavigation } from "expo-router";
-import { memo, useCallback, useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -44,6 +44,7 @@ export default function RecordsScreen() {
   // まとめて削除の選択モード。ヘッダの「…」メニューから入る。
   const [bulkMode, setBulkMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const listRef = useRef<FlatList<TimelineRow>>(null);
 
   // タイムラインはページングで読む。記録が増えても初期表示は1ページぶんで済む。
   // 並び順はDB側で切り替えるためqueryKeyにdirectionを含める(切替でページを引き直す)。
@@ -85,9 +86,11 @@ export default function RecordsScreen() {
     setSelectedIds(new Set());
   };
 
-  // 並び替えるとタイムラインは先頭ページから読み直しになる。選択だけ残ると
-  // 画面外の見えない記録を数に含んだまま削除することになるので、あわせて解除する。
+  // 並び替えるとタイムラインは先頭ページから読み直しになる。
+  // - スクロール位置は逆順になると意味を失う(下の方を見ていると無関係な場所に残る)ので先頭へ戻す。
+  // - 選択だけ残ると、画面外の見えない記録を数に含んだまま削除することになるので解除する。
   const toggleDirection = useCallback(() => {
+    listRef.current?.scrollToOffset({ offset: 0, animated: false });
     setDirection((prev) => (prev === "desc" ? "asc" : "desc"));
     setSelectedIds(new Set());
   }, []);
@@ -149,6 +152,8 @@ export default function RecordsScreen() {
     onSuccess: () => {
       refreshVisitQueries(queryClient);
       queryClient.invalidateQueries({ queryKey: ["restaurants"] });
+      // 決定セッションに紐づく記録を消すと、ホームの記録うながしが再び対象になる。
+      queryClient.invalidateQueries({ queryKey: ["pendingRecordPrompt"] });
       exitBulk();
     },
     onError: () => {
@@ -225,6 +230,7 @@ export default function RecordsScreen() {
         </Pressable>
       </View>
       <FlatList
+        ref={listRef}
         data={rows}
         keyExtractor={(item) => item.key}
         contentContainerStyle={styles.list}

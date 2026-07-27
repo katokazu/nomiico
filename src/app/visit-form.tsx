@@ -89,23 +89,27 @@ function VisitFormBody({
         companion: companion.trim() || undefined,
         memo: memo.trim() || undefined,
       };
-      if (existing) {
-        // 任意項目はキーごと渡す(undefined=クリア。updateVisitのNULL上書き規約)。
-        await localSqliteRepository.visits.updateVisit(existing.id, { visitedAt, ...optional });
-        // 行った日を変えなければタイムライン上の位置は動かない。
-        return { timelineOrderChanged: existing.visitedAt !== visitedAt };
-      }
-      if (!restaurantId) {
+      if (!existing && !restaurantId) {
         throw new Error("restaurant id is required");
       }
-      await localSqliteRepository.visits.addVisit({
-        restaurantId,
-        decisionSessionId: sessionId,
-        visitedAt,
-        ...optional,
+      // 記録の追加/編集はrestaurantsの訪問集計(visited/visit_count/last_visited_at)の
+      // 更新を伴う複数文になる。途中で失敗して集計だけずれることがないよう1コミットにする。
+      return localSqliteRepository.transaction(async () => {
+        if (existing) {
+          // 任意項目はキーごと渡す(undefined=クリア。updateVisitのNULL上書き規約)。
+          await localSqliteRepository.visits.updateVisit(existing.id, { visitedAt, ...optional });
+          // 行った日を変えなければタイムライン上の位置は動かない。
+          return { timelineOrderChanged: existing.visitedAt !== visitedAt };
+        }
+        await localSqliteRepository.visits.addVisit({
+          restaurantId: restaurantId!,
+          decisionSessionId: sessionId,
+          visitedAt,
+          ...optional,
+        });
+        // 新規記録は件数が増えるのでページ境界がずれる。
+        return { timelineOrderChanged: true };
       });
-      // 新規記録は件数が増えるのでページ境界がずれる。
-      return { timelineOrderChanged: true };
     },
     onSuccess: ({ timelineOrderChanged }) => {
       if (timelineOrderChanged) {
@@ -125,10 +129,16 @@ function VisitFormBody({
   });
 
   const deleteMutation = useMutation({
-    mutationFn: () => localSqliteRepository.visits.deleteVisit(existing!.id),
+    // 削除も残存記録からの集計再計算とセットなので1コミットにまとめる。
+    mutationFn: () =>
+      localSqliteRepository.transaction(() =>
+        localSqliteRepository.visits.deleteVisit(existing!.id),
+      ),
     onSuccess: () => {
       refreshVisitQueries(queryClient);
       queryClient.invalidateQueries({ queryKey: ["restaurants"] });
+      // 決定セッションに紐づく記録を消すと、ホームの記録うながしが再び対象になる。
+      queryClient.invalidateQueries({ queryKey: ["pendingRecordPrompt"] });
       router.back();
     },
     onError: () => {
