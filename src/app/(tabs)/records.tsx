@@ -1,8 +1,9 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { router, useNavigation } from "expo-router";
 import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import {
+  ActivityIndicator,
   Alert,
   FlatList,
   Pressable,
@@ -14,6 +15,7 @@ import {
 
 import { localSqliteRepository } from "@/data/sqlite";
 import type { Restaurant, Visit } from "@/domain/models";
+import { refreshVisitQueries } from "@/state/visitQueries";
 import { Button } from "@/ui/Button";
 import { HeaderMenuButton } from "@/ui/HeaderMenuButton";
 import { RestaurantImage } from "@/ui/RestaurantImage";
@@ -24,7 +26,12 @@ import { cardSurface, colors, hofSurface, themedStyles } from "@/ui/theme";
  * 記録タブ「思い出」(docs/specs/home-and-decision-ux.md #記録タブ思い出)。
  * 訪問を月別タイムラインで表示する。星評価のみの記録でも成立し、任意のメモはカード上で読む。
  * 行った日の昇順/降順を切り替えられる。ヘッダの「…」からまとめて削除の選択モードに入る。
+ * 記録は「もっと見る」で1ページずつ継ぎ足す。
  */
+
+/** タイムラインの1ページあたりの訪問件数。スクロール終端と「もっと見る」で継ぎ足す。 */
+const TIMELINE_PAGE_SIZE = 50;
+
 export default function RecordsScreen() {
   const queryClient = useQueryClient();
   const navigation = useNavigation();
@@ -33,12 +40,33 @@ export default function RecordsScreen() {
   const [bulkMode, setBulkMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
 
-  const { data: visits, isLoading } = useQuery({
-    queryKey: ["visits", "timeline"],
-    queryFn: loadVisitsWithRestaurants,
+  // タイムラインはページングで読む。記録が増えても初期表示は1ページぶんで済む。
+  // 並び順はDB側で切り替えるためqueryKeyにdirectionを含める(切替でページを引き直す)。
+  const {
+    data,
+    isLoading,
+    fetchNextPage,
+    hasNextPage,
+    isFetchingNextPage,
+  } = useInfiniteQuery({
+    queryKey: ["visits", "timeline", direction],
+    queryFn: ({ pageParam }) => loadVisitsPage(direction, pageParam),
+    initialPageParam: 0,
+    // 満たないページが返ったら終端。次のoffsetは読み込み済み件数。
+    getNextPageParam: (lastPage, allPages) =>
+      lastPage.length < TIMELINE_PAGE_SIZE
+        ? undefined
+        : allPages.reduce((total, page) => total + page.length, 0),
   });
 
-  const rows = useMemo(() => buildTimelineRows(visits ?? [], direction), [visits, direction]);
+  const visits = useMemo(() => data?.pages.flat() ?? [], [data]);
+  const rows = useMemo(() => buildTimelineRows(visits), [visits]);
+
+  const loadMore = useCallback(() => {
+    if (hasNextPage && !isFetchingNextPage) {
+      fetchNextPage();
+    }
+  }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
 
   const exitBulk = () => {
     setBulkMode(false);
@@ -100,7 +128,7 @@ export default function RecordsScreen() {
       });
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["visits"] });
+      refreshVisitQueries(queryClient);
       queryClient.invalidateQueries({ queryKey: ["restaurants"] });
       exitBulk();
     },
@@ -143,7 +171,7 @@ export default function RecordsScreen() {
     );
   };
 
-  if (!isLoading && (visits?.length ?? 0) === 0) {
+  if (!isLoading && visits.length === 0) {
     return (
       <View style={styles.emptyContainer}>
         <Text style={styles.emptyTitle}>記録はまだありません</Text>
@@ -190,6 +218,16 @@ export default function RecordsScreen() {
         windowSize={7}
         removeClippedSubviews
         renderItem={renderItem}
+        // 終端に近づいたら自動で継ぎ足す。取りこぼしたときのために明示の導線も出す。
+        onEndReached={loadMore}
+        onEndReachedThreshold={0.5}
+        ListFooterComponent={
+          <TimelineFooter
+            hasMore={hasNextPage}
+            loading={isFetchingNextPage}
+            onPress={loadMore}
+          />
+        }
       />
       {bulkMode && (
         <View style={styles.bulkBar}>
@@ -209,6 +247,37 @@ export default function RecordsScreen() {
   );
 }
 
+/**
+ * タイムライン末尾の継ぎ足し導線。読み込み中はスピナー、続きがあれば「もっと見る」、
+ * すべて読み終えたら何も出さない(終端であることは見出しの途切れで分かる)。
+ */
+function TimelineFooter({
+  hasMore,
+  loading,
+  onPress,
+}: {
+  hasMore: boolean;
+  loading: boolean;
+  onPress: () => void;
+}) {
+  if (loading) {
+    return (
+      <View style={styles.footer}>
+        <ActivityIndicator color={colors.primary} />
+      </View>
+    );
+  }
+  if (!hasMore) {
+    return null;
+  }
+  return (
+    <Pressable style={[styles.footer, styles.footerButton]} onPress={onPress} hitSlop={4}>
+      <Text style={styles.footerLabel}>もっと見る</Text>
+      <Ionicons name="chevron-down" size={14} color={colors.primaryDark} />
+    </Pressable>
+  );
+}
+
 interface VisitWithRestaurant {
   visit: Visit;
   restaurant: Restaurant | null;
@@ -219,12 +288,18 @@ type TimelineRow =
   | { type: "visit"; key: string; visit: Visit; restaurant: Restaurant | null };
 
 /**
- * タイムラインは全件を読む。思い出の蓄積そのものがこの画面の価値なので、
- * 件数で黙って打ち切らない(表示コストはFlatListのwindowingで抑える)。
- * 将来ページングを入れるならlistRecent(limit)を使う。
+ * タイムラインの1ページを読む。思い出の蓄積がこの画面の価値なので件数で打ち切らず、
+ * 「もっと見る」で継ぎ足していく。並び順はDB側で決める(ページ内反転では通し順が壊れるため)。
  */
-async function loadVisitsWithRestaurants(): Promise<VisitWithRestaurant[]> {
-  const visits = await localSqliteRepository.visits.listRecent();
+async function loadVisitsPage(
+  direction: "asc" | "desc",
+  offset: number,
+): Promise<VisitWithRestaurant[]> {
+  const visits = await localSqliteRepository.visits.listRecent({
+    limit: TIMELINE_PAGE_SIZE,
+    offset,
+    direction,
+  });
   const restaurantIds = [...new Set(visits.map((visit) => visit.restaurantId))];
   // 店舗はまとめて1回で引く。findByIdを店舗ごとに呼ぶと1件あたり4クエリ出てN+1になる。
   const restaurants = await localSqliteRepository.restaurants.findByIds(restaurantIds);
@@ -235,15 +310,14 @@ async function loadVisitsWithRestaurants(): Promise<VisitWithRestaurant[]> {
   }));
 }
 
-/** 行った日順(listRecentは降順)を指定方向に並べ、月見出し行を差し込む。 */
-function buildTimelineRows(
-  items: VisitWithRestaurant[],
-  direction: "asc" | "desc",
-): TimelineRow[] {
-  const ordered = direction === "desc" ? items : [...items].reverse();
+/**
+ * 並び済みの訪問へ月見出し行を差し込む。読み込み済みページを連結した列に対して
+ * 適用するため、ページ境界が月の途中でも見出しは重複しない。
+ */
+function buildTimelineRows(items: VisitWithRestaurant[]): TimelineRow[] {
   const rows: TimelineRow[] = [];
   let currentMonth = "";
-  for (const { visit, restaurant } of ordered) {
+  for (const { visit, restaurant } of items) {
     const monthKey = monthLabel(visit.visitedAt);
     if (monthKey !== currentMonth) {
       currentMonth = monthKey;
@@ -361,6 +435,19 @@ const styles = themedStyles((c) =>
     sortButtonLabel: { fontSize: 12, fontWeight: "700", color: c.primaryDark },
     list: { gap: 10, paddingVertical: 14 },
     month: { fontSize: 13, color: c.sub, fontWeight: "800", marginTop: 8 },
+    footer: { alignItems: "center", justifyContent: "center", paddingVertical: 14 },
+    footerButton: {
+      flexDirection: "row",
+      gap: 4,
+      alignSelf: "center",
+      borderWidth: 1,
+      borderColor: c.primaryBorder,
+      backgroundColor: c.surface,
+      borderRadius: 999,
+      paddingHorizontal: 16,
+      paddingVertical: 8,
+    },
+    footerLabel: { fontSize: 13, fontWeight: "700", color: c.primaryDark },
     card: { ...cardSurface(c), borderRadius: 12, padding: 14, gap: 8 },
     cardHof: { ...hofSurface(c) },
     cardSelected: { borderColor: c.primary, backgroundColor: c.primarySoft },

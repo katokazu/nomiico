@@ -27,6 +27,7 @@ import type {
 } from "@/domain/models";
 import { BUDGET_FILTER_OPTIONS } from "@/domain/priceRange";
 import { describeCriteria, isEmptyCriteria, normalizeCriteria } from "@/domain/searchCriteria";
+import { refreshVisitQueries } from "@/state/visitQueries";
 import { Button } from "@/ui/Button";
 import { HeaderMenuButton } from "@/ui/HeaderMenuButton";
 import { RestaurantListRow } from "@/ui/RestaurantListRow";
@@ -167,7 +168,8 @@ export default function SearchScreen() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["restaurants"] });
-      queryClient.invalidateQueries({ queryKey: ["visits"] });
+      // 店舗削除は訪問記録もカスケードで消えるため、記録タブのページングを取り直す。
+      refreshVisitQueries(queryClient);
       queryClient.invalidateQueries({ queryKey: ["pendingRecordPrompt"] });
       exitBulk();
     },

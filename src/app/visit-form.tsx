@@ -17,6 +17,7 @@ import { colors, themedStyles } from "@/ui/theme";
 
 import { localSqliteRepository } from "@/data/sqlite";
 import type { Revisit, Visit } from "@/domain/models";
+import { refreshVisitQueries } from "@/state/visitQueries";
 import { Button } from "@/ui/Button";
 import { DatePickerField } from "@/ui/DatePickerField";
 import { StarRating } from "@/ui/StarRating";
@@ -103,7 +104,7 @@ function VisitFormBody({
       });
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["visits"] });
+      refreshVisitQueries(queryClient);
       queryClient.invalidateQueries({ queryKey: ["restaurants"] });
       queryClient.invalidateQueries({ queryKey: ["pendingRecordPrompt"] });
       router.back();
@@ -116,7 +117,7 @@ function VisitFormBody({
   const deleteMutation = useMutation({
     mutationFn: () => localSqliteRepository.visits.deleteVisit(existing!.id),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["visits"] });
+      refreshVisitQueries(queryClient);
       queryClient.invalidateQueries({ queryKey: ["restaurants"] });
       router.back();
     },

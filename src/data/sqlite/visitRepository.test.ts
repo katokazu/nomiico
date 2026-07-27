@@ -66,17 +66,36 @@ describe("SqliteVisitRepository", () => {
     expect(list.map((visit) => visit.restaurantId)).toEqual([second.id, first.id]);
   });
 
-  it("limits recent visits to the newest ones when a limit is given", async () => {
+  it("pages through recent visits with limit/offset without gaps or repeats", async () => {
     const { restaurants, visits } = await makeRepos();
     const restaurant = await restaurants.create({ name: "たくさん行く店", sourceType: "manual" });
     await visits.addVisit({ restaurantId: restaurant.id, visitedAt: "2026-01-01T00:00:00.000Z" });
     await visits.addVisit({ restaurantId: restaurant.id, visitedAt: "2026-01-05T00:00:00.000Z" });
     await visits.addVisit({ restaurantId: restaurant.id, visitedAt: "2026-01-09T00:00:00.000Z" });
 
-    // limitを渡したときだけ新しい順に打ち切る。省略時は全件のまま。
-    const limited = await visits.listRecent(2);
-    expect(limited.map((visit) => visit.visitedAt)).toEqual([
+    // 記録タブの「もっと見る」はこの繋ぎ方でページを継ぎ足す。
+    const first = await visits.listRecent({ limit: 2 });
+    const second = await visits.listRecent({ limit: 2, offset: 2 });
+    expect(first.map((visit) => visit.visitedAt)).toEqual([
       "2026-01-09T00:00:00.000Z",
+      "2026-01-05T00:00:00.000Z",
+    ]);
+    expect(second.map((visit) => visit.visitedAt)).toEqual(["2026-01-01T00:00:00.000Z"]);
+    // 満たないページ = 終端。取りこぼしも重複もない。
+    expect(second.length).toBeLessThan(2);
+  });
+
+  it("orders recent visits by direction on the DB side (paging safe)", async () => {
+    const { restaurants, visits } = await makeRepos();
+    const restaurant = await restaurants.create({ name: "並び順の店", sourceType: "manual" });
+    await visits.addVisit({ restaurantId: restaurant.id, visitedAt: "2026-01-01T00:00:00.000Z" });
+    await visits.addVisit({ restaurantId: restaurant.id, visitedAt: "2026-01-05T00:00:00.000Z" });
+    await visits.addVisit({ restaurantId: restaurant.id, visitedAt: "2026-01-09T00:00:00.000Z" });
+
+    // 古い順の1ページ目は最古から。JS反転だとページ内でしか並ばず通し順が壊れる。
+    const oldestFirst = await visits.listRecent({ limit: 2, direction: "asc" });
+    expect(oldestFirst.map((visit) => visit.visitedAt)).toEqual([
+      "2026-01-01T00:00:00.000Z",
       "2026-01-05T00:00:00.000Z",
     ]);
     expect(await visits.listRecent()).toHaveLength(3);

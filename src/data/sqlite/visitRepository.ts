@@ -1,7 +1,12 @@
-import { and, desc, eq, isNotNull, isNull, notInArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, isNotNull, isNull, notInArray, sql } from "drizzle-orm";
 
 import type { VisitRepository } from "@/data/repository";
-import type { AddVisitInput, DecisionSession, Visit } from "@/domain/models";
+import type {
+  AddVisitInput,
+  DecisionSession,
+  RecentVisitsQuery,
+  Visit,
+} from "@/domain/models";
 
 import type { db as Database } from "./client";
 import { loadDecisionSession, toVisit } from "./mappers";

@@ -4,6 +4,7 @@ import { Alert } from "react-native";
 
 import { localSqliteRepository } from "@/data/sqlite";
 import type { Restaurant } from "@/domain/models";
+import { refreshVisitQueries } from "@/state/visitQueries";
 
 /**
  * 店舗削除の確認ダイアログ + 実行。
@@ -19,7 +20,8 @@ export function useDeleteRestaurant(): (restaurant: Restaurant) => void {
     mutationFn: (id: string) => localSqliteRepository.restaurants.delete(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["restaurants"] });
-      queryClient.invalidateQueries({ queryKey: ["visits"] });
+      // 店舗削除は訪問記録もカスケードで消えるため、記録タブのページングを取り直す。
+      refreshVisitQueries(queryClient);
       queryClient.invalidateQueries({ queryKey: ["pendingRecordPrompt"] });
     },
   });

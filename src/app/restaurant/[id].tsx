@@ -10,6 +10,7 @@ import { colors, themedStyles } from "@/ui/theme";
 import { localSqliteRepository } from "@/data/sqlite";
 import type { Restaurant } from "@/domain/models";
 import { priceRangeLabel } from "@/domain/priceRange";
+import { refreshVisitQueries } from "@/state/visitQueries";
 import { buildExternalMapUrl } from "@/services/externalMap";
 import { Button } from "@/ui/Button";
 import { RestaurantImage } from "@/ui/RestaurantImage";
@@ -59,7 +60,8 @@ export default function RestaurantDetailScreen() {
 
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: ["restaurants"] });
-    queryClient.invalidateQueries({ queryKey: ["visits"] });
+    // 店舗削除では訪問記録もカスケードで消えるため、記録タブのページングを取り直す。
+    refreshVisitQueries(queryClient);
   };
 
   const archiveMutation = useMutation({

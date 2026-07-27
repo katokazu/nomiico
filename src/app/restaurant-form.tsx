@@ -20,6 +20,7 @@ import type { Restaurant, SourceType, Tag } from "@/domain/models";
 import { PRICE_RANGE_OPTIONS } from "@/domain/priceRange";
 import { handleLimitReached } from "@/services/entitlement/upsell";
 import { ValidationError, saveManual, updateManual } from "@/services/saveService";
+import { refreshVisitQueries } from "@/state/visitQueries";
 import { Button } from "@/ui/Button";
 import { ImagePickerField } from "@/ui/ImagePickerField";
 import { StarRating } from "@/ui/StarRating";
@@ -246,7 +247,8 @@ function RestaurantFormBody({
     mutationFn: () => localSqliteRepository.restaurants.delete(id!),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["restaurants"] });
-      queryClient.invalidateQueries({ queryKey: ["visits"] });
+      // 店舗削除は訪問記録もカスケードで消えるため、記録タブのページングを取り直す。
+      refreshVisitQueries(queryClient);
       queryClient.invalidateQueries({ queryKey: ["pendingRecordPrompt"] });
       // フォーム(モーダル)と背後の店舗詳細をまとめて畳み、一覧まで戻る。
       router.dismissAll();
