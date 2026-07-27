@@ -72,7 +72,9 @@ export class SqliteVisitRepository implements VisitRepository {
       .select()
       .from(visits)
       .where(and(eq(visits.ownerId, ownerId), eq(visits.restaurantId, restaurantId)))
-      .orderBy(desc(visits.visitedAt));
+      // 同日の記録はvisited_atが同値になるため、idでタイブレークして並びを固定する。
+      // 店舗詳細は先頭数件だけを「直近」として出すので、不定だとどれが出るか変わってしまう。
+      .orderBy(desc(visits.visitedAt), desc(visits.id));
     return rows.map(toVisit);
   }
 
@@ -128,7 +130,36 @@ export class SqliteVisitRepository implements VisitRepository {
     if (!row) {
       throw new Error(`visit not found: ${id}`);
     }
+
+    // 行った日を編集すると最終訪問日が変わりうる(前へも後ろへも動く)。
+    // restaurants.last_visited_atは探すタブのソートとスコアリングが読むため、
+    // addVisit/deleteVisitと同じく残存記録から引き直す。
+    if (values.visitedAt !== undefined) {
+      await this.syncVisitAggregates(ownerId, row.restaurantId);
+    }
     return toVisit(row);
+  }
+
+  /** restaurantsの訪問集計を、その店の残存する訪問記録から引き直す。 */
+  private async syncVisitAggregates(ownerId: string, restaurantId: string): Promise<void> {
+    const remaining = await this.db
+      .select({ visitedAt: visits.visitedAt })
+      .from(visits)
+      .where(and(eq(visits.ownerId, ownerId), eq(visits.restaurantId, restaurantId)));
+    const lastVisitedAt =
+      remaining.length > 0
+        ? remaining.map((row) => row.visitedAt).sort()[remaining.length - 1]
+        : null;
+
+    await this.db
+      .update(restaurants)
+      .set({
+        visited: remaining.length > 0 ? 1 : 0,
+        visitCount: remaining.length,
+        lastVisitedAt,
+        updatedAt: nowIso(),
+      })
+      .where(and(eq(restaurants.id, restaurantId), eq(restaurants.ownerId, ownerId)));
   }
 
   async deleteVisit(id: string): Promise<void> {
@@ -144,24 +175,7 @@ export class SqliteVisitRepository implements VisitRepository {
     await this.db.delete(visits).where(and(eq(visits.id, id), eq(visits.ownerId, ownerId)));
 
     // 削除後の残存記録からrestaurantsの訪問集計を再計算する(addVisitと対になる規約)。
-    const remaining = await this.db
-      .select({ visitedAt: visits.visitedAt })
-      .from(visits)
-      .where(and(eq(visits.ownerId, ownerId), eq(visits.restaurantId, target.restaurantId)));
-    const lastVisitedAt =
-      remaining.length > 0
-        ? remaining.map((row) => row.visitedAt).sort()[remaining.length - 1]
-        : null;
-
-    await this.db
-      .update(restaurants)
-      .set({
-        visited: remaining.length > 0 ? 1 : 0,
-        visitCount: remaining.length,
-        lastVisitedAt,
-        updatedAt: nowIso(),
-      })
-      .where(and(eq(restaurants.id, target.restaurantId), eq(restaurants.ownerId, ownerId)));
+    await this.syncVisitAggregates(ownerId, target.restaurantId);
   }
 
   async findPendingRecordPrompt(): Promise<DecisionSession | null> {

@@ -58,10 +58,11 @@ export default function RestaurantDetailScreen() {
       .catch(() => {});
   }, [restaurant?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // 訪問記録の件数が変わらない操作(アーカイブ/決定)はこちら。記録タブの
+  // 読み込み済みページはそのままでよい。
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: ["restaurants"] });
-    // 店舗削除では訪問記録もカスケードで消えるため、記録タブのページングを取り直す。
-    refreshVisitQueries(queryClient);
+    queryClient.invalidateQueries({ queryKey: ["visits"] });
   };
 
   const archiveMutation = useMutation({
@@ -75,7 +76,9 @@ export default function RestaurantDetailScreen() {
   const deleteMutation = useMutation({
     mutationFn: () => localSqliteRepository.restaurants.delete(id),
     onSuccess: () => {
-      invalidate();
+      queryClient.invalidateQueries({ queryKey: ["restaurants"] });
+      // 店舗削除は訪問記録もカスケードで消えるため、記録タブのページングを取り直す。
+      refreshVisitQueries(queryClient);
       queryClient.invalidateQueries({ queryKey: ["pendingRecordPrompt"] });
       router.back();
     },

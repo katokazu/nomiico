@@ -1,5 +1,10 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useMutation,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { router, useNavigation } from "expo-router";
 import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import {
@@ -45,6 +50,7 @@ export default function RecordsScreen() {
   const {
     data,
     isLoading,
+    isPlaceholderData,
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage,
@@ -57,21 +63,33 @@ export default function RecordsScreen() {
       lastPage.length < TIMELINE_PAGE_SIZE
         ? undefined
         : allPages.reduce((total, page) => total + page.length, 0),
+    // 並び替えは別クエリになるため、そのままだと切替の一瞬リストが空になる。
+    // 旧データを残したまま差し替えて、以前のJS側反転と同じ「即座に切り替わる」感触を保つ。
+    placeholderData: keepPreviousData,
   });
 
   const visits = useMemo(() => data?.pages.flat() ?? [], [data]);
   const rows = useMemo(() => buildTimelineRows(visits), [visits]);
 
   const loadMore = useCallback(() => {
-    if (hasNextPage && !isFetchingNextPage) {
+    // 差し替え待ちの旧データを表示している間に継ぎ足すと、新しい並びに
+    // 旧い並びのoffsetで足してしまうので待つ。
+    if (hasNextPage && !isFetchingNextPage && !isPlaceholderData) {
       fetchNextPage();
     }
-  }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
+  }, [hasNextPage, isFetchingNextPage, isPlaceholderData, fetchNextPage]);
 
   const exitBulk = () => {
     setBulkMode(false);
     setSelectedIds(new Set());
   };
+
+  // 並び替えるとタイムラインは先頭ページから読み直しになる。選択だけ残ると
+  // 画面外の見えない記録を数に含んだまま削除することになるので、あわせて解除する。
+  const toggleDirection = useCallback(() => {
+    setDirection((prev) => (prev === "desc" ? "asc" : "desc"));
+    setSelectedIds(new Set());
+  }, []);
   // 行に渡すコールバックは参照を固定する(VisitCardのReact.memoを効かせるため)。
   const toggleSelect = useCallback(
     (id: string) =>
@@ -194,11 +212,7 @@ export default function RecordsScreen() {
         ) : (
           <View />
         )}
-        <Pressable
-          style={styles.sortButton}
-          onPress={() => setDirection((prev) => (prev === "desc" ? "asc" : "desc"))}
-          hitSlop={4}
-        >
+        <Pressable style={styles.sortButton} onPress={toggleDirection} hitSlop={4}>
           <Ionicons
             name={direction === "asc" ? "arrow-up" : "arrow-down"}
             size={13}

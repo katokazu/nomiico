@@ -166,10 +166,15 @@ export default function SearchScreen() {
         }
       });
     },
-    onSuccess: () => {
+    onSuccess: (_result, { action }) => {
       queryClient.invalidateQueries({ queryKey: ["restaurants"] });
-      // 店舗削除は訪問記録もカスケードで消えるため、記録タブのページングを取り直す。
-      refreshVisitQueries(queryClient);
+      if (action === "delete") {
+        // 店舗削除は訪問記録もカスケードで消えるため、記録タブのページングを取り直す。
+        refreshVisitQueries(queryClient);
+      } else {
+        // アーカイブは記録の件数を変えないので、読み込み済みページはそのままでよい。
+        queryClient.invalidateQueries({ queryKey: ["visits"] });
+      }
       queryClient.invalidateQueries({ queryKey: ["pendingRecordPrompt"] });
       exitBulk();
     },

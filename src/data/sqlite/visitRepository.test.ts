@@ -123,6 +123,31 @@ describe("SqliteVisitRepository", () => {
     expect(await visits.listRecent()).toHaveLength(3);
   });
 
+  it("recomputes restaurants.last_visited_at when a visit date is edited", async () => {
+    const { restaurants, visits } = await makeRepos();
+    const restaurant = await restaurants.create({ name: "日付を直す店", sourceType: "manual" });
+    const visit = await visits.addVisit({
+      restaurantId: restaurant.id,
+      visitedAt: "2026-01-01T03:00:00.000Z",
+    });
+
+    await visits.updateVisit(visit.id, { visitedAt: "2026-03-15T03:00:00.000Z" });
+    // 最終訪問日は探すタブのソートやスコアリングが読むので、日付の編集にも追随する必要がある。
+    expect((await restaurants.findById(restaurant.id))?.lastVisitedAt).toBe(
+      "2026-03-15T03:00:00.000Z",
+    );
+
+    // 過去方向へ戻したときは、残る記録のうち最新の日付まで下がる。
+    await visits.addVisit({
+      restaurantId: restaurant.id,
+      visitedAt: "2026-02-01T03:00:00.000Z",
+    });
+    await visits.updateVisit(visit.id, { visitedAt: "2026-01-01T03:00:00.000Z" });
+    expect((await restaurants.findById(restaurant.id))?.lastVisitedAt).toBe(
+      "2026-02-01T03:00:00.000Z",
+    );
+  });
+
   it("deletes a visit and recomputes restaurant visit aggregates", async () => {
     const { restaurants, visits } = await makeRepos();
     const restaurant = await restaurants.create({ name: "記録を消す店", sourceType: "manual" });

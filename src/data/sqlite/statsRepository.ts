@@ -169,7 +169,9 @@ export class SqliteStatsRepository implements StatsRepository {
           isNotNull(visits.photoUri),
         ),
       )
-      .orderBy(desc(visits.visitedAt))
+      // 同日の記録はvisited_atが同値になるため、idでタイブレークして
+      // 上位limit件に入る顔ぶれが呼び出しごとに変わらないようにする。
+      .orderBy(desc(visits.visitedAt), desc(visits.id))
       .limit(limit);
 
     return rows
