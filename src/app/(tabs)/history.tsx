@@ -1,8 +1,16 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { router, useNavigation } from "expo-router";
-import { useCallback, useEffect } from "react";
-import { Alert, FlatList, Pressable, StyleSheet, Text, View } from "react-native";
+import { memo, useCallback, useEffect } from "react";
+import {
+  Alert,
+  FlatList,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  type ListRenderItem,
+} from "react-native";
 
 import { localSqliteRepository } from "@/data/sqlite";
 import type { ViewHistoryEntry } from "@/domain/models";
@@ -30,6 +38,7 @@ export default function HistoryScreen() {
     mutationFn: (id: string) => localSqliteRepository.viewHistory.remove(id),
     onSuccess: invalidate,
   });
+  const removeEntry = removeMutation.mutate;
 
   const clearMutation = useMutation({
     mutationFn: () => localSqliteRepository.viewHistory.clear(),
@@ -61,6 +70,12 @@ export default function HistoryScreen() {
     });
   }, [navigation, entries?.length, confirmClear, isClearing]);
 
+  // renderItemの参照を固定し、1件削除のたびに全行が作り直されるのを防ぐ。
+  const renderItem = useCallback<ListRenderItem<ViewHistoryEntry>>(
+    ({ item }) => <HistoryRow entry={item} onRemove={removeEntry} />,
+    [removeEntry],
+  );
+
   return (
     <View style={styles.container}>
       {!isLoading && (entries?.length ?? 0) === 0 && (
@@ -70,26 +85,23 @@ export default function HistoryScreen() {
         data={entries ?? []}
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.list}
-        renderItem={({ item }) => (
-          <HistoryRow
-            entry={item}
-            onRemove={() => removeMutation.mutate(item.id)}
-            removing={removeMutation.isPending}
-          />
-        )}
+        initialNumToRender={12}
+        maxToRenderPerBatch={12}
+        windowSize={7}
+        removeClippedSubviews
+        renderItem={renderItem}
       />
     </View>
   );
 }
 
-function HistoryRow({
+/** 履歴の1行。React.memoで包み、他行の削除で再レンダーされないようにする。 */
+const HistoryRow = memo(function HistoryRow({
   entry,
   onRemove,
-  removing,
 }: {
   entry: ViewHistoryEntry;
-  onRemove: () => void;
-  removing: boolean;
+  onRemove: (id: string) => void;
 }) {
   const restaurant = entry.restaurant;
   const meta = [...restaurant.genres.map((g) => g.name), ...restaurant.areas.map((a) => a.name)]
@@ -117,12 +129,16 @@ function HistoryRow({
         {meta.length > 0 && <Text style={styles.rowMeta}>{meta}</Text>}
         <Text style={styles.rowViewedAt}>{viewedAtLabel(entry.viewedAt)}</Text>
       </View>
-      <Pressable onPress={onRemove} disabled={removing} hitSlop={8} style={styles.removeButton}>
+      <Pressable
+        onPress={() => onRemove(entry.id)}
+        hitSlop={8}
+        style={styles.removeButton}
+      >
         <Ionicons name="trash-outline" size={18} color={colors.faint} />
       </Pressable>
     </Pressable>
   );
-}
+});
 
 function viewedAtLabel(iso: string): string {
   const viewed = new Date(iso);

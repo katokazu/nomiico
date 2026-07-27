@@ -1,9 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
-import { FlatList, StyleSheet, Text, View } from "react-native";
+import { useCallback } from "react";
+import { FlatList, StyleSheet, Text, View, type ListRenderItem } from "react-native";
 
 import { localSqliteRepository } from "@/data/sqlite";
+import type { Restaurant } from "@/domain/models";
 import { RestaurantListRow } from "@/ui/RestaurantListRow";
 import { RestaurantRegistrationActions } from "@/ui/RestaurantRegistrationActions";
+import { useDeleteRestaurant } from "@/ui/useDeleteRestaurant";
 import { themedStyles } from "@/ui/theme";
 
 /**
@@ -20,6 +23,14 @@ export default function SavedScreen() {
   });
   const hasRestaurants = (restaurants?.length ?? 0) > 0;
 
+  // renderItemと行に渡すコールバックは参照を固定する。毎レンダーで作り直すと
+  // RestaurantListRowのReact.memoが素通りしてしまう。
+  const requestDelete = useDeleteRestaurant();
+  const renderItem = useCallback<ListRenderItem<Restaurant>>(
+    ({ item }) => <RestaurantListRow restaurant={item} onRequestDelete={requestDelete} />,
+    [requestDelete],
+  );
+
   return (
     <View style={styles.container}>
       <RestaurantRegistrationActions title="お店を登録" />
@@ -33,7 +44,7 @@ export default function SavedScreen() {
         maxToRenderPerBatch={12}
         windowSize={7}
         removeClippedSubviews
-        renderItem={({ item }) => <RestaurantListRow restaurant={item} />}
+        renderItem={renderItem}
       />
     </View>
   );

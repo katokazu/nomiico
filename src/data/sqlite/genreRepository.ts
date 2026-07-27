@@ -8,6 +8,7 @@ import type { db as Database } from "./client";
 import { toGenre } from "./mappers";
 import { getOwnerId, type OwnerIdProvider } from "./ownerId";
 import { genres, restaurantGenres } from "./schema";
+import { withTransaction } from "./transaction";
 import { newId, nowIso } from "./util";
 
 /**
@@ -98,7 +99,12 @@ export class SqliteGenreRepository implements GenreRepository {
   }
 
   async seedSystemGenres(): Promise<void> {
+    // 初回起動の同期処理。プリセット件数ぶんのコミットをまとめて起動時間を縮める。
     const ownerId = await this.ownerId();
+    return withTransaction(this.db, () => this.insertPresets(ownerId));
+  }
+
+  private async insertPresets(ownerId: string): Promise<void> {
     const now = nowIso();
     for (const preset of SYSTEM_GENRE_PRESETS) {
       // 同名ジャンルをユーザーが先に作っていたら上書きしない。

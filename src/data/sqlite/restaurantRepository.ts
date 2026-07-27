@@ -82,6 +82,19 @@ export class SqliteRestaurantRepository implements RestaurantRepository {
     return toRestaurantWithTags(this.db, row);
   }
 
+  async findByIds(ids: string[]): Promise<Restaurant[]> {
+    if (ids.length === 0) {
+      return [];
+    }
+    const ownerId = await this.ownerId();
+    const rows = await this.db
+      .select()
+      .from(restaurants)
+      .where(and(eq(restaurants.ownerId, ownerId), inArray(restaurants.id, ids)));
+    // タグ/ジャンル/エリアは件数によらず3クエリで解決する。
+    return toRestaurantsWithTags(this.db, rows);
+  }
+
   async findByNormalizedUrl(normalizedUrl: string): Promise<Restaurant | null> {
     const ownerId = await this.ownerId();
     const [row] = await this.db

@@ -208,17 +208,20 @@ function RestaurantFormBody({
         priceRange,
         memo,
       };
-      const restaurant = id
-        ? updateManual(localSqliteRepository.restaurants, id, input)
-        : saveManual(localSqliteRepository.restaurants, input);
-      const saved = await restaurant;
-      await localSqliteRepository.tags.setRestaurantTags(
-        saved.id,
-        uniqueIds([...selectedSceneTagIds, ...selectedTagIds]),
-      );
-      await localSqliteRepository.genres.setRestaurantGenres(saved.id, selectedGenreIds);
-      await localSqliteRepository.areas.setRestaurantAreas(saved.id, selectedAreaIds);
-      return localSqliteRepository.restaurants.findById(saved.id);
+      // 本体・タグ・ジャンル・エリアの書き込みは十数ステートメントに分かれる。
+      // ユーザーから見て1回の「保存」なので1コミットにまとめる(途中失敗時も半端に残さない)。
+      return localSqliteRepository.transaction(async () => {
+        const saved = id
+          ? await updateManual(localSqliteRepository.restaurants, id, input)
+          : await saveManual(localSqliteRepository.restaurants, input);
+        await localSqliteRepository.tags.setRestaurantTags(
+          saved.id,
+          uniqueIds([...selectedSceneTagIds, ...selectedTagIds]),
+        );
+        await localSqliteRepository.genres.setRestaurantGenres(saved.id, selectedGenreIds);
+        await localSqliteRepository.areas.setRestaurantAreas(saved.id, selectedAreaIds);
+        return localSqliteRepository.restaurants.findById(saved.id);
+      });
     },
     onSuccess: (restaurant) => {
       queryClient.invalidateQueries({ queryKey: ["restaurants"] });

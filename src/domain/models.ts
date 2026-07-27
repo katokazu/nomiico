@@ -98,6 +98,19 @@ export interface ListQuery {
   sortBy?: "createdAt" | "desireLevel" | "lastVisitedAt";
 }
 
+/**
+ * 記録タブのタイムライン取得条件 (docs/specs/home-and-decision-ux.md #記録タブ思い出)。
+ * 並び順はDB側で決める。ページングと両立させるため、JS側での反転はしない。
+ */
+export interface RecentVisitsQuery {
+  /** 取得件数。省略時は全件(書き出し/バックアップ用途)。 */
+  limit?: number;
+  /** 読み飛ばす件数。limit指定時のみ意味を持つ。 */
+  offset?: number;
+  /** 行った日の並び順。既定は新しい順(desc)。 */
+  direction?: "asc" | "desc";
+}
+
 export interface CandidateQueryOptions {
   /** DB側で返す候補数を制限する。決定モードの事前候補プールに使う。 */
   limit?: number;

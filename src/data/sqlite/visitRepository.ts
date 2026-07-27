@@ -71,14 +71,27 @@ export class SqliteVisitRepository implements VisitRepository {
     return rows.map(toVisit);
   }
 
-  async listRecent(): Promise<Visit[]> {
+  async listRecent({ limit, offset, direction = "desc" }: RecentVisitsQuery = {}): Promise<
+    Visit[]
+  > {
     const ownerId = await this.ownerId();
-    const rows = await this.db
+    // 並び順はDB側で決める。ページングでは1ページぶんしか手元に無いため、
+    // 取得後にJSで反転すると古い順が壊れる。
+    const order = direction === "asc" ? asc(visits.visitedAt) : desc(visits.visitedAt);
+    const query = this.db
       .select()
       .from(visits)
       .where(eq(visits.ownerId, ownerId))
-      .orderBy(desc(visits.visitedAt));
-    return rows.map(toVisit);
+      .orderBy(order)
+      .$dynamic();
+    // limit省略時は全件(書き出し/バックアップ)。OFFSETはSQLite仕様上LIMITとセットでのみ効く。
+    if (limit !== undefined) {
+      query.limit(limit);
+      if (offset !== undefined) {
+        query.offset(offset);
+      }
+    }
+    return (await query).map(toVisit);
   }
 
   async updateVisit(id: string, patch: Partial<Visit>): Promise<Visit> {

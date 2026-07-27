@@ -8,6 +8,7 @@ import type { db as Database } from "./client";
 import { toTag } from "./mappers";
 import { getOwnerId, type OwnerIdProvider } from "./ownerId";
 import { restaurantTags, tags } from "./schema";
+import { withTransaction } from "./transaction";
 import { newId, nowIso } from "./util";
 
 /**
@@ -97,7 +98,12 @@ export class SqliteTagRepository implements TagRepository {
   }
 
   async seedSystemTags(): Promise<void> {
+    // 初回起動の同期処理。プリセット件数ぶんのコミットをまとめて起動時間を縮める。
     const ownerId = await this.ownerId();
+    return withTransaction(this.db, () => this.insertPresets(ownerId));
+  }
+
+  private async insertPresets(ownerId: string): Promise<void> {
     const now = nowIso();
 
     // 旧バージョンでシードした汎用プリセット(situation以外のシステムタグ)を掃除する。

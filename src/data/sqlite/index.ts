@@ -9,6 +9,7 @@ import { SqliteSavedSearchRepository } from "./savedSearchRepository";
 import { SqliteSettingsRepository } from "./settingsRepository";
 import { SqliteStatsRepository } from "./statsRepository";
 import { SqliteTagRepository } from "./tagRepository";
+import { withTransaction } from "./transaction";
 import { SqliteViewHistoryRepository } from "./viewHistoryRepository";
 import { SqliteVisitRepository } from "./visitRepository";
 
@@ -37,4 +38,10 @@ export const localSqliteRepository = {
   stats: new SqliteStatsRepository(db, getOwnerId),
   imports: new SqliteImportRepository(db, getOwnerId),
   decisions: new SqliteDecisionRepository(db, restaurantRepository),
+  /**
+   * 複数リポジトリにまたがる一連の書き込みを1コミットにまとめる
+   * (src/data/sqlite/transaction.ts)。店舗保存やまとめて操作のように
+   * 「ユーザーから見て1操作」の書き込みを囲む用途に限る。ネスト不可。
+   */
+  transaction: <T>(task: () => Promise<T>): Promise<T> => withTransaction(db, task),
 };

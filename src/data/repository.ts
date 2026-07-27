@@ -15,6 +15,7 @@ import type {
   MonthlyVisitCount,
   NotifPermission,
   ParsedRow,
+  RecentVisitsQuery,
   Restaurant,
   RestaurantSearchCriteria,
   RestaurantSearchSort,
@@ -45,6 +46,12 @@ import type {
 export interface RestaurantRepository {
   create(input: SaveRestaurantInput): Promise<Restaurant>;
   findById(id: string): Promise<Restaurant | null>;
+  /**
+   * 複数店舗をまとめて引く。findByIdはタグ/ジャンル/エリアの解決で1件あたり4クエリ出るため、
+   * 一覧から参照店舗をまとめて解決する用途では必ずこちらを使う(N+1回避)。
+   * 見つからないIDは結果に含まれない。順序は保証しない。
+   */
+  findByIds(ids: string[]): Promise<Restaurant[]>;
   findByNormalizedUrl(normalizedUrl: string): Promise<Restaurant | null>;
   list(query: ListQuery): Promise<Restaurant[]>;
   update(id: string, patch: Partial<Restaurant>): Promise<Restaurant>;
@@ -134,8 +141,11 @@ export interface VisitRepository {
   /** restaurants.visited/visit_count/last_visited_atも合わせて更新する。 */
   addVisit(input: AddVisitInput): Promise<Visit>;
   findById(id: string): Promise<Visit | null>;
-  /** 記録タブ用。新しい訪問順に返す。 */
-  listRecent(): Promise<Visit[]>;
+  /**
+   * 記録タブ用。既定は新しい訪問順。limit/offsetでページングでき、
+   * 省略時は全件を返す(書き出し/バックアップ用途)。
+   */
+  listRecent(query?: RecentVisitsQuery): Promise<Visit[]>;
   listByRestaurant(restaurantId: string): Promise<Visit[]>;
   /** 任意項目はキーが渡されたら上書きし、undefinedはNULLへ戻す(記録編集でのクリア用)。 */
   updateVisit(id: string, patch: Partial<Visit>): Promise<Visit>;

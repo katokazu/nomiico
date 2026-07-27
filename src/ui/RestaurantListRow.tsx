@@ -1,11 +1,10 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
-import { Alert, Pressable, StyleSheet, Text, View } from "react-native";
+import { memo } from "react";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { cardSurface, colors, hofSurface, themedStyles } from "@/ui/theme";
 
-import { localSqliteRepository } from "@/data/sqlite";
 import type { Restaurant } from "@/domain/models";
 import { RestaurantImage } from "@/ui/RestaurantImage";
 import { RatingBadges, StatusIcons } from "@/ui/RestaurantIndicators";
@@ -15,41 +14,28 @@ import { RatingBadges, StatusIcons } from "@/ui/RestaurantIndicators";
  * 殿堂入りは薄黄色の背景。
  * selectionModeではチェックボックス付きの選択行になり、タップは選択切替に変わる
  * (まとめて削除/アーカイブ用。docs/specs/search-tab.md)。
+ *
+ * 一覧の1行なのでReact.memoで包む。検索ボックスへの入力や選択の切替のたびに
+ * 表示中の全行が再レンダーされるのを防ぐ。propsのコールバックは呼び出し側で
+ * useCallback等により安定させること(でないとmemoが効かない)。
+ * 削除のmutationは行ごとに持たず、画面側のuseDeleteRestaurantから受け取る。
  */
-export function RestaurantListRow({
+export const RestaurantListRow = memo(function RestaurantListRow({
   restaurant,
   selectionMode = false,
   selected = false,
   onToggleSelect,
+  onRequestDelete,
 }: {
   restaurant: Restaurant;
   selectionMode?: boolean;
   selected?: boolean;
   onToggleSelect?: (id: string) => void;
+  onRequestDelete?: (restaurant: Restaurant) => void;
 }) {
-  const queryClient = useQueryClient();
   const meta = [...restaurant.genres.map((g) => g.name), ...restaurant.areas.map((a) => a.name)]
     .filter(Boolean)
     .join(" / ");
-
-  const deleteMutation = useMutation({
-    mutationFn: () => localSqliteRepository.restaurants.delete(restaurant.id),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["restaurants"] });
-      queryClient.invalidateQueries({ queryKey: ["visits"] });
-      queryClient.invalidateQueries({ queryKey: ["pendingRecordPrompt"] });
-    },
-  });
-
-  const confirmDelete = () =>
-    Alert.alert(
-      "お店を削除",
-      `「${restaurant.name}」を削除しますか？\n訪問記録も一緒に削除され、元に戻せません。`,
-      [
-        { text: "キャンセル", style: "cancel" },
-        { text: "削除", style: "destructive", onPress: () => deleteMutation.mutate() },
-      ],
-    );
 
   return (
     <Pressable
@@ -63,8 +49,7 @@ export function RestaurantListRow({
           ? onToggleSelect?.(restaurant.id)
           : router.push({ pathname: "/restaurant/[id]", params: { id: restaurant.id } })
       }
-      onLongPress={selectionMode ? undefined : confirmDelete}
-      disabled={deleteMutation.isPending}
+      onLongPress={selectionMode ? undefined : () => onRequestDelete?.(restaurant)}
     >
       {selectionMode && (
         <Ionicons
@@ -90,7 +75,7 @@ export function RestaurantListRow({
       <RatingBadges restaurant={restaurant} />
     </Pressable>
   );
-}
+});
 
 function daysAgoLabel(createdAt: string): string {
   const days = Math.max(

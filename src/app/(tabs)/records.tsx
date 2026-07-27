@@ -1,8 +1,16 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { router, useNavigation } from "expo-router";
-import { useEffect, useMemo, useState } from "react";
-import { Alert, FlatList, Pressable, StyleSheet, Text, View } from "react-native";
+import { memo, useCallback, useEffect, useMemo, useState } from "react";
+import {
+  Alert,
+  FlatList,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  type ListRenderItem,
+} from "react-native";
 
 import { localSqliteRepository } from "@/data/sqlite";
 import type { Restaurant, Visit } from "@/domain/models";
@@ -36,16 +44,20 @@ export default function RecordsScreen() {
     setBulkMode(false);
     setSelectedIds(new Set());
   };
-  const toggleSelect = (id: string) =>
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) {
-        next.delete(id);
-      } else {
-        next.add(id);
-      }
-      return next;
-    });
+  // 行に渡すコールバックは参照を固定する(VisitCardのReact.memoを効かせるため)。
+  const toggleSelect = useCallback(
+    (id: string) =>
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        if (next.has(id)) {
+          next.delete(id);
+        } else {
+          next.add(id);
+        }
+        return next;
+      }),
+    [],
+  );
 
   useEffect(() => {
     navigation.setOptions({
@@ -80,9 +92,12 @@ export default function RecordsScreen() {
 
   const bulkDeleteMutation = useMutation({
     mutationFn: async (ids: string[]) => {
-      for (const id of ids) {
-        await localSqliteRepository.visits.deleteVisit(id);
-      }
+      // deleteVisitは1件につき削除+訪問集計の再計算で複数文になる。まとめて1コミットにする。
+      await localSqliteRepository.transaction(async () => {
+        for (const id of ids) {
+          await localSqliteRepository.visits.deleteVisit(id);
+        }
+      });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["visits"] });
@@ -93,6 +108,22 @@ export default function RecordsScreen() {
       Alert.alert("削除に失敗しました", "しばらくしてからもう一度お試しください。");
     },
   });
+
+  const renderItem = useCallback<ListRenderItem<TimelineRow>>(
+    ({ item }) =>
+      item.type === "month" ? (
+        <Text style={styles.month}>{item.label}</Text>
+      ) : (
+        <VisitCard
+          visit={item.visit}
+          restaurant={item.restaurant}
+          selectionMode={bulkMode}
+          selected={selectedIds.has(item.visit.id)}
+          onToggleSelect={toggleSelect}
+        />
+      ),
+    [bulkMode, selectedIds, toggleSelect],
+  );
 
   const confirmBulkDelete = () => {
     if (selectedIds.size === 0) {
@@ -154,19 +185,11 @@ export default function RecordsScreen() {
         data={rows}
         keyExtractor={(item) => item.key}
         contentContainerStyle={styles.list}
-        renderItem={({ item }) =>
-          item.type === "month" ? (
-            <Text style={styles.month}>{item.label}</Text>
-          ) : (
-            <VisitCard
-              visit={item.visit}
-              restaurant={item.restaurant}
-              selectionMode={bulkMode}
-              selected={selectedIds.has(item.visit.id)}
-              onToggleSelect={toggleSelect}
-            />
-          )
-        }
+        initialNumToRender={12}
+        maxToRenderPerBatch={12}
+        windowSize={7}
+        removeClippedSubviews
+        renderItem={renderItem}
       />
       {bulkMode && (
         <View style={styles.bulkBar}>
@@ -195,15 +218,17 @@ type TimelineRow =
   | { type: "month"; key: string; label: string }
   | { type: "visit"; key: string; visit: Visit; restaurant: Restaurant | null };
 
+/**
+ * タイムラインは全件を読む。思い出の蓄積そのものがこの画面の価値なので、
+ * 件数で黙って打ち切らない(表示コストはFlatListのwindowingで抑える)。
+ * 将来ページングを入れるならlistRecent(limit)を使う。
+ */
 async function loadVisitsWithRestaurants(): Promise<VisitWithRestaurant[]> {
   const visits = await localSqliteRepository.visits.listRecent();
   const restaurantIds = [...new Set(visits.map((visit) => visit.restaurantId))];
-  const restaurants = await Promise.all(
-    restaurantIds.map((id) => localSqliteRepository.restaurants.findById(id)),
-  );
-  const restaurantById = new Map(
-    restaurantIds.map((id, index) => [id, restaurants[index] ?? null]),
-  );
+  // 店舗はまとめて1回で引く。findByIdを店舗ごとに呼ぶと1件あたり4クエリ出てN+1になる。
+  const restaurants = await localSqliteRepository.restaurants.findByIds(restaurantIds);
+  const restaurantById = new Map(restaurants.map((restaurant) => [restaurant.id, restaurant]));
   return visits.map((visit) => ({
     visit,
     restaurant: restaurantById.get(visit.restaurantId) ?? null,
@@ -229,8 +254,11 @@ function buildTimelineRows(
   return rows;
 }
 
-/** タップでその記録の編集画面(visit-form)へ。店舗詳細へは飛ばさない。選択モードでは選択切替。 */
-function VisitCard({
+/**
+ * タップでその記録の編集画面(visit-form)へ。店舗詳細へは飛ばさない。選択モードでは選択切替。
+ * タイムラインの1行なのでReact.memoで包み、選択の切替で全行が再レンダーされるのを防ぐ。
+ */
+const VisitCard = memo(function VisitCard({
   visit,
   restaurant,
   selectionMode,
@@ -285,7 +313,7 @@ function VisitCard({
       {!!visit.revisit && <Text style={styles.revisit}>{revisitLabel(visit.revisit)}</Text>}
     </Pressable>
   );
-}
+});
 
 function monthLabel(iso: string): string {
   const date = new Date(iso);

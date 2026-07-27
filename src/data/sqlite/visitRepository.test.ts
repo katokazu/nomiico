@@ -66,6 +66,22 @@ describe("SqliteVisitRepository", () => {
     expect(list.map((visit) => visit.restaurantId)).toEqual([second.id, first.id]);
   });
 
+  it("limits recent visits to the newest ones when a limit is given", async () => {
+    const { restaurants, visits } = await makeRepos();
+    const restaurant = await restaurants.create({ name: "たくさん行く店", sourceType: "manual" });
+    await visits.addVisit({ restaurantId: restaurant.id, visitedAt: "2026-01-01T00:00:00.000Z" });
+    await visits.addVisit({ restaurantId: restaurant.id, visitedAt: "2026-01-05T00:00:00.000Z" });
+    await visits.addVisit({ restaurantId: restaurant.id, visitedAt: "2026-01-09T00:00:00.000Z" });
+
+    // limitを渡したときだけ新しい順に打ち切る。省略時は全件のまま。
+    const limited = await visits.listRecent(2);
+    expect(limited.map((visit) => visit.visitedAt)).toEqual([
+      "2026-01-09T00:00:00.000Z",
+      "2026-01-05T00:00:00.000Z",
+    ]);
+    expect(await visits.listRecent()).toHaveLength(3);
+  });
+
   it("deletes a visit and recomputes restaurant visit aggregates", async () => {
     const { restaurants, visits } = await makeRepos();
     const restaurant = await restaurants.create({ name: "記録を消す店", sourceType: "manual" });

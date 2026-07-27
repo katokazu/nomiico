@@ -24,6 +24,7 @@ import {
   tags,
   visits,
 } from "./schema";
+import { withTransaction } from "./transaction";
 import { newId, nowIso } from "./util";
 
 const CHUNK_SIZE = 100;
@@ -46,7 +47,19 @@ export class SqliteImportRepository implements ImportRepository {
     return rows.map((raw) => ({ raw }));
   }
 
+  /**
+   * 取り込みは数百〜数千件のINSERTになる。1文ごとの暗黙コミットを避けるため
+   * バッチ作成から件数確定までを1トランザクションで囲む。
+   * 途中で落ちた場合も中途半端なバッチが残らない。
+   */
   async importBatch(
+    rows: ParsedRow[],
+    mapping: Record<string, string>,
+  ): Promise<ImportResult> {
+    return withTransaction(this.db, () => this.runImportBatch(rows, mapping));
+  }
+
+  private async runImportBatch(
     rows: ParsedRow[],
     mapping: Record<string, string>,
   ): Promise<ImportResult> {
@@ -110,6 +123,10 @@ export class SqliteImportRepository implements ImportRepository {
   }
 
   async importBackup(rows: ParsedRow[]): Promise<ImportResult> {
+    return withTransaction(this.db, () => this.runImportBackup(rows));
+  }
+
+  private async runImportBackup(rows: ParsedRow[]): Promise<ImportResult> {
     const ownerId = await this.ownerId();
     const now = nowIso();
 
@@ -180,6 +197,13 @@ export class SqliteImportRepository implements ImportRepository {
   }
 
   async importFullBackup(
+    bundle: BackupBundle,
+    resolveImage: (imageId: string) => string | undefined,
+  ): Promise<ImportResult> {
+    return withTransaction(this.db, () => this.runImportFullBackup(bundle, resolveImage));
+  }
+
+  private async runImportFullBackup(
     bundle: BackupBundle,
     resolveImage: (imageId: string) => string | undefined,
   ): Promise<ImportResult> {
@@ -282,6 +306,10 @@ export class SqliteImportRepository implements ImportRepository {
   }
 
   async undoBatch(batchId: string): Promise<void> {
+    return withTransaction(this.db, () => this.runUndoBatch(batchId));
+  }
+
+  private async runUndoBatch(batchId: string): Promise<void> {
     const ownerId = await this.ownerId();
     // このバッチで新規作成した店舗のみ削除(既存だった重複は import_batch_id を持たない)。
     // 復元で作られたジャンル/エリア/タグのマスタは残す(他店にも付きうるため)。

@@ -1,7 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigation } from "expo-router";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Alert,
   FlatList,
@@ -12,12 +12,14 @@ import {
   Text,
   TextInput,
   View,
+  type ListRenderItem,
 } from "react-native";
 
 import { colors, themedStyles } from "@/ui/theme";
 
 import { localSqliteRepository } from "@/data/sqlite";
 import type {
+  Restaurant,
   RestaurantSearchCriteria,
   RestaurantSearchSort,
   RestaurantSearchSortKey,
@@ -29,6 +31,7 @@ import { Button } from "@/ui/Button";
 import { HeaderMenuButton } from "@/ui/HeaderMenuButton";
 import { RestaurantListRow } from "@/ui/RestaurantListRow";
 import { SearchCriteriaDialog } from "@/ui/SearchCriteriaDialog";
+import { useDeleteRestaurant } from "@/ui/useDeleteRestaurant";
 
 /**
  * 探すタブ (docs/specs/search-tab.md)。
@@ -111,16 +114,20 @@ export default function SearchScreen() {
     setBulkAction(null);
     setSelectedIds(new Set());
   };
-  const toggleSelect = (id: string) =>
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) {
-        next.delete(id);
-      } else {
-        next.add(id);
-      }
-      return next;
-    });
+  // 行に渡すコールバックは参照を固定する(RestaurantListRowのReact.memoを効かせるため)。
+  const toggleSelect = useCallback(
+    (id: string) =>
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        if (next.has(id)) {
+          next.delete(id);
+        } else {
+          next.add(id);
+        }
+        return next;
+      }),
+    [],
+  );
 
   // ヘッダ右の「…」メニュー。まとめて操作の選択モードに入る。
   useEffect(() => {
@@ -147,13 +154,16 @@ export default function SearchScreen() {
 
   const bulkMutation = useMutation({
     mutationFn: async ({ action, ids }: { action: BulkAction; ids: string[] }) => {
-      for (const id of ids) {
-        if (action === "delete") {
-          await localSqliteRepository.restaurants.delete(id);
-        } else {
-          await localSqliteRepository.restaurants.setArchived(id, true);
+      // 選択件数ぶんの書き込みを1コミットにまとめる(1件ずつのコミットだと件数に比例して待たされる)。
+      await localSqliteRepository.transaction(async () => {
+        for (const id of ids) {
+          if (action === "delete") {
+            await localSqliteRepository.restaurants.delete(id);
+          } else {
+            await localSqliteRepository.restaurants.setArchived(id, true);
+          }
         }
-      }
+      });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["restaurants"] });
@@ -213,6 +223,22 @@ export default function SearchScreen() {
         removeDetailCondition,
       ),
     [detailCriteria, tags, genreMaster, areaMaster],
+  );
+
+  // 店名入力は1打鍵ごとにこの画面を再レンダーする。renderItemの参照が毎回変わると
+  // 表示中の全行が作り直されるため、依存が変わったときだけ作り直す。
+  const requestDelete = useDeleteRestaurant();
+  const renderItem = useCallback<ListRenderItem<Restaurant>>(
+    ({ item }) => (
+      <RestaurantListRow
+        restaurant={item}
+        selectionMode={bulkAction !== null}
+        selected={selectedIds.has(item.id)}
+        onToggleSelect={toggleSelect}
+        onRequestDelete={requestDelete}
+      />
+    ),
+    [bulkAction, selectedIds, toggleSelect, requestDelete],
   );
 
   const confirmDeleteFavorite = (favorite: SavedSearch) =>
@@ -357,14 +383,7 @@ export default function SearchScreen() {
         maxToRenderPerBatch={12}
         windowSize={7}
         removeClippedSubviews
-        renderItem={({ item }) => (
-          <RestaurantListRow
-            restaurant={item}
-            selectionMode={bulkAction !== null}
-            selected={selectedIds.has(item.id)}
-            onToggleSelect={toggleSelect}
-          />
-        )}
+        renderItem={renderItem}
       />
 
       {bulkAction && (

@@ -7,6 +7,7 @@ import type { db as Database } from "./client";
 import { getOwnerId, type OwnerIdProvider } from "./ownerId";
 import { restaurants, viewHistory } from "./schema";
 import { toRestaurant, toRestaurantsWithTags } from "./mappers";
+import { withTransaction } from "./transaction";
 import { newId, nowIso } from "./util";
 
 /** 閲覧履歴の保持上限。超過分は古い順に削除する。 */
@@ -23,7 +24,12 @@ export class SqliteViewHistoryRepository implements ViewHistoryRepository {
   ) {}
 
   async record(restaurantId: string): Promise<void> {
+    // 店舗詳細を開くたびに走る。挿入と上限トリムを1コミットにまとめる。
     const ownerId = await this.ownerId();
+    return withTransaction(this.db, () => this.upsertAndTrim(ownerId, restaurantId));
+  }
+
+  private async upsertAndTrim(ownerId: string, restaurantId: string): Promise<void> {
     const now = nowIso();
 
     const [existing] = await this.db

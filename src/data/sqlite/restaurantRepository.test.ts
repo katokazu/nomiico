@@ -103,6 +103,39 @@ describe("SqliteRestaurantRepository", () => {
     expect(found?.id).toBe(created.id);
   });
 
+  it("finds multiple restaurants at once with labels resolved (N+1 avoidance)", async () => {
+    const db: typeof Database = createTestDb();
+    await seedTestOwner(db);
+    const repo = new SqliteRestaurantRepository(db, async () => TEST_OWNER_ID);
+    const first = await repo.create({ name: "一号店", sourceType: "manual" });
+    const second = await repo.create({ name: "二号店", sourceType: "manual" });
+    await linkGenre(db, TEST_OWNER_ID, second.id, "焼肉");
+
+    const found = await repo.findByIds([first.id, second.id, "missing-id"]);
+
+    // 見つからないIDは黙って除かれ、ラベルはfindByIdと同じく解決される。
+    expect(found.map((r) => r.id).sort()).toEqual([first.id, second.id].sort());
+    expect(found.find((r) => r.id === second.id)?.genres.map((g) => g.name)).toEqual(["焼肉"]);
+  });
+
+  it("returns an empty list without querying when no ids are given", async () => {
+    const repo = await makeRepo();
+    expect(await repo.findByIds([])).toEqual([]);
+  });
+
+  it("does not return restaurants owned by someone else in findByIds", async () => {
+    const db: typeof Database = createTestDb();
+    await seedTestOwner(db);
+    await seedTestOwner(db, "other-owner");
+    const repo = new SqliteRestaurantRepository(db, async () => TEST_OWNER_ID);
+    const mine = await repo.create({ name: "自分の店", sourceType: "manual" });
+    const otherRepo = new SqliteRestaurantRepository(db, async () => "other-owner");
+    const theirs = await otherRepo.create({ name: "他人の店", sourceType: "manual" });
+
+    const found = await repo.findByIds([mine.id, theirs.id]);
+    expect(found.map((r) => r.id)).toEqual([mine.id]);
+  });
+
   it("lists saved restaurants excluding archived/visited by default", async () => {
     const repo = await makeRepo();
     const kept = await repo.create({ name: "残る店", sourceType: "manual" });
