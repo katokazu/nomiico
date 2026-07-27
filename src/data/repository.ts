@@ -29,6 +29,7 @@ import type {
   UserSettings,
   ViewHistoryEntry,
   Visit,
+  VisitPage,
 } from "@/domain/models";
 
 /**
@@ -146,6 +147,12 @@ export interface VisitRepository {
    * 省略時は全件を返す(書き出し/バックアップ用途)。
    */
   listRecent(query?: RecentVisitsQuery): Promise<Visit[]>;
+  /**
+   * 記録タブの「もっと見る」用の1ページ。次ページの有無(hasMore)も返す。
+   * 件数がlimitちょうどかで判定すると、総数がlimitの倍数のときに終端でも
+   * 続きがあるように見えてしまうため、実データで判定する。
+   */
+  listRecentPage(query: RecentVisitsQuery & { limit: number }): Promise<VisitPage>;
   listByRestaurant(restaurantId: string): Promise<Visit[]>;
   /** 任意項目はキーが渡されたら上書きし、undefinedはNULLへ戻す(記録編集でのクリア用)。 */
   updateVisit(id: string, patch: Partial<Visit>): Promise<Visit>;

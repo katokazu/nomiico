@@ -107,6 +107,56 @@ describe("SqliteVisitRepository", () => {
     expect(collected.sort()).toEqual(all.map((visit) => visit.id).sort());
   });
 
+  it("reports the end of the timeline without an extra empty page", async () => {
+    const { restaurants, visits } = await makeRepos();
+    const restaurant = await restaurants.create({ name: "ちょうど割り切れる店", sourceType: "manual" });
+    // 総数がページサイズの倍数(2ページ×3件)。件数==limitで終端を判定すると、
+    // 最終ページでもhasMoreが立ち「もっと見る」が空振りする。
+    for (let i = 0; i < 6; i += 1) {
+      await visits.addVisit({
+        restaurantId: restaurant.id,
+        visitedAt: `2026-01-0${i + 1}T03:00:00.000Z`,
+      });
+    }
+
+    const first = await visits.listRecentPage({ limit: 3, offset: 0 });
+    expect(first.visits).toHaveLength(3);
+    expect(first.hasMore).toBe(true);
+
+    const second = await visits.listRecentPage({ limit: 3, offset: 3 });
+    expect(second.visits).toHaveLength(3);
+    // ここで終端。空ページを1回引かせない。
+    expect(second.hasMore).toBe(false);
+  });
+
+  it("pages with lookahead without dropping or repeating records", async () => {
+    const { restaurants, visits } = await makeRepos();
+    const restaurant = await restaurants.create({ name: "端数の出る店", sourceType: "manual" });
+    const sameDay = "2026-02-01T03:00:00.000Z";
+    for (let i = 0; i < 7; i += 1) {
+      await visits.addVisit({ restaurantId: restaurant.id, visitedAt: sameDay });
+    }
+
+    // 記録タブの「もっと見る」と同じ繋ぎ方。先読みした1件をoffsetに数えると記録が飛ぶ。
+    const collected: string[] = [];
+    let offset = 0;
+    let hasMore = true;
+    let pages = 0;
+    while (hasMore) {
+      const page = await visits.listRecentPage({ limit: 3, offset });
+      collected.push(...page.visits.map((visit) => visit.id));
+      offset += page.visits.length;
+      hasMore = page.hasMore;
+      pages += 1;
+    }
+
+    expect(pages).toBe(3);
+    expect(collected).toHaveLength(7);
+    expect(new Set(collected).size).toBe(7);
+    const all = await visits.listRecent();
+    expect(collected).toEqual(all.map((visit) => visit.id));
+  });
+
   it("orders recent visits by direction on the DB side (paging safe)", async () => {
     const { restaurants, visits } = await makeRepos();
     const restaurant = await restaurants.create({ name: "並び順の店", sourceType: "manual" });

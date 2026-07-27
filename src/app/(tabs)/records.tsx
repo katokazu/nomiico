@@ -58,17 +58,18 @@ export default function RecordsScreen() {
     queryKey: ["visits", "timeline", direction],
     queryFn: ({ pageParam }) => loadVisitsPage(direction, pageParam),
     initialPageParam: 0,
-    // 満たないページが返ったら終端。次のoffsetは読み込み済み件数。
+    // 次ページの有無はloadVisitsPageが実データで判定済み。offsetは「表示した件数」
+    // の合計にする(先読み分を数えるとページが1件ずつ飛ぶ)。
     getNextPageParam: (lastPage, allPages) =>
-      lastPage.length < TIMELINE_PAGE_SIZE
-        ? undefined
-        : allPages.reduce((total, page) => total + page.length, 0),
+      lastPage.hasMore
+        ? allPages.reduce((total, page) => total + page.items.length, 0)
+        : undefined,
     // 並び替えは別クエリになるため、そのままだと切替の一瞬リストが空になる。
     // 旧データを残したまま差し替えて、以前のJS側反転と同じ「即座に切り替わる」感触を保つ。
     placeholderData: keepPreviousData,
   });
 
-  const visits = useMemo(() => data?.pages.flat() ?? [], [data]);
+  const visits = useMemo(() => data?.pages.flatMap((page) => page.items) ?? [], [data]);
   const rows = useMemo(() => buildTimelineRows(visits), [visits]);
 
   const loadMore = useCallback(() => {
@@ -297,6 +298,12 @@ interface VisitWithRestaurant {
   restaurant: Restaurant | null;
 }
 
+/** タイムラインの1ページ。hasMoreは実際に次の記録が存在するかどうか。 */
+interface TimelinePage {
+  items: VisitWithRestaurant[];
+  hasMore: boolean;
+}
+
 type TimelineRow =
   | { type: "month"; key: string; label: string }
   | { type: "visit"; key: string; visit: Visit; restaurant: Restaurant | null };
@@ -304,24 +311,30 @@ type TimelineRow =
 /**
  * タイムラインの1ページを読む。思い出の蓄積がこの画面の価値なので件数で打ち切らず、
  * 「もっと見る」で継ぎ足していく。並び順はDB側で決める(ページ内反転では通し順が壊れるため)。
+ *
+ * 次ページの有無はlistRecentPageが実データで判定する(終端での「もっと見る」の空振り防止)。
  */
 async function loadVisitsPage(
   direction: "asc" | "desc",
   offset: number,
-): Promise<VisitWithRestaurant[]> {
-  const visits = await localSqliteRepository.visits.listRecent({
+): Promise<TimelinePage> {
+  const { visits, hasMore } = await localSqliteRepository.visits.listRecentPage({
     limit: TIMELINE_PAGE_SIZE,
     offset,
     direction,
   });
+
   const restaurantIds = [...new Set(visits.map((visit) => visit.restaurantId))];
   // 店舗はまとめて1回で引く。findByIdを店舗ごとに呼ぶと1件あたり4クエリ出てN+1になる。
   const restaurants = await localSqliteRepository.restaurants.findByIds(restaurantIds);
   const restaurantById = new Map(restaurants.map((restaurant) => [restaurant.id, restaurant]));
-  return visits.map((visit) => ({
-    visit,
-    restaurant: restaurantById.get(visit.restaurantId) ?? null,
-  }));
+  return {
+    items: visits.map((visit) => ({
+      visit,
+      restaurant: restaurantById.get(visit.restaurantId) ?? null,
+    })),
+    hasMore,
+  };
 }
 
 /**

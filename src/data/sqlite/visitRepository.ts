@@ -6,6 +6,7 @@ import type {
   DecisionSession,
   RecentVisitsQuery,
   Visit,
+  VisitPage,
 } from "@/domain/models";
 
 import type { db as Database } from "./client";
@@ -107,6 +108,18 @@ export class SqliteVisitRepository implements VisitRepository {
       }
     }
     return (await query).map(toVisit);
+  }
+
+  async listRecentPage({
+    limit,
+    ...rest
+  }: RecentVisitsQuery & { limit: number }): Promise<VisitPage> {
+    // 1件多く引き、余りが出たかで次ページの有無を判定する。件数がlimitちょうどかで
+    // 判定すると、総数がlimitの倍数のとき終端でも続きがあるように見え、「もっと見る」を
+    // 押しても何も増えない空振りになる。余分な1件は次ページの先頭なので返さない。
+    const lookahead = await this.listRecent({ ...rest, limit: limit + 1 });
+    const hasMore = lookahead.length > limit;
+    return { visits: hasMore ? lookahead.slice(0, limit) : lookahead, hasMore };
   }
 
   async updateVisit(id: string, patch: Partial<Visit>): Promise<Visit> {

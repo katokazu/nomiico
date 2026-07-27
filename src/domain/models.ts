@@ -111,6 +111,12 @@ export interface RecentVisitsQuery {
   direction?: "asc" | "desc";
 }
 
+/** 記録タブのタイムライン1ページ。hasMoreは実際に次の記録が存在するかどうか。 */
+export interface VisitPage {
+  visits: Visit[];
+  hasMore: boolean;
+}
+
 export interface CandidateQueryOptions {
   /** DB側で返す候補数を制限する。決定モードの事前候補プールに使う。 */
   limit?: number;
