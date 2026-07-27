@@ -82,12 +82,20 @@ export class SqliteVisitRepository implements VisitRepository {
     const ownerId = await this.ownerId();
     // 並び順はDB側で決める。ページングでは1ページぶんしか手元に無いため、
     // 取得後にJSで反転すると古い順が壊れる。
-    const order = direction === "asc" ? asc(visits.visitedAt) : desc(visits.visitedAt);
+    //
+    // visited_atは日付のみ(カレンダー選択)なので同日の記録は同値になる。同値の並びは
+    // SQLiteのソートでは不定で、LIMIT/OFFSETのページごとに別のクエリとして評価される。
+    // idでタイブレークして全順序にしないと、ページ境界にまたがる同日グループで
+    // 記録が重複したり抜け落ちたりする。
+    const order =
+      direction === "asc"
+        ? [asc(visits.visitedAt), asc(visits.id)]
+        : [desc(visits.visitedAt), desc(visits.id)];
     const query = this.db
       .select()
       .from(visits)
       .where(eq(visits.ownerId, ownerId))
-      .orderBy(order)
+      .orderBy(...order)
       .$dynamic();
     // limit省略時は全件(書き出し/バックアップ)。OFFSETはSQLite仕様上LIMITとセットでのみ効く。
     if (limit !== undefined) {

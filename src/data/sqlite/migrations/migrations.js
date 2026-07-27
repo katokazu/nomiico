@@ -14,6 +14,7 @@ import m0009 from './0009_perf_candidate_search.sql';
 import m0010 from './0010_presets_seed_marker.sql';
 import m0011 from './0011_labels_m2m.sql';
 import m0012 from './0012_pro_entitlement.sql';
+import m0013 from './0013_visits_timeline_index.sql';
 
   export default {
     journal,
@@ -30,7 +31,8 @@ m0008,
 m0009,
 m0010,
 m0011,
-m0012
+m0012,
+m0013
     }
   }
   

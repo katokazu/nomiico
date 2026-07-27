@@ -85,6 +85,28 @@ describe("SqliteVisitRepository", () => {
     expect(second.length).toBeLessThan(2);
   });
 
+  it("pages without duplicates or gaps when many visits share the same date", async () => {
+    const { restaurants, visits } = await makeRepos();
+    const restaurant = await restaurants.create({ name: "同日連食の店", sourceType: "manual" });
+    // 行った日はカレンダー選択(日付のみ)なので、同じ日の記録はvisited_atが同値になる。
+    // 同値の並びが不定だとページ境界で重複/欠落が出るため、id でタイブレークしている。
+    const sameDay = "2026-02-01T03:00:00.000Z";
+    for (let i = 0; i < 10; i += 1) {
+      await visits.addVisit({ restaurantId: restaurant.id, visitedAt: sameDay });
+    }
+
+    const collected: string[] = [];
+    for (let offset = 0; offset < 12; offset += 4) {
+      const page = await visits.listRecent({ limit: 4, offset });
+      collected.push(...page.map((visit) => visit.id));
+    }
+
+    expect(collected).toHaveLength(10);
+    expect(new Set(collected).size).toBe(10);
+    const all = await visits.listRecent();
+    expect(collected.sort()).toEqual(all.map((visit) => visit.id).sort());
+  });
+
   it("orders recent visits by direction on the DB side (paging safe)", async () => {
     const { restaurants, visits } = await makeRepos();
     const restaurant = await restaurants.create({ name: "並び順の店", sourceType: "manual" });

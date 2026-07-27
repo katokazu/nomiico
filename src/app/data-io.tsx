@@ -15,6 +15,7 @@ import {
   parseBackupBundle,
 } from "@/services/backup/fullBackup";
 import { exportRestaurantsToCsv } from "@/services/csv/exportRestaurants";
+import { refreshVisitQueries } from "@/state/visitQueries";
 import {
   detectMapping,
   looksLikeBackup,
@@ -133,6 +134,8 @@ export default function DataIoScreen() {
     onSuccess: (res) => {
       setResult(res);
       setPicked(null);
+      // 取り込みは訪問記録を大量に増やす。記録タブのページ境界がずれるため先頭から取り直す。
+      refreshVisitQueries(queryClient);
       queryClient.invalidateQueries();
     },
     onError: () => Alert.alert("取り込みに失敗しました", "もう一度お試しください。"),
@@ -145,6 +148,8 @@ export default function DataIoScreen() {
     },
     onSuccess: () => {
       setResult(null);
+      // 取り消しは取り込んだ店舗と訪問記録をまとめて消す(取り込みと同じくページがずれる)。
+      refreshVisitQueries(queryClient);
       queryClient.invalidateQueries();
     },
   });

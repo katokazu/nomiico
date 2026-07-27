@@ -340,5 +340,9 @@ export const visits = sqliteTable(
   (table) => [
     index("idx_visits_restaurant").on(table.restaurantId),
     index("idx_visits_session").on(table.decisionSessionId),
+    // 記録タブのタイムライン。owner_idで絞りvisited_at順に並べるページングを
+    // 全件スキャン+ソートなしで返すため。idはページ境界を安定させるタイブレーク
+    // (同日の記録はvisited_atが同値になる)。統計の訪問集計もこの索引に乗る。
+    index("idx_visits_owner_visited_at").on(table.ownerId, table.visitedAt, table.id),
   ],
 );

@@ -91,20 +91,30 @@ function VisitFormBody({
       };
       if (existing) {
         // 任意項目はキーごと渡す(undefined=クリア。updateVisitのNULL上書き規約)。
-        return localSqliteRepository.visits.updateVisit(existing.id, { visitedAt, ...optional });
+        await localSqliteRepository.visits.updateVisit(existing.id, { visitedAt, ...optional });
+        // 行った日を変えなければタイムライン上の位置は動かない。
+        return { timelineOrderChanged: existing.visitedAt !== visitedAt };
       }
       if (!restaurantId) {
         throw new Error("restaurant id is required");
       }
-      return localSqliteRepository.visits.addVisit({
+      await localSqliteRepository.visits.addVisit({
         restaurantId,
         decisionSessionId: sessionId,
         visitedAt,
         ...optional,
       });
+      // 新規記録は件数が増えるのでページ境界がずれる。
+      return { timelineOrderChanged: true };
     },
-    onSuccess: () => {
-      refreshVisitQueries(queryClient);
+    onSuccess: ({ timelineOrderChanged }) => {
+      if (timelineOrderChanged) {
+        refreshVisitQueries(queryClient);
+      } else {
+        // 並びが変わらない編集でページを捨てると、読み込み済みのタイムラインが
+        // 先頭まで巻き戻ってしまう。内容だけ取り直す。
+        queryClient.invalidateQueries({ queryKey: ["visits"] });
+      }
       queryClient.invalidateQueries({ queryKey: ["restaurants"] });
       queryClient.invalidateQueries({ queryKey: ["pendingRecordPrompt"] });
       router.back();
