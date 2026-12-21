@@ -44,6 +44,7 @@
 | resurface_after_days    | INTEGER | NOT NULL, default 90        | 寝かせ再浮上のしきい日数（[resurfacing](../specs/resurfacing.md)）                                          |
 | notif_permission_status | TEXT    | NOT NULL, default `unasked` | enum: `unasked`/`granted`/`denied`/`deferred`。初回保存後シートの状態（[save-flow](../specs/save-flow.md)） |
 | presets_seeded_at       | TEXT    | NULL可                      | プリセット(システムタグ/ジャンル)を初回一度だけシードするためのマーカー。NULL のときのみ起動時にシードし、完了後に現在時刻を記録する。以降は再シードしない |
+| resurfacing_plan        | TEXT    | NULL可                      | 先行スケジュール済みリサーフェシング通知の計画（JSON 配列: restaurantId/kind/fireAt/title/body/notificationId）。次回起動時に発火済み分を `restaurants.last_suggested_at` へ反映する（[resurfacing](../specs/resurfacing.md)） |
 | updated_at              | TEXT    | NOT NULL                    | 更新日時(UTC)                                                                                               |
 
 - `notif_permission_status = unasked` の間は、初回保存完了後に文脈付き許可シートを出す。`deferred`（あとで）はシート再提示を抑制し、設定からはいつでもオンにできる。

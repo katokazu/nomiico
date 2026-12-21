@@ -4,6 +4,7 @@ import { router } from "expo-router";
 import { useState } from "react";
 import {
   Alert,
+  Linking,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -13,7 +14,12 @@ import {
   View,
 } from "react-native";
 
+import { NOTIFY_MAX_PER_DAY_OPTIONS, NOTIFY_TIME_OPTIONS } from "@/config/resurfacing";
 import { localSqliteRepository } from "@/data/sqlite";
+import type { UserSettings } from "@/domain/models";
+import { normalizeNotifyTimes } from "@/domain/resurfacingPlan";
+import { expoNotifier } from "@/services/notifications/expoNotifier";
+import { rescheduleReminders } from "@/services/notifications/runtime";
 import { submitFeedback } from "@/services/contact";
 import { Button } from "@/ui/Button";
 import { useThemeMode } from "@/ui/ThemeContext";
@@ -23,8 +29,9 @@ import { colors, themedStyles } from "@/ui/theme";
  * 設定画面 (docs/specs/home-and-decision-ux.md #設定とその入口)。
  * ホーム右上の歯車から入る。閲覧履歴は独立タブに置く。
  *
- * TODO(実装): 通知(ON/OFF・時間帯・頻度)、データ取り込み・書き出し、
- * アカウント連携(MVPは将来プレースホルダのみ)。
+ * 通知(ON/OFF・時間帯・1日の上限)はリサーフェシング通知の設定 (docs/specs/resurfacing.md)。
+ *
+ * TODO(実装): アカウント連携(MVPは将来プレースホルダのみ)。
  */
 export default function SettingsScreen() {
   const { mode, setMode } = useThemeMode();
@@ -69,6 +76,7 @@ export default function SettingsScreen() {
         />
       </View>
       <Text style={styles.section}>通知</Text>
+      {settingsQuery.data && <NotificationSettings settings={settingsQuery.data} />}
       <Text style={styles.section}>データ</Text>
       <Pressable style={styles.row} onPress={() => router.push("/organize" as never)}>
         <Ionicons name="pricetags-outline" size={20} color={colors.sub} />
@@ -135,6 +143,149 @@ export default function SettingsScreen() {
   );
 }
 
+/** 通知(思い出す)の設定。変更のたびに予約を入れ替える。 */
+function NotificationSettings({ settings }: { settings: UserSettings }) {
+  const queryClient = useQueryClient();
+  const permissionQuery = useQuery({
+    queryKey: ["notifPermission"],
+    queryFn: () => expoNotifier.getPermission(),
+  });
+
+  const updateMutation = useMutation({
+    mutationFn: (patch: Partial<UserSettings>) =>
+      localSqliteRepository.settings.updateSettings(patch),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["settings"] });
+      await rescheduleReminders();
+    },
+  });
+
+  const toggleMutation = useMutation({
+    mutationFn: async (next: boolean) => {
+      if (!next) {
+        await localSqliteRepository.settings.updateSettings({ notificationsEnabled: false });
+        return;
+      }
+      let permission = await expoNotifier.getPermission();
+      if (permission === "undetermined") {
+        permission = await expoNotifier.requestPermission();
+      }
+      await localSqliteRepository.settings.setNotifPermission(
+        permission === "granted" ? "granted" : "denied",
+      );
+      await localSqliteRepository.settings.updateSettings({ notificationsEnabled: true });
+      if (permission !== "granted") {
+        Alert.alert(
+          "通知が許可されていません",
+          "端末の設定でこのアプリの通知を許可すると、保存したお店を思い出せます。",
+          [
+            { text: "閉じる", style: "cancel" },
+            { text: "設定を開く", onPress: () => void Linking.openSettings() },
+          ],
+        );
+      }
+    },
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["settings"] });
+      await queryClient.invalidateQueries({ queryKey: ["notifPermission"] });
+      await rescheduleReminders();
+    },
+  });
+
+  // OS許可をまだ尋ねていない間は実際には届かないため、オフとして見せる(オンで許可を求める)。
+  const enabled = settings.notificationsEnabled && permissionQuery.data !== "undetermined";
+  const permissionDenied = enabled && permissionQuery.data === "denied";
+  const times = normalizeNotifyTimes(settings.notifyTimes);
+  const busy = updateMutation.isPending || toggleMutation.isPending;
+
+  const toggleTime = (time: string) => {
+    const next = times.includes(time) ? times.filter((t) => t !== time) : [...times, time];
+    if (next.length === 0) {
+      return; // 時間帯は最低1つ残す
+    }
+    updateMutation.mutate({ notifyTimes: normalizeNotifyTimes(next) });
+  };
+
+  return (
+    <>
+      <View style={styles.row}>
+        <Ionicons name="notifications-outline" size={20} color={colors.sub} />
+        <View style={styles.rowText}>
+          <RowLabel>保存したお店を思い出す通知</RowLabel>
+          <Text style={styles.rowHint}>寝かせた候補の再浮上・「まだ行きたい？」</Text>
+        </View>
+        <Switch
+          value={enabled}
+          onValueChange={(next) => toggleMutation.mutate(next)}
+          disabled={busy}
+          trackColor={{ false: colors.border, true: colors.primary }}
+          thumbColor={colors.surface}
+        />
+      </View>
+      {permissionDenied && (
+        <Pressable style={styles.notice} onPress={() => void Linking.openSettings()}>
+          <Ionicons name="alert-circle-outline" size={18} color={colors.primary} />
+          <Text style={styles.noticeText}>
+            端末の設定で通知がオフになっています。タップして設定を開く
+          </Text>
+        </Pressable>
+      )}
+      {enabled && (
+        <View style={styles.optionBox}>
+          <Text style={styles.optionLabel}>通知する時間帯</Text>
+          <View style={styles.chips}>
+            {NOTIFY_TIME_OPTIONS.map((time) => (
+              <OptionChip
+                key={time}
+                label={time}
+                selected={times.includes(time)}
+                onPress={() => toggleTime(time)}
+                disabled={busy}
+              />
+            ))}
+          </View>
+          <Text style={styles.optionLabel}>1日あたりの上限</Text>
+          <View style={styles.chips}>
+            {NOTIFY_MAX_PER_DAY_OPTIONS.map((count) => (
+              <OptionChip
+                key={count}
+                label={`${count}件`}
+                selected={settings.notifyMaxPerDay === count}
+                onPress={() => updateMutation.mutate({ notifyMaxPerDay: count })}
+                disabled={busy}
+              />
+            ))}
+          </View>
+        </View>
+      )}
+    </>
+  );
+}
+
+function OptionChip({
+  label,
+  selected,
+  onPress,
+  disabled,
+}: {
+  label: string;
+  selected: boolean;
+  onPress: () => void;
+  disabled?: boolean;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      style={[styles.chip, selected && styles.chipSelected]}
+      accessibilityRole="button"
+      accessibilityState={{ selected, disabled }}
+    >
+      <Text style={[styles.chipText, selected && styles.chipTextSelected]}>{label}</Text>
+    </Pressable>
+  );
+}
+
 function RowLabel({ children }: { children: string }) {
   return (
     <Text style={styles.rowLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
@@ -159,6 +310,38 @@ const styles = themedStyles((c) =>
       paddingVertical: 14,
     },
     rowLabel: { flex: 1, fontSize: 15, fontWeight: "600", color: c.ink },
+    rowText: { flex: 1, gap: 2 },
+    rowHint: { fontSize: 12, color: c.sub },
+    notice: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+      backgroundColor: c.primarySoft,
+      borderRadius: 12,
+      padding: 12,
+    },
+    noticeText: { flex: 1, fontSize: 13, color: c.body },
+    optionBox: {
+      gap: 10,
+      backgroundColor: c.surface,
+      borderWidth: 1,
+      borderColor: c.border,
+      borderRadius: 12,
+      padding: 14,
+    },
+    optionLabel: { fontSize: 13, fontWeight: "700", color: c.sub },
+    chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+    chip: {
+      paddingHorizontal: 14,
+      paddingVertical: 8,
+      borderRadius: 999,
+      borderWidth: 1,
+      borderColor: c.border,
+      backgroundColor: c.surfaceAlt,
+    },
+    chipSelected: { borderColor: c.primaryBorder, backgroundColor: c.primarySoft },
+    chipText: { fontSize: 14, fontWeight: "600", color: c.body },
+    chipTextSelected: { color: c.primaryDark },
     feedbackBox: {
       gap: 12,
       backgroundColor: c.surface,

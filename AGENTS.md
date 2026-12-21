@@ -86,6 +86,10 @@ DB / Repository 層（Drizzle マイグレーション、`LocalSqliteRepository`
 振り返り・統計ダッシュボード（`src/app/stats.tsx`＋`StatsRepository`。サマリー／眠っている行きたい／
 訪問の推移／よく行く傾向／思い出ハイライトの5セクション。サマリーのみ無料、以降はProゲート。
 入口は記録タブヘッダーのグラフアイコンと設定「振り返り（統計）」）は実装済み。
+リサーフェシング通知（`src/domain/resurfacingPlan.ts` の候補選定/通知枠＋`src/services/resurfacing.ts` の
+`scheduleReminders`＋`src/services/notifications/`。起動・フォアグラウンド復帰で直近N件を入れ替え、
+発火済みは `user_settings.resurfacing_plan` から次回起動時に `last_suggested_at` へ反映、タップで店舗詳細へ、
+初回新規保存後に文脈付き許可シート、設定に ON/OFF・時間帯・1日上限。週次通知は未実装）は実装済み。
 線引きは [docs/specs/pro-features.md](docs/specs/pro-features.md)、方針は
 [docs/adr/0009-billing-and-entitlement.md](docs/adr/0009-billing-and-entitlement.md)。保存/手動登録（共有シート受信・
 テキスト内 URL 抽出・共有/コピーテキストからの店名/住所解析＝`src/domain/sharedTextParse.ts`・

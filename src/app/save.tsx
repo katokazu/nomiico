@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 
 import { localSqliteRepository } from "@/data/sqlite";
+import { promptNotificationPermissionAfterSave } from "@/services/notifications/runtime";
 import { saveFromShareIntent, type SaveFromUrlResult } from "@/services/saveService";
 import { Button } from "@/ui/Button";
 import { StarRating } from "@/ui/StarRating";
@@ -41,6 +42,10 @@ export default function SaveCompleteScreen() {
       setResult(data);
       queryClient.invalidateQueries({ queryKey: ["restaurants"] });
       resetShareIntent();
+      if (data.isNew) {
+        // 新規保存できた後にだけ、文脈付きで通知許可を尋ねる(docs/specs/resurfacing.md)。
+        void promptNotificationPermissionAfterSave();
+      }
     },
   });
 

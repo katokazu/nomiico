@@ -38,6 +38,10 @@ export const userSettings = sqliteTable("user_settings", {
   // オフラインでも判定できるよう最後に確認できたPro状態をローカルにキャッシュする。
   proEntitlement: integer("pro_entitlement").notNull().default(0),
   proCheckedAt: text("pro_checked_at"), // 最後にRevenueCatで確認できた日時(UTC)
+  // リサーフェシング通知の先行スケジュール計画(JSON配列、docs/specs/resurfacing.md)。
+  // ローカル通知は発火時にコードを動かせないため、次回起動時にここから発火済みを判定して
+  // last_suggested_atへ反映する。
+  resurfacingPlan: text("resurfacing_plan"),
   updatedAt: text("updated_at").notNull(),
 });
 

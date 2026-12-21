@@ -1,3 +1,4 @@
+import type { ScheduledReminder } from "@/domain/resurfacingPlan";
 import type { BackupBundle } from "@/services/backup/bundle";
 
 import type {
@@ -194,6 +195,9 @@ export interface SettingsRepository {
   hasSeededPresets(): Promise<boolean>;
   /** プリセットのシード完了を記録する(以降は再シードしない)。 */
   markPresetsSeeded(): Promise<void>;
+  /** 先行スケジュール済みのリサーフェシング通知(docs/specs/resurfacing.md)。未保存なら空配列。 */
+  getResurfacingPlan(): Promise<ScheduledReminder[]>;
+  setResurfacingPlan(plan: ScheduledReminder[]): Promise<void>;
 }
 
 export interface ImportRepository {

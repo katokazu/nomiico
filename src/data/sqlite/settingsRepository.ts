@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 
 import type { SettingsRepository } from "@/data/repository";
 import type { NotifPermission, UserSettings } from "@/domain/models";
+import type { ScheduledReminder } from "@/domain/resurfacingPlan";
 
 import type { db as Database } from "./client";
 import { toUserSettings } from "./mappers";
@@ -95,6 +96,33 @@ export class SqliteSettingsRepository implements SettingsRepository {
     await this.db
       .update(userSettings)
       .set({ presetsSeededAt: nowIso() })
+      .where(eq(userSettings.ownerId, ownerId));
+  }
+
+  async getResurfacingPlan(): Promise<ScheduledReminder[]> {
+    const ownerId = await this.ownerId();
+    const [row] = await this.db
+      .select({ plan: userSettings.resurfacingPlan })
+      .from(userSettings)
+      .where(eq(userSettings.ownerId, ownerId));
+    if (!row?.plan) {
+      return [];
+    }
+    try {
+      const parsed: unknown = JSON.parse(row.plan);
+      return Array.isArray(parsed) ? (parsed as ScheduledReminder[]) : [];
+    } catch {
+      // 壊れた計画は捨てる(次回スケジュールで作り直される)。
+      return [];
+    }
+  }
+
+  async setResurfacingPlan(plan: ScheduledReminder[]): Promise<void> {
+    await this.getSettings(); // 既定行が無ければ先にシードする
+    const ownerId = await this.ownerId();
+    await this.db
+      .update(userSettings)
+      .set({ resurfacingPlan: JSON.stringify(plan) })
       .where(eq(userSettings.ownerId, ownerId));
   }
 }

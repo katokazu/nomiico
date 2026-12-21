@@ -6,6 +6,8 @@ import { Text, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 
 import { bootstrapDatabase } from "@/data/sqlite/bootstrap";
+import { useResurfacingRuntime } from "@/services/notifications/runtime";
+import { NotificationPermissionSheet } from "@/ui/NotificationPermissionSheet";
 import { loadPersistedThemeMode, ThemeProvider } from "@/ui/ThemeContext";
 import { colors } from "@/ui/theme";
 
@@ -17,6 +19,8 @@ const queryClient = new QueryClient();
  * マイグレーション/owner初期化/システムタグシードが終わるまで画面を出さない。
  * ShareIntentProviderで共有シート受信を検知し、保存完了画面(save)へ誘導する
  * (docs/specs/save-flow.md #エントリポイント1)。
+ * 準備完了後はリサーフェシング通知の再スケジュールと通知タップの遷移を担う
+ * (docs/specs/resurfacing.md)。
  */
 export default function RootLayout() {
   return (
@@ -32,6 +36,7 @@ export default function RootLayout() {
 function RootLayoutNav() {
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
   const { hasShareIntent } = useShareIntentContext();
+  useResurfacingRuntime(state === "ready", queryClient);
 
   useEffect(() => {
     Promise.all([bootstrapDatabase(), loadPersistedThemeMode()])
@@ -57,6 +62,7 @@ function RootLayoutNav() {
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
         <AppStack />
+        <NotificationPermissionSheet />
       </ThemeProvider>
     </QueryClientProvider>
   );

@@ -19,6 +19,7 @@ import { localSqliteRepository } from "@/data/sqlite";
 import type { Restaurant, SourceType, Tag } from "@/domain/models";
 import { PRICE_RANGE_OPTIONS } from "@/domain/priceRange";
 import { handleLimitReached } from "@/services/entitlement/upsell";
+import { promptNotificationPermissionAfterSave } from "@/services/notifications/runtime";
 import { ValidationError, saveManual, updateManual } from "@/services/saveService";
 import { refreshVisitQueries } from "@/state/visitQueries";
 import { Button } from "@/ui/Button";
@@ -233,6 +234,10 @@ function RestaurantFormBody({
         queryClient.invalidateQueries({ queryKey: ["restaurant", restaurant.id] });
       }
       router.back();
+      if (!id) {
+        // 新規保存できた後にだけ、文脈付きで通知許可を尋ねる(docs/specs/resurfacing.md)。
+        void promptNotificationPermissionAfterSave();
+      }
     },
     onError: (error) => {
       if (error instanceof ValidationError) {
