@@ -17,7 +17,7 @@ import type {
   Restaurant,
   StatsSummary,
 } from "@/domain/models";
-import { showProUpsell } from "@/services/entitlement/upsell";
+import { showProUpsell, type ProUpsellReason } from "@/services/entitlement/upsell";
 import { Button } from "@/ui/Button";
 import { RestaurantImage } from "@/ui/RestaurantImage";
 import { StarRating } from "@/ui/StarRating";
@@ -96,7 +96,7 @@ export default function StatsScreen() {
         title="眠っている行きたい"
         icon="moon-outline"
         isPro={isPro}
-        benefit="長く行けていない保存を掘り起こして、今日の一店に戻せます。"
+        upsellReason="stats_dormant"
       >
         <DormantSection restaurants={data.dormant} />
       </ProSection>
@@ -105,7 +105,7 @@ export default function StatsScreen() {
         title="訪問の推移"
         icon="bar-chart-outline"
         isPro={isPro}
-        benefit="月ごとに何回行けたかを振り返れます。"
+        upsellReason="stats_monthly"
       >
         {hasVisits ? <MonthlyTrend months={data.monthly} /> : <FirstVisitEmpty />}
       </ProSection>
@@ -114,7 +114,7 @@ export default function StatsScreen() {
         title="よく行く傾向"
         icon="pie-chart-outline"
         isPro={isPro}
-        benefit="よく行くジャンルとエリアの偏りが見えます。"
+        upsellReason="stats_trend"
       >
         {hasVisits ? (
           <TrendSection genres={data.topGenres} areas={data.topAreas} />
@@ -127,7 +127,7 @@ export default function StatsScreen() {
         title="思い出ハイライト"
         icon="images-outline"
         isPro={isPro}
-        benefit="行ったお店の写真を、思い出として並べて見返せます。"
+        upsellReason="stats_highlights"
       >
         <HighlightSection highlights={data.highlights} />
       </ProSection>
@@ -362,13 +362,13 @@ function ProSection({
   title,
   icon,
   isPro,
-  benefit,
+  upsellReason,
   children,
 }: {
   title: string;
   icon: React.ComponentProps<typeof Ionicons>["name"];
   isPro: boolean;
-  benefit: string;
+  upsellReason: ProUpsellReason;
   children: React.ReactNode;
 }) {
   return (
@@ -392,7 +392,7 @@ function ProSection({
           </View>
           <Pressable
             style={styles.lockOverlay}
-            onPress={() => showProUpsell(`「${title}」は Pro の機能です。${benefit}`)}
+            onPress={() => showProUpsell(upsellReason)}
           >
             <View style={styles.lockPill}>
               <Ionicons name="lock-closed" size={14} color={colors.primary} />

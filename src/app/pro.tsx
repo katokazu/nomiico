@@ -12,6 +12,7 @@ import {
 } from "react-native";
 
 import { localSqliteRepository } from "@/data/sqlite";
+import { resolveUpsellReason } from "@/services/entitlement/upsell";
 import { getProOffer, isPurchasesAvailable } from "@/services/purchases/revenueCat";
 import { purchaseProAndSync, restoreAndSync } from "@/services/purchases/runtime";
 import { Button } from "@/ui/Button";
@@ -42,7 +43,8 @@ const BENEFITS = [
  * 決定モード・保存フローの途中では開かない(広告に類するものを置かない原則)。
  */
 export default function ProScreen() {
-  const { reason } = useLocalSearchParams<{ reason?: string }>();
+  // 文言はキーから引く。リンクで渡された任意の文章はそのまま表示しない。
+  const reason = resolveUpsellReason(useLocalSearchParams().reason);
   const queryClient = useQueryClient();
   const available = isPurchasesAvailable();
 

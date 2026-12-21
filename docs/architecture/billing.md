@@ -12,7 +12,7 @@
 | `src/services/purchases/entitlementSync.ts` | ストアの Pro 状態をローカルのキャッシュへ反映する純粋ロジック（テストあり） |
 | `src/services/purchases/runtime.ts` | 起動・フォアグラウンド復帰・購入/復元のたびに同期するフック（`usePurchasesRuntime`）と「購入を復元」 |
 | `src/app/pro.tsx` | Pro のペイウォール（購入・購入の復元）。統計/フルバックアップのロック表示と設定「nomiico Pro」から開く |
-| `src/services/entitlement/upsell.ts` | `showProUpsell(reason)`。ロック表示からペイウォールへ遷移し、案内された理由を上部に添える |
+| `src/services/entitlement/upsell.ts` | `showProUpsell(reason)`。ロック表示からペイウォールへ遷移し、案内された理由を上部に添える。理由は決まったキー（`PRO_UPSELL_REASONS`）だけを渡し、文言はアプリ内で引く（外部リンクの任意文を購入画面に出さないため） |
 | `src/app/support.tsx` | 応援課金の画面（設定 →「開発を応援する」） |
 
 - 画面は従来どおり `user_settings.pro_entitlement`（`["settings"]` クエリ）だけを見て Pro を判定する。

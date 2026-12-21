@@ -181,9 +181,7 @@ export default function DataIoScreen() {
 
   const requireProThen = (run: () => void) => {
     if (!isPro) {
-      showProUpsell(
-        "フルバックアップは Pro の機能です。写真なしの「軽量CSV」は無料でお使いいただけます。",
-      );
+      showProUpsell("full_backup");
       return;
     }
     run();
