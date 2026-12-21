@@ -1,4 +1,4 @@
-import { hasActiveEntitlement, syncProEntitlement } from "./entitlementSync";
+import { hasActiveEntitlement, pickProPackage, syncProEntitlement } from "./entitlementSync";
 
 function deps(cached: boolean, fetchIsPro: () => Promise<boolean>) {
   const writes: boolean[] = [];
@@ -55,5 +55,20 @@ describe("syncProEntitlement", () => {
       changed: false,
     });
     expect(writes).toEqual([]);
+  });
+});
+
+describe("pickProPackage", () => {
+  it("prefers the lifetime package", () => {
+    expect(pickProPackage({ lifetime: "life", availablePackages: ["other", "life"] })).toBe("life");
+  });
+
+  it("falls back to the first available package", () => {
+    expect(pickProPackage({ lifetime: null, availablePackages: ["a", "b"] })).toBe("a");
+  });
+
+  it("returns null when there is no offering or package", () => {
+    expect(pickProPackage(null)).toBeNull();
+    expect(pickProPackage({ lifetime: null, availablePackages: [] })).toBeNull();
   });
 });

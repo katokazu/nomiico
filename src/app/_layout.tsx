@@ -96,6 +96,10 @@ function AppStack() {
         <Stack.Screen name="app-info" options={{ headerShown: true, title: "アプリ情報" }} />
         <Stack.Screen name="contact" options={{ headerShown: true, title: "ご意見・ご要望" }} />
         <Stack.Screen name="support" options={{ headerShown: true, title: "開発を応援する" }} />
+        <Stack.Screen
+          name="pro"
+          options={{ headerShown: true, title: "nomiico Pro", presentation: "modal" }}
+        />
         <Stack.Screen name="organize" options={{ headerShown: true, title: "ラベルの整理" }} />
         <Stack.Screen name="stats" options={{ headerShown: true, title: "振り返り" }} />
         <Stack.Screen

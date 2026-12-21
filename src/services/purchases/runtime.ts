@@ -5,7 +5,15 @@ import { AppState } from "react-native";
 import { localSqliteRepository } from "@/data/sqlite";
 
 import { syncProEntitlement, type ProSyncResult } from "./entitlementSync";
-import { configurePurchases, fetchIsPro, onProChanged, restorePurchases } from "./revenueCat";
+import {
+  configurePurchases,
+  fetchIsPro,
+  onProChanged,
+  purchasePro,
+  restorePurchases,
+  type ProOffer,
+  type PurchaseOutcome,
+} from "./revenueCat";
 
 /**
  * 課金のアプリ側配線 (docs/adr/0009-billing-and-entitlement.md)。
@@ -36,6 +44,19 @@ export async function restoreAndSync(queryClient: QueryClient): Promise<boolean>
   await writeCachedPro(isPro);
   await queryClient.invalidateQueries({ queryKey: ["settings"] });
   return isPro;
+}
+
+/** ペイウォールの購入ボタン。購入できたらキャッシュへ即反映する。 */
+export async function purchaseProAndSync(
+  queryClient: QueryClient,
+  offer: ProOffer,
+): Promise<PurchaseOutcome> {
+  const { outcome, isPro } = await purchasePro(offer);
+  if (outcome === "purchased") {
+    await writeCachedPro(isPro);
+    await queryClient.invalidateQueries({ queryKey: ["settings"] });
+  }
+  return outcome;
 }
 
 /** ルートレイアウトで DB 準備完了後に一度だけ有効化する。 */

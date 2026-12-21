@@ -15,6 +15,7 @@ import {
   parseBackupBundle,
 } from "@/services/backup/fullBackup";
 import { exportRestaurantsToCsv } from "@/services/csv/exportRestaurants";
+import { showProUpsell } from "@/services/entitlement/upsell";
 import { refreshVisitQueries } from "@/state/visitQueries";
 import {
   detectMapping,
@@ -180,9 +181,8 @@ export default function DataIoScreen() {
 
   const requireProThen = (run: () => void) => {
     if (!isPro) {
-      Alert.alert(
-        "フルバックアップは Pro の機能です",
-        "写真もまとめて書き出せます。写真なしの「軽量CSV」は無料でお使いいただけます。（現在は設定画面の「Pro（テスト）」をオンにすると試せます）",
+      showProUpsell(
+        "フルバックアップは Pro の機能です。写真なしの「軽量CSV」は無料でお使いいただけます。",
       );
       return;
     }

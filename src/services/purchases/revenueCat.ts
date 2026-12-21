@@ -3,6 +3,7 @@ import Purchases, {
   PRODUCT_CATEGORY,
   PURCHASES_ERROR_CODE,
   type CustomerInfo,
+  type PurchasesPackage,
   type PurchasesStoreProduct,
 } from "react-native-purchases";
 
@@ -13,7 +14,7 @@ import {
   type TipProductId,
 } from "@/config/purchases";
 
-import { hasActiveEntitlement } from "./entitlementSync";
+import { hasActiveEntitlement, pickProPackage } from "./entitlementSync";
 
 /**
  * RevenueCat SDK の薄いラッパ (docs/adr/0009-billing-and-entitlement.md)。
@@ -119,6 +120,38 @@ export async function purchaseTip(product: TipProduct): Promise<PurchaseOutcome>
     return "purchased";
   } catch (error) {
     if (isCancelled(error)) return "cancelled";
+    throw error;
+  }
+}
+
+export type ProOffer = {
+  /** ストアの通貨・地域に合わせた価格表示。 */
+  priceString: string;
+  package: PurchasesPackage;
+};
+
+/**
+ * Pro の買い切り商品を RevenueCat の現在の Offering から取得する。
+ * 商品を差し替えるときはアプリを更新せず RevenueCat 側で Offering を変える。
+ */
+export async function getProOffer(): Promise<ProOffer | null> {
+  if (!configurePurchases()) return null;
+  const offerings = await Purchases.getOfferings();
+  const pkg = pickProPackage(offerings.current);
+  if (!pkg) return null;
+  return { priceString: pkg.product.priceString, package: pkg };
+}
+
+/** Pro を購入する。成功時は購入後の Pro 状態(通常 true)を返す。 */
+export async function purchasePro(
+  offer: ProOffer,
+): Promise<{ outcome: PurchaseOutcome; isPro: boolean }> {
+  if (!configurePurchases()) throw new Error("purchases unavailable");
+  try {
+    const { customerInfo } = await Purchases.purchasePackage(offer.package);
+    return { outcome: "purchased", isPro: isPro(customerInfo) };
+  } catch (error) {
+    if (isCancelled(error)) return { outcome: "cancelled", isPro: false };
     throw error;
   }
 }

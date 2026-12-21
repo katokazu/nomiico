@@ -43,3 +43,14 @@ export async function syncProEntitlement(deps: ProSyncDeps): Promise<ProSyncResu
   await deps.writeCached(fetched);
   return { isPro: fetched, verified: true, changed: fetched !== cached };
 }
+
+/**
+ * 現在の Offering から Pro の買い切りパッケージを選ぶ。RevenueCat で「Lifetime」型に
+ * 置いたものを優先し、無ければ先頭のパッケージを使う。どちらも無ければ null。
+ */
+export function pickProPackage<P>(
+  offering: { lifetime: P | null; availablePackages: P[] } | null | undefined,
+): P | null {
+  if (!offering) return null;
+  return offering.lifetime ?? offering.availablePackages[0] ?? null;
+}

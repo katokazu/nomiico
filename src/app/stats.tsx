@@ -392,7 +392,7 @@ function ProSection({
           </View>
           <Pressable
             style={styles.lockOverlay}
-            onPress={() => showProUpsell(`${title}は Pro の機能です`, benefit)}
+            onPress={() => showProUpsell(`「${title}」は Pro の機能です。${benefit}`)}
           >
             <View style={styles.lockPill}>
               <Ionicons name="lock-closed" size={14} color={colors.primary} />

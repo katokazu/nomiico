@@ -1,6 +1,4 @@
-import { Alert } from "react-native";
-
-import { isPurchasesAvailable } from "@/services/purchases/revenueCat";
+import { router } from "expo-router";
 
 /**
  * Pro アップセルの導線 (docs/specs/pro-features.md #Pro)。
@@ -8,16 +6,9 @@ import { isPurchasesAvailable } from "@/services/purchases/revenueCat";
  */
 
 /**
- * 購入画面(ペイウォール)が未実装の現状、購入導線の代わりに添える文言。
- * 課金未設定のビルドでは設定画面のテスト用トグルを案内する。
+ * Pro のペイウォールを開く。reason は「何をしようとして案内されたか」の一文で、
+ * ペイウォールの上部に添える(例: 「振り返りの詳細は Pro の機能です」)。
  */
-function purchaseHint(): string {
-  return isPurchasesAvailable()
-    ? "（Pro の購入画面は準備中です）"
-    : "（現在は設定画面の「Pro（テスト）」をオンにすると試せます）";
-}
-
-/** 機能まるごとが Pro 専用のときのアップセル。ロック表示のタップから呼ぶ。 */
-export function showProUpsell(title: string, benefit: string): void {
-  Alert.alert(title, `${benefit}${purchaseHint()}`);
+export function showProUpsell(reason?: string): void {
+  router.push({ pathname: "/pro", params: reason ? { reason } : {} } as never);
 }

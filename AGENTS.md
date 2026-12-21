@@ -86,7 +86,8 @@ DB には相対パス `images/<file>` で持つ。OS バックアップ（Androi
 （`user_settings.pro_entitlement` キャッシュ＋`src/services/entitlement/`。店舗数・殿堂入り・
 タグ/ジャンル/エリアの作成数に上限は設けない）は実装済み。課金基盤（RevenueCat、`src/services/purchases/`）は接続済みで、
 起動・復帰・購入/復元のたびにストアの Pro 状態をキャッシュへ同期する。応援課金（消耗型、設定→「開発を応援する」
-＝`src/app/support.tsx`）も実装済み。Pro のペイウォールは未実装。API キー未設定のビルドでは課金を無効化し、
+＝`src/app/support.tsx`）と Pro のペイウォール（`src/app/pro.tsx`。統計/フルバックアップのロック表示と設定
+「nomiico Pro」から開く。購入・復元はここ）も実装済み。API キー未設定のビルドでは課金を無効化し、
 設定「Pro（テスト）」トグルで検証する（[docs/architecture/billing.md](docs/architecture/billing.md)）。
 振り返り・統計ダッシュボード（`src/app/stats.tsx`＋`StatsRepository`。サマリー／眠っている行きたい／
 訪問の推移／よく行く傾向／思い出ハイライトの5セクション。サマリーのみ無料、以降はProゲート。
