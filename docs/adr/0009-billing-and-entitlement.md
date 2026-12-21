@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed (2026-07-08)
+Accepted (2026-12-22 実装。構成とセットアップは [architecture/billing.md](../architecture/billing.md))
 
 ## Context
 

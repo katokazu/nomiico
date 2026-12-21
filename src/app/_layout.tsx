@@ -6,6 +6,7 @@ import { Text, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 
 import { bootstrapDatabase } from "@/data/sqlite/bootstrap";
+import { usePurchasesRuntime } from "@/services/purchases/runtime";
 import { useResurfacingRuntime } from "@/services/notifications/runtime";
 import { NotificationPermissionSheet } from "@/ui/NotificationPermissionSheet";
 import { loadPersistedThemeMode, ThemeProvider } from "@/ui/ThemeContext";
@@ -20,7 +21,8 @@ const queryClient = new QueryClient();
  * ShareIntentProviderで共有シート受信を検知し、保存完了画面(save)へ誘導する
  * (docs/specs/save-flow.md #エントリポイント1)。
  * 準備完了後はリサーフェシング通知の再スケジュールと通知タップの遷移を担う
- * (docs/specs/resurfacing.md)。
+ * (docs/specs/resurfacing.md)。課金(RevenueCat)の Pro 状態の同期もここから始める
+ * (docs/adr/0009-billing-and-entitlement.md)。
  */
 export default function RootLayout() {
   return (
@@ -37,6 +39,7 @@ function RootLayoutNav() {
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
   const { hasShareIntent } = useShareIntentContext();
   useResurfacingRuntime(state === "ready", queryClient);
+  usePurchasesRuntime(state === "ready", queryClient);
 
   useEffect(() => {
     Promise.all([bootstrapDatabase(), loadPersistedThemeMode()])
@@ -92,6 +95,7 @@ function AppStack() {
         <Stack.Screen name="settings" options={{ headerShown: true, title: "設定" }} />
         <Stack.Screen name="app-info" options={{ headerShown: true, title: "アプリ情報" }} />
         <Stack.Screen name="contact" options={{ headerShown: true, title: "ご意見・ご要望" }} />
+        <Stack.Screen name="support" options={{ headerShown: true, title: "開発を応援する" }} />
         <Stack.Screen name="organize" options={{ headerShown: true, title: "ラベルの整理" }} />
         <Stack.Screen name="stats" options={{ headerShown: true, title: "振り返り" }} />
         <Stack.Screen

@@ -96,6 +96,9 @@ Pro とは別に、**機能を一切解放しない「応援」の課金**を置
   （広告に類するものを置かない原則と同じ）。
 - 基盤: Pro と同じく RevenueCat 経由（[ADR 0009](../adr/0009-billing-and-entitlement.md)）。
   App Store のチップは消耗型のアプリ内課金で提供する必要がある。
+- 実装: `src/app/support.tsx`（設定 →「開発を応援する」）。商品 ID は `tip_small` / `tip_medium` /
+  `tip_large`（`src/config/purchases.ts`）、価格はストアの表示をそのまま出す。セットアップは
+  [billing](../architecture/billing.md)。
 
 ## 広告を採用しない理由
 
@@ -132,8 +135,8 @@ Pro とは別に、**機能を一切解放しない「応援」の課金**を置
   機種変更・データ消失の不安解消は継続課金の根拠として最も強く、ここに本命を置く。
 - **課金の開始タイミング**: 統計ダッシュボードかウィジェットの**どちらかが実装されるまで
   課金は開始しない**としていた条件は、統計ダッシュボードの実装で**満たした**。
-  残るブロッカーは課金基盤（RevenueCat）とペイウォールの未実装
-  （[ADR 0009](../adr/0009-billing-and-entitlement.md)）。
+  課金基盤（RevenueCat）の接続と応援課金は実装済み（[billing](../architecture/billing.md)）。
+  残るブロッカーは Pro のペイウォール（購入画面）の未実装。
 - 課金の型（買い切り／サブスク）と基盤は別 ADR。
 
 ## エッジケース

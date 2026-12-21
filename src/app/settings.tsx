@@ -21,6 +21,8 @@ import { normalizeNotifyTimes } from "@/domain/resurfacingPlan";
 import { expoNotifier } from "@/services/notifications/expoNotifier";
 import { rescheduleReminders } from "@/services/notifications/runtime";
 import { submitFeedback } from "@/services/contact";
+import { isPurchasesAvailable } from "@/services/purchases/revenueCat";
+import { restoreAndSync } from "@/services/purchases/runtime";
 import { Button } from "@/ui/Button";
 import { useThemeMode } from "@/ui/ThemeContext";
 import { colors, themedStyles } from "@/ui/theme";
@@ -48,6 +50,23 @@ export default function SettingsScreen() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["settings"] }),
   });
   const isPro = settingsQuery.data?.proEntitlement ?? false;
+  // 課金が使えるビルドではストアの購入状態が正。テスト用トグルは課金未設定のビルドだけに出す
+  // (docs/adr/0009-billing-and-entitlement.md)。
+  const purchasesAvailable = isPurchasesAvailable();
+  const restoreMutation = useMutation({
+    mutationFn: () => restoreAndSync(queryClient),
+    onSuccess: (restoredPro) => {
+      Alert.alert(
+        restoredPro ? "購入を復元しました" : "復元できる購入はありませんでした",
+        restoredPro
+          ? "Pro が使えるようになりました。"
+          : "購入に使ったストアのアカウントでサインインしているか確認してください。",
+      );
+    },
+    onError: () => {
+      Alert.alert("復元できませんでした", "通信状況を確認して、もう一度お試しください。");
+    },
+  });
 
   const feedbackMutation = useMutation({
     mutationFn: () => submitFeedback({ message: feedback }),
@@ -94,17 +113,34 @@ export default function SettingsScreen() {
         <Ionicons name="chevron-forward" size={16} color={colors.faint} />
       </Pressable>
       <Text style={styles.section}>Pro</Text>
-      <View style={styles.row}>
-        <Ionicons name="star-outline" size={20} color={colors.sub} />
-        <RowLabel>Pro（テスト）</RowLabel>
-        <Switch
-          value={isPro}
-          onValueChange={(next) => proMutation.mutate(next)}
-          disabled={settingsQuery.isLoading || proMutation.isPending}
-          trackColor={{ false: colors.border, true: colors.primary }}
-          thumbColor={colors.surface}
-        />
-      </View>
+      {purchasesAvailable ? (
+        <Pressable
+          style={styles.row}
+          onPress={() => restoreMutation.mutate()}
+          disabled={restoreMutation.isPending}
+        >
+          <Ionicons name="refresh-outline" size={20} color={colors.sub} />
+          <RowLabel>{restoreMutation.isPending ? "復元しています…" : "購入を復元"}</RowLabel>
+          {isPro && <Text style={styles.rowHint}>Pro 利用中</Text>}
+        </Pressable>
+      ) : (
+        <View style={styles.row}>
+          <Ionicons name="star-outline" size={20} color={colors.sub} />
+          <RowLabel>Pro（テスト）</RowLabel>
+          <Switch
+            value={isPro}
+            onValueChange={(next) => proMutation.mutate(next)}
+            disabled={settingsQuery.isLoading || proMutation.isPending}
+            trackColor={{ false: colors.border, true: colors.primary }}
+            thumbColor={colors.surface}
+          />
+        </View>
+      )}
+      <Pressable style={styles.row} onPress={() => router.push("/support" as never)}>
+        <Ionicons name="heart-outline" size={20} color={colors.sub} />
+        <RowLabel>開発を応援する</RowLabel>
+        <Ionicons name="chevron-forward" size={16} color={colors.faint} />
+      </Pressable>
       <Text style={styles.section}>アカウント連携</Text>
       <Text style={styles.section}>管理</Text>
       <View style={styles.feedbackBox}>
