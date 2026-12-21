@@ -386,7 +386,7 @@ function ProSection({
       {isPro ? (
         children
       ) : (
-        <View>
+        <View style={styles.locked}>
           <View style={styles.lockedBody} pointerEvents="none">
             {children}
           </View>
@@ -512,6 +512,9 @@ const styles = themedStyles((c) =>
       paddingVertical: 3,
     },
     proBadgeText: { fontSize: 11, fontWeight: "800", color: c.onPrimary },
+    // 中身が1行の空状態(眠っている行きたい・思い出ハイライト)だと、重ねた「Pro で見る」の
+    // ピルより低くなってはみ出し・切れが起きるため、ピルが収まる高さを確保して中身を縦中央に置く。
+    locked: { minHeight: 72, justifyContent: "center" },
     lockedBody: { opacity: 0.25 },
     lockOverlay: {
       position: "absolute",
