@@ -51,7 +51,11 @@ export default function RecordsScreen() {
   const {
     data,
     isLoading,
+    isError,
+    isFetching,
     isPlaceholderData,
+    isFetchNextPageError,
+    refetch,
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage,
@@ -73,13 +77,24 @@ export default function RecordsScreen() {
   const visits = useMemo(() => data?.pages.flatMap((page) => page.items) ?? [], [data]);
   const rows = useMemo(() => buildTimelineRows(visits), [visits]);
 
-  const loadMore = useCallback(() => {
-    // 差し替え待ちの旧データを表示している間に継ぎ足すと、新しい並びに
-    // 旧い並びのoffsetで足してしまうので待つ。
-    if (hasNextPage && !isFetchingNextPage && !isPlaceholderData) {
+  // 差し替え待ちの旧データを表示している間に継ぎ足すと、新しい並びに
+  // 旧い並びのoffsetで足してしまうので待つ。
+  const canLoadMore = hasNextPage && !isFetchingNextPage && !isPlaceholderData;
+
+  // スクロール終端からの自動読み込み。失敗したあとは自動で叩き直さず、
+  // フッターの再試行を押してもらう(黙って失敗し続けるのを避ける)。
+  const loadMoreOnScroll = useCallback(() => {
+    if (canLoadMore && !isFetchNextPageError) {
       fetchNextPage();
     }
-  }, [hasNextPage, isFetchingNextPage, isPlaceholderData, fetchNextPage]);
+  }, [canLoadMore, isFetchNextPageError, fetchNextPage]);
+
+  // フッターからの明示操作。エラー後の再試行はこちらだけが通す。
+  const loadMoreFromFooter = useCallback(() => {
+    if (canLoadMore) {
+      fetchNextPage();
+    }
+  }, [canLoadMore, fetchNextPage]);
 
   const exitBulk = () => {
     setBulkMode(false);
@@ -195,6 +210,21 @@ export default function RecordsScreen() {
     );
   };
 
+  // 1件も読めていない状態での失敗。空状態より先に判定しないと、記録があるのに
+  // 「記録はまだありません」と嘘をつき、保存導線へ誘導してしまう。
+  if (!isLoading && isError && visits.length === 0) {
+    return (
+      <View style={styles.emptyContainer}>
+        <Text style={styles.emptyTitle}>記録を読み込めませんでした</Text>
+        <Text style={styles.empty}>
+          記録は端末に残っています。通信は使わないので、もう一度お試しください。
+        </Text>
+        {/* エラー状態のままなので、押しっぱなしに見えないよう再取得中は無効化する。 */}
+        <Button label="再試行" onPress={() => refetch()} disabled={isFetching} />
+      </View>
+    );
+  }
+
   if (!isLoading && visits.length === 0) {
     return (
       <View style={styles.emptyContainer}>
@@ -240,13 +270,14 @@ export default function RecordsScreen() {
         removeClippedSubviews
         renderItem={renderItem}
         // 終端に近づいたら自動で継ぎ足す。取りこぼしたときのために明示の導線も出す。
-        onEndReached={loadMore}
+        onEndReached={loadMoreOnScroll}
         onEndReachedThreshold={0.5}
         ListFooterComponent={
           <TimelineFooter
             hasMore={hasNextPage}
             loading={isFetchingNextPage}
-            onPress={loadMore}
+            failed={isFetchNextPageError}
+            onPress={loadMoreFromFooter}
           />
         }
       />
@@ -269,22 +300,37 @@ export default function RecordsScreen() {
 }
 
 /**
- * タイムライン末尾の継ぎ足し導線。読み込み中はスピナー、続きがあれば「もっと見る」、
- * すべて読み終えたら何も出さない(終端であることは見出しの途切れで分かる)。
+ * タイムライン末尾の継ぎ足し導線。読み込み中はスピナー、失敗したら再試行、
+ * 続きがあれば「もっと見る」、すべて読み終えたら何も出さない
+ * (終端であることは見出しの途切れで分かる)。
  */
 function TimelineFooter({
   hasMore,
   loading,
+  failed,
   onPress,
 }: {
   hasMore: boolean;
   loading: boolean;
+  failed: boolean;
   onPress: () => void;
 }) {
   if (loading) {
     return (
       <View style={styles.footer}>
         <ActivityIndicator color={colors.primary} />
+      </View>
+    );
+  }
+  // 失敗を黙って「もっと見る」に戻すと、押しても何も起きないように見える。
+  if (failed) {
+    return (
+      <View style={styles.footer}>
+        <Text style={styles.footerError}>続きを読み込めませんでした</Text>
+        <Pressable style={styles.footerButton} onPress={onPress} hitSlop={4}>
+          <Ionicons name="refresh" size={14} color={colors.primaryDark} />
+          <Text style={styles.footerLabel}>再試行</Text>
+        </Pressable>
       </View>
     );
   }
@@ -468,7 +514,8 @@ const styles = themedStyles((c) =>
     sortButtonLabel: { fontSize: 12, fontWeight: "700", color: c.primaryDark },
     list: { gap: 10, paddingVertical: 14 },
     month: { fontSize: 13, color: c.sub, fontWeight: "800", marginTop: 8 },
-    footer: { alignItems: "center", justifyContent: "center", paddingVertical: 14 },
+    footer: { alignItems: "center", justifyContent: "center", gap: 8, paddingVertical: 14 },
+    footerError: { fontSize: 13, color: c.sub },
     footerButton: {
       flexDirection: "row",
       gap: 4,
