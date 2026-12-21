@@ -17,6 +17,7 @@ import type {
   CandidateFilter,
   CandidateQueryOptions,
   ListQuery,
+  RatingRangeCriteria,
   Restaurant,
   RestaurantSearchCriteria,
   RestaurantSearchSort,
@@ -301,6 +302,7 @@ export class SqliteRestaurantRepository implements RestaurantRepository {
     if (criteria.hallOfFameOnly) {
       conditions.push(eq(restaurants.hallOfFame, 1));
     }
+    conditions.push(...buildRatingRangeConditions(criteria));
 
     const rows = await this.db
       .select()
@@ -378,27 +380,36 @@ export class SqliteRestaurantRepository implements RestaurantRepository {
       }
       conditions.push(inArray(restaurants.id, taggedIds));
     }
-    // 評価レンジ(0..5、両端含む)。0は未評価(favorite/rating=0)も含むため下限0は条件にしない。
-    if (filter.desireLevelMin !== undefined) {
-      conditions.push(gte(restaurants.desireLevel, filter.desireLevelMin));
-    }
-    if (filter.desireLevelMax !== undefined) {
-      conditions.push(lte(restaurants.desireLevel, filter.desireLevelMax));
-    }
-    if (filter.favoriteLevelMin !== undefined) {
-      conditions.push(gte(restaurants.favoriteLevel, filter.favoriteLevelMin));
-    }
-    if (filter.favoriteLevelMax !== undefined) {
-      conditions.push(lte(restaurants.favoriteLevel, filter.favoriteLevelMax));
-    }
-    if (filter.personalRatingMin !== undefined) {
-      conditions.push(gte(restaurants.personalRating, filter.personalRatingMin));
-    }
-    if (filter.personalRatingMax !== undefined) {
-      conditions.push(lte(restaurants.personalRating, filter.personalRatingMax));
-    }
+    conditions.push(...buildRatingRangeConditions(filter));
     return conditions;
   }
+}
+
+/**
+ * 評価レンジ(0..5、両端含む)の条件。決定モードの候補抽出と探すタブの検索で共有する。
+ * 0は未評価(favorite/rating=0)も含むため、下限0は呼び出し側で未指定として渡ってくる。
+ */
+function buildRatingRangeConditions(criteria: RatingRangeCriteria): SQL[] {
+  const conditions: SQL[] = [];
+  if (criteria.desireLevelMin !== undefined) {
+    conditions.push(gte(restaurants.desireLevel, criteria.desireLevelMin));
+  }
+  if (criteria.desireLevelMax !== undefined) {
+    conditions.push(lte(restaurants.desireLevel, criteria.desireLevelMax));
+  }
+  if (criteria.favoriteLevelMin !== undefined) {
+    conditions.push(gte(restaurants.favoriteLevel, criteria.favoriteLevelMin));
+  }
+  if (criteria.favoriteLevelMax !== undefined) {
+    conditions.push(lte(restaurants.favoriteLevel, criteria.favoriteLevelMax));
+  }
+  if (criteria.personalRatingMin !== undefined) {
+    conditions.push(gte(restaurants.personalRating, criteria.personalRatingMin));
+  }
+  if (criteria.personalRatingMax !== undefined) {
+    conditions.push(lte(restaurants.personalRating, criteria.personalRatingMax));
+  }
+  return conditions;
 }
 
 /**

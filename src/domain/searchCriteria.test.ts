@@ -59,6 +59,21 @@ describe("searchCriteria", () => {
     expect(describeCriteria({}, { tags: [], genres: [], areas: [] })).toBe("条件なし");
   });
 
+  it("keeps rating ranges in normalization, key and description", () => {
+    expect(normalizeCriteria({ desireLevelMin: 3, personalRatingMax: 4 })).toEqual({
+      desireLevelMin: 3,
+      personalRatingMax: 4,
+    });
+    expect(isEmptyCriteria({ favoriteLevelMin: 1 })).toBe(false);
+    expect(criteriaKey({ desireLevelMin: 3 })).not.toBe(criteriaKey({ desireLevelMin: 4 }));
+    expect(
+      describeCriteria(
+        { hallOfFameOnly: true, desireLevelMin: 3, favoriteLevelMax: 2, personalRatingMin: 4 },
+        { tags: [], genres: [], areas: [] },
+      ),
+    ).toBe("殿堂入り / 行きたい度3〜5 / お気に入り度0〜2 / 個人的評価4〜5");
+  });
+
   it("skips an areaId that no longer resolves to a name", () => {
     const areas: Area[] = [{ id: "a1", name: "渋谷", isSystem: true }];
     expect(

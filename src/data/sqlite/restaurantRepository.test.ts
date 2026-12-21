@@ -412,6 +412,32 @@ describe("SqliteRestaurantRepository", () => {
     ).toEqual([hall.id]);
   });
 
+  it("searches by rating ranges, including visited restaurants and combined with name", async () => {
+    const repo = await makeRepo();
+    const low = await repo.create({ name: "焼鳥 低", sourceType: "manual", desireLevel: 1 });
+    const high = await repo.create({ name: "焼鳥 高", sourceType: "manual", desireLevel: 5 });
+    const visited = await repo.create({ name: "寿司 済", sourceType: "manual", desireLevel: 4 });
+    await repo.update(high.id, { favoriteLevel: 4, personalRating: 5 });
+    await repo.update(visited.id, { visited: true, personalRating: 3 });
+
+    // 訪問済みも母集合に含む(決定モードと違い既定で除外しない)
+    expect(
+      (await repo.search({ desireLevelMin: 4 })).map((r) => r.id).sort(),
+    ).toEqual([high.id, visited.id].sort());
+    expect((await repo.search({ desireLevelMax: 2 })).map((r) => r.id)).toEqual([low.id]);
+    expect((await repo.search({ favoriteLevelMin: 1 })).map((r) => r.id)).toEqual([high.id]);
+    // 上限0は未評価のみ
+    expect((await repo.search({ personalRatingMax: 0 })).map((r) => r.id)).toEqual([low.id]);
+    // 両端を含む範囲
+    expect(
+      (await repo.search({ personalRatingMin: 3, personalRatingMax: 3 })).map((r) => r.id),
+    ).toEqual([visited.id]);
+    // 店名とのAND
+    expect(
+      (await repo.search({ nameQuery: "焼鳥", desireLevelMin: 3 })).map((r) => r.id),
+    ).toEqual([high.id]);
+  });
+
   it("sorts search results by rating keys in both directions", async () => {
     const repo = await makeRepo();
     const low = await repo.create({ name: "低評価", sourceType: "manual", desireLevel: 1 });

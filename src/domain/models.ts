@@ -124,7 +124,17 @@ export interface CandidateQueryOptions {
   orderBy?: "decisionPrefilter";
 }
 
-export interface CandidateFilter {
+/** 評価レンジ(0..5、両端含む)。未指定の側は制限なし。0は未評価も含む。 */
+export interface RatingRangeCriteria {
+  desireLevelMin?: number;
+  desireLevelMax?: number;
+  favoriteLevelMin?: number;
+  favoriteLevelMax?: number;
+  personalRatingMin?: number;
+  personalRatingMax?: number;
+}
+
+export interface CandidateFilter extends RatingRangeCriteria {
   areaIds?: string[];
   genreIds?: string[];
   people?: number;
@@ -134,20 +144,13 @@ export interface CandidateFilter {
   excludeVisited?: boolean; // trueで訪問済みを除外。既定はすべて含む
   visitedOnly?: boolean; // trueで訪問済みのみ。excludeVisitedとは排他
   hallOfFame?: boolean; // trueで殿堂入りのみ。訪問済み除外は適用しない
-  // 評価レンジ(0..5、両端含む)。未指定の側は制限なし。0は未評価も含む。
-  desireLevelMin?: number;
-  desireLevelMax?: number;
-  favoriteLevelMin?: number;
-  favoriteLevelMax?: number;
-  personalRatingMin?: number;
-  personalRatingMax?: number;
 }
 
 /**
  * 探すタブの検索条件 (docs/specs/search-tab.md)。
  * 決定モードのCandidateFilterと違い、訪問済み・殿堂入りを既定で含む全保存店舗が母集合。
  */
-export interface RestaurantSearchCriteria {
+export interface RestaurantSearchCriteria extends RatingRangeCriteria {
   nameQuery?: string; // 店名の部分一致
   areaIds?: string[];
   genreIds?: string[];

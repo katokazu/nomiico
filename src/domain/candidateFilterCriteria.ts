@@ -1,5 +1,6 @@
 import type { Area, CandidateFilter, Genre, Tag } from "@/domain/models";
 import { BUDGET_FILTER_OPTIONS } from "@/domain/priceRange";
+import { copyRatingRanges, describeRatingRanges } from "@/domain/ratingRange";
 
 /** 決定モードの候補条件を履歴/お気に入り保存用に正準化する。 */
 export function normalizeCandidateFilter(filter: CandidateFilter): CandidateFilter {
@@ -22,16 +23,7 @@ export function normalizeCandidateFilter(filter: CandidateFilter): CandidateFilt
     normalized.excludeVisited = true;
   }
   if (filter.hallOfFame) normalized.hallOfFame = true;
-  if (filter.desireLevelMin !== undefined) normalized.desireLevelMin = filter.desireLevelMin;
-  if (filter.desireLevelMax !== undefined) normalized.desireLevelMax = filter.desireLevelMax;
-  if (filter.favoriteLevelMin !== undefined) normalized.favoriteLevelMin = filter.favoriteLevelMin;
-  if (filter.favoriteLevelMax !== undefined) normalized.favoriteLevelMax = filter.favoriteLevelMax;
-  if (filter.personalRatingMin !== undefined) {
-    normalized.personalRatingMin = filter.personalRatingMin;
-  }
-  if (filter.personalRatingMax !== undefined) {
-    normalized.personalRatingMax = filter.personalRatingMax;
-  }
+  copyRatingRanges(filter, normalized);
   return normalized;
 }
 
@@ -99,20 +91,6 @@ export function describeCandidateFilter(
   if (normalized.excludeVisited) parts.push("訪問済みを除く");
   if (normalized.visitedOnly) parts.push("訪問済みのみ");
   if (normalized.hallOfFame) parts.push("殿堂入り");
-  pushRange(parts, "行きたい度", normalized.desireLevelMin, normalized.desireLevelMax);
-  pushRange(parts, "お気に入り度", normalized.favoriteLevelMin, normalized.favoriteLevelMax);
-  pushRange(parts, "個人的評価", normalized.personalRatingMin, normalized.personalRatingMax);
+  describeRatingRanges(normalized, parts);
   return parts.length > 0 ? parts.join(" / ") : "条件なし";
-}
-
-function pushRange(
-  parts: string[],
-  label: string,
-  min: number | undefined,
-  max: number | undefined,
-) {
-  if (min === undefined && max === undefined) {
-    return;
-  }
-  parts.push(`${label}${min ?? 0}〜${max ?? 5}`);
 }

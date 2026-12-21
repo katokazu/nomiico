@@ -8,11 +8,12 @@ import { localSqliteRepository } from "@/data/sqlite";
 import type { RestaurantSearchCriteria } from "@/domain/models";
 import { BUDGET_FILTER_OPTIONS } from "@/domain/priceRange";
 import { Button } from "@/ui/Button";
+import { RatingRangeFields } from "@/ui/RatingRangeFields";
 import { TagChip } from "@/ui/TagChip";
 
 /**
  * 探すタブの詳細検索ダイアログ (docs/specs/search-tab.md #詳細検索)。
- * 決定モードと同じ属性(エリア/ジャンル/シーン/予算)に、検索専用の
+ * 決定モードと同じ属性(エリア/ジャンル/シーン/予算/評価レンジ)に、検索専用の
  * 訪問状態(除外/のみ)/殿堂入りのみを加えたAND条件を組み立てて返す。
  * 店名(nameQuery)は画面側の検索バーが持つためここでは扱わない。
  */
@@ -178,6 +179,13 @@ function SearchCriteriaSheet({
                 }
               />
             ))}
+          </Section>
+
+          <Section label="評価で絞る">
+            <RatingRangeFields
+              value={draft}
+              onChange={(patch) => setDraft({ ...draft, ...patch })}
+            />
           </Section>
 
           <Section label="その他">

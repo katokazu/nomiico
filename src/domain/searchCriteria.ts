@@ -1,5 +1,6 @@
 import type { Area, Genre, RestaurantSearchCriteria, Tag } from "@/domain/models";
 import { BUDGET_FILTER_OPTIONS } from "@/domain/priceRange";
+import { copyRatingRanges, describeRatingRanges } from "@/domain/ratingRange";
 
 /**
  * 探すタブの検索条件の正準化と表示 (docs/specs/search-tab.md)。
@@ -28,6 +29,7 @@ export function normalizeCriteria(criteria: RestaurantSearchCriteria): Restauran
     normalized.excludeVisited = true;
   }
   if (criteria.hallOfFameOnly) normalized.hallOfFameOnly = true;
+  copyRatingRanges(criteria, normalized);
   return normalized;
 }
 
@@ -76,5 +78,6 @@ export function describeCriteria(
   if (normalized.excludeVisited) parts.push("訪問済みを除く");
   if (normalized.visitedOnly) parts.push("訪問済みのみ");
   if (normalized.hallOfFameOnly) parts.push("殿堂入り");
+  describeRatingRanges(normalized, parts);
   return parts.length > 0 ? parts.join(" / ") : "条件なし";
 }
