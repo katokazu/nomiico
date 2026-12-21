@@ -28,6 +28,8 @@ Pro 機能を導入する（[specs/pro-features.md](../specs/pro-features.md)）
 - Expo は **config plugin + EAS 開発ビルド**で対応（Expo Go 不可）。
 - Pro 第1弾は **非消費型（non-consumable）の買い切り**プロダクト 1 種。RevenueCat の
   **Entitlement**（例: `pro`）1 つに紐づける。将来のクラウド同期サブスクは別 Entitlement を足す。
+- **応援課金**（[specs/pro-features.md](../specs/pro-features.md) #応援課金）は**消耗型（consumable）**
+  プロダクトを金額違いで数種置き、どの Entitlement にも紐づけない（Pro 判定に影響させない）。
 - 購入復元は RevenueCat の `restorePurchases()`（ストアアカウント基準）。匿名ローカルユーザーの
   ままでよく、ログイン必須にはしない。
 
@@ -38,21 +40,23 @@ Repository シーム（[ADR 0002](0002-local-first-with-sync-seam.md)）と同�
 - **`EntitlementService`**（`src/services/entitlement/` 想定）を唯一の判定窓口にする。UI/ドメインは
   RevenueCat SDK を直接触らず、このサービス経由で `isPro` と機能ゲートを問い合わせる。
   - 例: `useIsPro(): boolean`、`assertWithinLimit(kind, currentCount)` 等。
-  - 機能キーは列挙で定義（`ProFeature` enum: `fullBackup` / `stats` / `widget` / `extendedIcons` /
-    `unlimitedTags` / `unlimitedGenres` / `unlimitedAreas`）。
+  - 機能キーは列挙で定義（`ProFeature` enum: `fullBackup` / `stats` / `annualReview` / `lists` /
+    `widget` / `extendedIcons`）。
   - 当初案にあった `darkMode` / `csvExport` / `unlimitedHallOfFame` は
     [specs/pro-features.md](../specs/pro-features.md) の見直しで**無料に確定**したため列挙から外した
     （ダークモードは提供済み、軽量CSV書き出しは所有権の担保、殿堂入りは決定モードのフィルタ条件）。
+  - 同じく当初あった `unlimitedTags` / `unlimitedGenres` / `unlimitedAreas`（ラベル作成数の上限解放）も
+    2026-12-22 の見直しで**撤廃**し、ラベル作成数は無料で無制限にした（下記「作成数の上限は設けない」）。
 - **オフライン耐性のためローカルにキャッシュ**する。最後に確認できた Pro 状態を `user_settings` に
   持たせる（`pro_entitlement` = 0/1、`pro_checked_at` = UTC）。起動時に RevenueCat の
   `customerInfo` を取得できたらキャッシュを更新し、取得できない（オフライン等）ときは
   **最後に既知の値**で判定する。判定がネットワークに同期依存しないようにする。
-- **無料上限の判定**（タグ/ジャンル/エリアの作成数）は `EntitlementService` が
-  `pro_entitlement` と現在件数から下す。上限値は定数（`src/services/entitlement/limits.ts` の
-  `FREE_LIMITS`）で持ち、[specs/pro-features.md](../specs/pro-features.md) の値と一致させる。
-  店舗そのもの・URL・訪問記録・**殿堂入り**には上限を設けない。
-- **データを人質にしない**（[specs/pro-features.md](../specs/pro-features.md)）: 上限チェックは
-  **新規作成時のみ**。既存データの閲覧・使用・削除はゲートしない。
+- **作成数の上限は設けない**: 店舗・URL・訪問記録・殿堂入り・タグ/ジャンル/エリアのいずれも
+  無料で無制限。当初はラベル作成数に無料上限（`FREE_LIMITS` と作成時ゲート）を置いていたが、
+  到達するのは最も熱心なユーザーだけで、整理の使い勝手を削ってまで取る課金ではないと判断して
+  撤廃した（[specs/pro-features.md](../specs/pro-features.md)）。Pro は「機能まるごとの解放」に絞る。
+- **データを人質にしない**（[specs/pro-features.md](../specs/pro-features.md)）: Pro 解約後も
+  既存データの閲覧・使用・削除はゲートしない。Pro 専用機能（統計の詳細・フルバックアップ等）の入口だけをロックする。
 
 ## Consequences
 

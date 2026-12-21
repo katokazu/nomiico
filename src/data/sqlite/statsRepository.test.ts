@@ -19,8 +19,8 @@ describe("SqliteStatsRepository", () => {
       db,
       restaurants: new SqliteRestaurantRepository(db, owner),
       visits: new SqliteVisitRepository(db, owner),
-      genres: new SqliteGenreRepository(db, owner, async () => true),
-      areas: new SqliteAreaRepository(db, owner, async () => true),
+      genres: new SqliteGenreRepository(db, owner),
+      areas: new SqliteAreaRepository(db, owner),
       stats: new SqliteStatsRepository(db, owner),
     };
   }

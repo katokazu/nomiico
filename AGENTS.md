@@ -83,8 +83,8 @@ DB / Repository 層（Drizzle マイグレーション、`LocalSqliteRepository`
 画像は `src/services/media/persistImage.ts` で永続領域へコピーしてから保存し（共有シートの画像も同様）、
 DB には相対パス `images/<file>` で持つ。OS バックアップ（Android の対象に DB と画像を含める
 `plugins/withAndroidBackupRules.js`）と owner_id の引き継ぎは [docs/architecture/data-backup.md](docs/architecture/data-backup.md)。Pro 課金の土台
-（`user_settings.pro_entitlement` キャッシュ＋`src/services/entitlement/`＋タグ/ジャンル/エリアの
-作成上限ゲート。殿堂入りと店舗数に上限はない）は実装済みで、課金基盤（RevenueCat）は未接続（設定「Pro（テスト）」トグルで有効化して検証）。
+（`user_settings.pro_entitlement` キャッシュ＋`src/services/entitlement/`。店舗数・殿堂入り・
+タグ/ジャンル/エリアの作成数に上限は設けない）は実装済みで、課金基盤（RevenueCat）は未接続（設定「Pro（テスト）」トグルで有効化して検証）。
 振り返り・統計ダッシュボード（`src/app/stats.tsx`＋`StatsRepository`。サマリー／眠っている行きたい／
 訪問の推移／よく行く傾向／思い出ハイライトの5セクション。サマリーのみ無料、以降はProゲート。
 入口は記録タブヘッダーのグラフアイコンと設定「振り返り（統計）」）は実装済み。

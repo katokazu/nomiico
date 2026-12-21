@@ -14,6 +14,7 @@ ADR（アーキテクチャ判断記録）は、繰り返し再検討すべき�
 - [0007-search-tab.md](0007-search-tab.md): 「探す」タブを追加する（保存済み店舗の検索。0006の3タブ方針を一部改訂）
 - [0008-view-history-tab.md](0008-view-history-tab.md): 閲覧履歴を独立タブにする（0007の4タブ方針を一部改訂）
 - [0009-billing-and-entitlement.md](0009-billing-and-entitlement.md): 課金基盤（RevenueCat）とエンタイトルメント判定シーム
+- [0011-lists-as-context.md](0011-lists-as-context.md): リストを「アプリ全体を切り替える文脈」にする（Pro）
 
 ## テンプレート
 

@@ -407,7 +407,6 @@ export class SqliteImportRepository implements ImportRepository {
 
   /**
    * 復元した店舗にジャンル/エリア/タグを結び直す。名前で既存を引き、無ければ新規作成する。
-   * バックアップ復元では Pro の作成上限を免除する(直接 insert のためゲートを通らない)。
    */
   private async restoreLabels(
     ownerId: string,

@@ -2,7 +2,6 @@ import { and, eq, sql } from "drizzle-orm";
 
 import type { GenreRepository } from "@/data/repository";
 import type { Genre } from "@/domain/models";
-import { assertWithinLimit, type ProProvider } from "@/services/entitlement/limits";
 
 import type { db as Database } from "./client";
 import { toGenre } from "./mappers";
@@ -31,7 +30,6 @@ export class SqliteGenreRepository implements GenreRepository {
   constructor(
     private readonly db: typeof Database,
     private readonly ownerId: OwnerIdProvider = getOwnerId,
-    private readonly isPro: ProProvider = async () => false,
   ) {}
 
   async listGenres(): Promise<Genre[]> {
@@ -42,12 +40,6 @@ export class SqliteGenreRepository implements GenreRepository {
 
   async createGenre(name: string, icon?: string, color?: string): Promise<Genre> {
     const ownerId = await this.ownerId();
-    // 無料上限は「ユーザー作成分」で数える(プリセット=is_system は除く)。
-    const [{ c }] = await this.db
-      .select({ c: sql<number>`count(*)` })
-      .from(genres)
-      .where(and(eq(genres.ownerId, ownerId), eq(genres.isSystem, 0)));
-    await assertWithinLimit("genres", Number(c), this.isPro);
     const [row] = await this.db
       .insert(genres)
       .values({ id: newId(), ownerId, name, icon, color, createdAt: nowIso() })

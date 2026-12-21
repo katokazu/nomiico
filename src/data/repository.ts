@@ -206,7 +206,7 @@ export interface ImportRepository {
   importBatch(rows: ParsedRow[], mapping: Record<string, string>): Promise<ImportResult>;
   /**
    * 本アプリの書き出しCSV(全項目)からの復元。評価/殿堂入り/訪問フラグ/店舗メモや
-   * ジャンル/エリア/タグ(名前で解決、無ければ作成=Pro上限は免除)まで戻す。非破壊の追加。
+   * ジャンル/エリア/タグ(名前で解決、無ければ作成)まで戻す。非破壊の追加。
    */
   importBackup(rows: ParsedRow[]): Promise<ImportResult>;
   /**
