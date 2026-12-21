@@ -6,22 +6,23 @@ import { StarRating } from "@/ui/StarRating";
 import { colors, themedStyles } from "@/ui/theme";
 
 /**
- * 殿堂入り(trophy)/訪問済み(checkmark)の状態アイコン。
- * 両フラグは独立で、両方立っていれば両方並べて表示する。
+ * 殿堂入り(trophy)/お気に入り(heart)/訪問済み(checkmark)の状態アイコン。
+ * 各フラグは独立で、立っているものをすべて並べて表示する。
  */
 export function StatusIcons({
   restaurant,
   size = 14,
 }: {
-  restaurant: Pick<Restaurant, "hallOfFame" | "visited">;
+  restaurant: Pick<Restaurant, "hallOfFame" | "favorite" | "visited">;
   size?: number;
 }) {
-  if (!restaurant.hallOfFame && !restaurant.visited) {
+  if (!restaurant.hallOfFame && !restaurant.favorite && !restaurant.visited) {
     return null;
   }
   return (
     <View style={styles.statusRow}>
       {restaurant.hallOfFame && <Ionicons name="trophy" size={size} color={colors.gold} />}
+      {restaurant.favorite && <Ionicons name="heart" size={size} color={colors.heart} />}
       {restaurant.visited && (
         <Ionicons name="checkmark-circle" size={size} color={colors.success} />
       )}
@@ -30,14 +31,14 @@ export function StatusIcons({
 }
 
 /**
- * 行きたい度(walk)/お気に入り度(♥)/個人的評価(★)のコンパクト表示。一覧行・候補行で共用する。
- * お気に入り度・個人的評価の0は未評価として「−」を出す。
+ * 行きたい度(walk)/個人的評価(★)のコンパクト表示。一覧行・候補行で共用する。
+ * 個人的評価の0は未評価として「−」を出す。
  */
 export function RatingBadges({
   restaurant,
   size = 13,
 }: {
-  restaurant: Pick<Restaurant, "desireLevel" | "favoriteLevel" | "personalRating">;
+  restaurant: Pick<Restaurant, "desireLevel" | "personalRating">;
   size?: number;
 }) {
   return (
@@ -45,12 +46,6 @@ export function RatingBadges({
       <View style={styles.ratingItem}>
         <Ionicons name="walk" size={size} color={colors.walk} />
         <Text style={[styles.ratingValue, { fontSize: size }]}>{restaurant.desireLevel}</Text>
-      </View>
-      <View style={styles.ratingItem}>
-        <Ionicons name="heart" size={size} color={colors.heart} />
-        <Text style={[styles.ratingValue, { fontSize: size }]}>
-          {restaurant.favoriteLevel > 0 ? restaurant.favoriteLevel : "−"}
-        </Text>
       </View>
       <View style={styles.ratingItem}>
         <Ionicons name="star" size={size} color={colors.star} />
@@ -63,15 +58,15 @@ export function RatingBadges({
 }
 
 /**
- * 行きたい度(walk)/お気に入り度(♥)/個人的評価(★)の5段階固定表示。決定モードの結果カードや
+ * 行きたい度(walk)/個人的評価(★)の5段階固定表示。決定モードの結果カードや
  * 今日の一店など、値が5段階中いくつかを一目で示したい場所で共用する。
- * お気に入り度・個人的評価の0は未評価として「未評価」を出す。
+ * 個人的評価の0は未評価として「未評価」を出す。
  */
 export function RatingSummaryRows({
   restaurant,
   size = 14,
 }: {
-  restaurant: Pick<Restaurant, "desireLevel" | "favoriteLevel" | "personalRating">;
+  restaurant: Pick<Restaurant, "desireLevel" | "personalRating">;
   size?: number;
 }) {
   return (
@@ -79,14 +74,6 @@ export function RatingSummaryRows({
       <View style={styles.summaryRow}>
         <Text style={styles.summaryLabel}>行きたい度</Text>
         <StarRating value={restaurant.desireLevel} size={size} symbol="walk" />
-      </View>
-      <View style={styles.summaryRow}>
-        <Text style={styles.summaryLabel}>お気に入り度</Text>
-        {restaurant.favoriteLevel > 0 ? (
-          <StarRating value={restaurant.favoriteLevel} size={size} symbol="heart" />
-        ) : (
-          <Text style={styles.summaryMuted}>未評価</Text>
-        )}
       </View>
       <View style={styles.summaryRow}>
         <Text style={styles.summaryLabel}>個人的評価</Text>

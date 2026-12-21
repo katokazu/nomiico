@@ -17,7 +17,7 @@ function makeRestaurant(id: string): Restaurant {
     name: id,
     sourceType: "manual",
     desireLevel: 3,
-    favoriteLevel: 0,
+    favorite: false,
     personalRating: 0,
     hallOfFame: false,
     visited: false,

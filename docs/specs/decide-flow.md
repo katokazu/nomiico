@@ -17,7 +17,8 @@
 
 - 既定で `archived = 1` を除外。訪問済みは既定で含み、フィルタ `excludeVisited` で「訪問済みを除く」、`visitedOnly` で「訪問済みのみ」に絞れる（UI上は排他）。
 - フィルタ条件（任意・AND）: `area` / `genre` / `people` / `scene` / `budgetMax` / `tagIds` / `excludeVisited` / `visitedOnly` / `hallOfFame` / 評価レンジ。
-- 評価レンジ: 行きたい度・お気に入り度・個人的評価それぞれに下限/上限（0〜5、両端含む）を指定できる（`desireLevelMin/Max` / `favoriteLevelMin/Max` / `personalRatingMin/Max`）。下限0・上限5は「指定なし」としてフィルタに含めない。0は未評価も含む。
+- お気に入りのみ: `favoriteOnly = true` でお気に入りの店だけに絞る。
+- 評価レンジ: 行きたい度・個人的評価それぞれに下限/上限（0〜5、両端含む）を指定できる（`desireLevelMin/Max` / `personalRatingMin/Max`）。下限0・上限5は「指定なし」としてフィルタに含めない。0は未評価も含む。
 - `tagIds` はシーン(situation)タグと汎用タグの両方を受け、いずれかを持つ店に絞る（OR）。条件フォームには「シーン」「タグ」の 2 セクションとして出す。
 - ジャンルの選択肢はジャンルマスタ（[schema.md](../database/schema.md) `genres`）のアイコン/色付きチップで表示する。
 - `hallOfFame = true` は殿堂入り店のみに絞る。殿堂入りは訪問済みが前提のため、このとき訪問済み除外は適用しない。`visitedOnly` とは併用できる。
@@ -101,7 +102,7 @@
 
 ## 完了後（Go）
 
-- 決定画面（`decide/result`。全モード共通の合流先）は確定店のサマリカード（画像・行きたい度/お気に入り度・ジャンル/エリア/最寄駅/予算・住所・タグ）を表示し、タップで店舗プレビューを開ける。
+- 決定画面（`decide/result`。全モード共通の合流先）は確定店のサマリカード（画像・行きたい度/個人的評価・状態アイコン・ジャンル/エリア/最寄駅/予算・住所・タグ）を表示し、タップで店舗プレビューを開ける。
 - 登録URL（`source_url` + `extra_urls`）に Googleマップ URL があればそれを外部で開き、なければ店名+エリアのマップ検索 URL を開く（`buildExternalMapUrl`）。
 - 「行ってきた」導線 → [post-visit フロー](user-flows.md#post-visit-flow)（軽い星評価）。
 

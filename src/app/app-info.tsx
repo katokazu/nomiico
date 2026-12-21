@@ -2,7 +2,7 @@ import Constants from "expo-constants";
 import { Stack } from "expo-router";
 import { Image, ScrollView, StyleSheet, Text, View } from "react-native";
 
-import { colors, themedStyles } from "@/ui/theme";
+import { themedStyles } from "@/ui/theme";
 
 const expoConfig = Constants.expoConfig;
 

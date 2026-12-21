@@ -218,6 +218,13 @@ function SearchCriteriaSheet({
                 setDraft({ ...draft, hallOfFameOnly: draft.hallOfFameOnly ? undefined : true })
               }
             />
+            <Chip
+              label="お気に入りのみ"
+              selected={!!draft.favoriteOnly}
+              onPress={() =>
+                setDraft({ ...draft, favoriteOnly: draft.favoriteOnly ? undefined : true })
+              }
+            />
           </Section>
         </ScrollView>
 

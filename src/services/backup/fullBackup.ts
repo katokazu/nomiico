@@ -73,7 +73,7 @@ export async function buildBundle(
       priceRange: r.priceRange,
       memo: r.memo,
       desireLevel: r.desireLevel,
-      favoriteLevel: r.favoriteLevel,
+      favorite: r.favorite,
       personalRating: r.personalRating,
       hallOfFame: r.hallOfFame,
       visited: r.visited,

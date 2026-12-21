@@ -53,7 +53,7 @@ describe("SqliteRestaurantRepository", () => {
 
     expect(created.name).toBe("焼鳥や");
     expect(created.desireLevel).toBe(3);
-    expect(created.favoriteLevel).toBe(0);
+    expect(created.favorite).toBe(false);
     expect(created.hallOfFame).toBe(false);
     expect(created.archived).toBe(false);
     expect(created.visited).toBe(false);
@@ -255,8 +255,8 @@ describe("SqliteRestaurantRepository", () => {
     const repo = await makeRepo();
     const low = await repo.create({ name: "評価低", sourceType: "manual", desireLevel: 1 });
     const high = await repo.create({ name: "評価高", sourceType: "manual", desireLevel: 5 });
-    await repo.update(high.id, { favoriteLevel: 4, personalRating: 5 });
-    // lowはfavorite/rating未評価(0)のまま
+    await repo.update(high.id, { personalRating: 5 });
+    // lowはrating未評価(0)のまま
 
     // 行きたい度の下限
     expect(
@@ -266,9 +266,9 @@ describe("SqliteRestaurantRepository", () => {
     expect(
       (await repo.pickCandidates({ desireLevelMax: 2 })).map((r) => r.id),
     ).toEqual([low.id]);
-    // お気に入り度: 下限0(未指定)は未評価も含む
+    // 個人的評価の下限は未評価を含まない
     expect(
-      (await repo.pickCandidates({ favoriteLevelMin: 1 })).map((r) => r.id),
+      (await repo.pickCandidates({ personalRatingMin: 1 })).map((r) => r.id),
     ).toEqual([high.id]);
     // 個人的評価: 上限0は未評価のみ
     expect(
@@ -280,6 +280,18 @@ describe("SqliteRestaurantRepository", () => {
         .map((r) => r.id)
         .sort(),
     ).toEqual([low.id, high.id].sort());
+  });
+
+  it("narrows candidates and search results to favorites", async () => {
+    const repo = await makeRepo();
+    const liked = await repo.create({ name: "好きな店", sourceType: "manual" });
+    await repo.create({ name: "ふつうの店", sourceType: "manual" });
+    await repo.update(liked.id, { favorite: true });
+
+    expect((await repo.pickCandidates({ favoriteOnly: true })).map((r) => r.id)).toEqual([
+      liked.id,
+    ]);
+    expect((await repo.search({ favoriteOnly: true })).map((r) => r.id)).toEqual([liked.id]);
   });
 
   it("excludes archived restaurants from decision candidates", async () => {
@@ -299,16 +311,16 @@ describe("SqliteRestaurantRepository", () => {
     expect(updated.desireLevel).toBe(5);
   });
 
-  it("updates favorite level and hall of fame", async () => {
+  it("updates favorite and hall of fame independently", async () => {
     const repo = await makeRepo();
     const created = await repo.create({ name: "評価テスト", sourceType: "manual" });
-    const updated = await repo.update(created.id, { favoriteLevel: 4, hallOfFame: true });
+    const updated = await repo.update(created.id, { favorite: true, hallOfFame: true });
 
-    expect(updated.favoriteLevel).toBe(4);
+    expect(updated.favorite).toBe(true);
     expect(updated.hallOfFame).toBe(true);
 
-    const cleared = await repo.update(created.id, { favoriteLevel: 0, hallOfFame: false });
-    expect(cleared.favoriteLevel).toBe(0);
+    const cleared = await repo.update(created.id, { favorite: false, hallOfFame: false });
+    expect(cleared.favorite).toBe(false);
     expect(cleared.hallOfFame).toBe(false);
   });
 
@@ -417,7 +429,7 @@ describe("SqliteRestaurantRepository", () => {
     const low = await repo.create({ name: "焼鳥 低", sourceType: "manual", desireLevel: 1 });
     const high = await repo.create({ name: "焼鳥 高", sourceType: "manual", desireLevel: 5 });
     const visited = await repo.create({ name: "寿司 済", sourceType: "manual", desireLevel: 4 });
-    await repo.update(high.id, { favoriteLevel: 4, personalRating: 5 });
+    await repo.update(high.id, { personalRating: 5 });
     await repo.update(visited.id, { visited: true, personalRating: 3 });
 
     // 訪問済みも母集合に含む(決定モードと違い既定で除外しない)
@@ -425,7 +437,7 @@ describe("SqliteRestaurantRepository", () => {
       (await repo.search({ desireLevelMin: 4 })).map((r) => r.id).sort(),
     ).toEqual([high.id, visited.id].sort());
     expect((await repo.search({ desireLevelMax: 2 })).map((r) => r.id)).toEqual([low.id]);
-    expect((await repo.search({ favoriteLevelMin: 1 })).map((r) => r.id)).toEqual([high.id]);
+    expect((await repo.search({ personalRatingMin: 4 })).map((r) => r.id)).toEqual([high.id]);
     // 上限0は未評価のみ
     expect((await repo.search({ personalRatingMax: 0 })).map((r) => r.id)).toEqual([low.id]);
     // 両端を含む範囲

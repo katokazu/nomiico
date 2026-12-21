@@ -23,6 +23,7 @@ export function normalizeCandidateFilter(filter: CandidateFilter): CandidateFilt
     normalized.excludeVisited = true;
   }
   if (filter.hallOfFame) normalized.hallOfFame = true;
+  if (filter.favoriteOnly) normalized.favoriteOnly = true;
   copyRatingRanges(filter, normalized);
   return normalized;
 }
@@ -91,6 +92,7 @@ export function describeCandidateFilter(
   if (normalized.excludeVisited) parts.push("訪問済みを除く");
   if (normalized.visitedOnly) parts.push("訪問済みのみ");
   if (normalized.hallOfFame) parts.push("殿堂入り");
+  if (normalized.favoriteOnly) parts.push("お気に入り");
   describeRatingRanges(normalized, parts);
   return parts.length > 0 ? parts.join(" / ") : "条件なし";
 }

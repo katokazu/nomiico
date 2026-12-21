@@ -55,7 +55,7 @@ export interface BackupRecord {
   priceRange?: string;
   memo?: string;
   desireLevel: number;
-  favoriteLevel: number;
+  favorite: boolean;
   personalRating: number;
   hallOfFame: boolean;
   visited: boolean;
@@ -102,7 +102,7 @@ export function parseBackupRow(raw: Record<string, string>): BackupRecord | null
     priceRange: trimmedOrUndefined(raw.price_range),
     memo: trimmedOrUndefined(raw.memo),
     desireLevel: clamp(intOr(raw.desire_level, 3), 1, 5),
-    favoriteLevel: clamp(intOr(raw.favorite_level, 0), 0, 5),
+    favorite: (raw.favorite ?? "").trim() === "1",
     personalRating: clamp(intOr(raw.personal_rating, 0), 0, 5),
     hallOfFame: (raw.hall_of_fame ?? "").trim() === "1",
     visited: (raw.visited ?? "").trim() === "1",

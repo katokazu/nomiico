@@ -45,10 +45,10 @@ type RelaxKey =
   | "budgetMax"
   | "tagIds"
   | "hallOfFame"
+  | "favoriteOnly"
   | "excludeVisited"
   | "visitedOnly"
   | "desireRange"
-  | "favoriteRange"
   | "ratingRange";
 
 /** 緩和候補ごとの表示名と、その条件だけを外したフィルタの作り方。 */
@@ -81,6 +81,11 @@ const RELAX_RULES: Record<
     isActive: (filter) => filter.hallOfFame !== undefined,
     strip: ({ hallOfFame: _hallOfFame, ...rest }) => rest,
   },
+  favoriteOnly: {
+    label: "お気に入り",
+    isActive: (filter) => filter.favoriteOnly !== undefined,
+    strip: ({ favoriteOnly: _favoriteOnly, ...rest }) => rest,
+  },
   excludeVisited: {
     label: "訪問済みを除く",
     isActive: (filter) => filter.excludeVisited !== undefined,
@@ -96,12 +101,6 @@ const RELAX_RULES: Record<
     isActive: (filter) =>
       filter.desireLevelMin !== undefined || filter.desireLevelMax !== undefined,
     strip: ({ desireLevelMin: _min, desireLevelMax: _max, ...rest }) => rest,
-  },
-  favoriteRange: {
-    label: "お気に入り度",
-    isActive: (filter) =>
-      filter.favoriteLevelMin !== undefined || filter.favoriteLevelMax !== undefined,
-    strip: ({ favoriteLevelMin: _min, favoriteLevelMax: _max, ...rest }) => rest,
   },
   ratingRange: {
     label: "個人的評価",
@@ -418,6 +417,13 @@ export function CandidateFilterForm({
           selected={!!filter.hallOfFame}
           onPress={() =>
             onChangeFilter({ ...filter, hallOfFame: filter.hallOfFame ? undefined : true })
+          }
+        />
+        <Chip
+          label="お気に入りのみ"
+          selected={!!filter.favoriteOnly}
+          onPress={() =>
+            onChangeFilter({ ...filter, favoriteOnly: filter.favoriteOnly ? undefined : true })
           }
         />
       </FilterSection>

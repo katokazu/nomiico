@@ -45,7 +45,7 @@ function bundle(): BackupBundle {
         tags: ["友人"],
         memo: "カウンター",
         desireLevel: 4,
-        favoriteLevel: 3,
+        favorite: true,
         personalRating: 5,
         hallOfFame: true,
         visited: true,

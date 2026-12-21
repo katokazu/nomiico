@@ -24,7 +24,7 @@ export const BUDGET_FILTER_OPTIONS = PRICE_RANGE_OPTIONS.filter(
   (option) => option.value !== PRICE_UNLIMITED_VALUE,
 ).map((option) => ({ max: Number(option.value), label: option.label }));
 
-/** 表示用ラベル。正準値以外(旧データの自由文字列)はそのまま返す。 */
+/** 表示用ラベル。正準値以外(取り込んだ自由文字列)はそのまま返す。 */
 export function priceRangeLabel(priceRange: string | undefined): string | undefined {
   if (!priceRange) {
     return undefined;

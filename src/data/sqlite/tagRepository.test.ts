@@ -1,7 +1,5 @@
-import { eq } from "drizzle-orm";
-
 import { SqliteRestaurantRepository } from "./restaurantRepository";
-import { restaurantTags, restaurants, tags as tagsTable } from "./schema";
+import { restaurantTags, restaurants } from "./schema";
 import { SqliteTagRepository } from "./tagRepository";
 import { createTestDb, seedTestOwner, TEST_OWNER_ID } from "./testDb";
 import type { db as Database } from "./client";
@@ -26,7 +24,7 @@ describe("SqliteTagRepository", () => {
     const all = await tags.listTags();
     expect(all.length).toBeGreaterThan(0);
     expect(all.every((tag) => tag.isSystem)).toBe(true);
-    // 汎用タグ(雰囲気/特徴/料理/季節)のプリセットは廃止済み。シーンのみシードする。
+    // プリセットはシーンのみ。
     expect(all.every((tag) => tag.category === "situation")).toBe(true);
     const names = all.map((tag) => tag.name);
     expect(new Set(names).size).toBe(names.length);
@@ -39,41 +37,9 @@ describe("SqliteTagRepository", () => {
     expect(all.find((tag) => tag.name === "宴会")?.icon).toBe("beer");
   });
 
-  it("removes obsolete non-situation system presets unless they are in use", async () => {
-    const { db, tags, restaurants } = await makeRepos();
-    // 旧バージョンのシード状態を再現する。
-    const now = new Date().toISOString();
-    await db.insert(tagsTable).values([
-      { id: "obsolete-unused", ownerId: TEST_OWNER_ID, name: "静か", category: "atmosphere", isSystem: 1, createdAt: now },
-      { id: "obsolete-used", ownerId: TEST_OWNER_ID, name: "個室", category: "feature", isSystem: 1, createdAt: now },
-    ]);
-    const restaurant = await restaurants.create({ name: "掃除テスト", sourceType: "manual" });
-    await tags.setRestaurantTags(restaurant.id, ["obsolete-used"]);
-
-    await tags.seedSystemTags();
-
-    const names = (await tags.listTags()).map((tag) => tag.name);
-    expect(names).not.toContain("静か");
-    expect(names).toContain("個室"); // 使用中はユーザーデータとして残す
-  });
-
-  it("migrates legacy emoji icons on system tags when re-seeded", async () => {
-    const { db, tags } = await makeRepos();
-    await tags.seedSystemTags();
-    // 旧バージョンの絵文字アイコン状態を再現してから再シードする。
-    const before = (await tags.listTags()).find((tag) => tag.name === "商談")!;
-    await db.update(tagsTable).set({ icon: "💼", color: null }).where(eq(tagsTable.id, before.id));
-
-    await tags.seedSystemTags();
-    const after = (await tags.listTags()).find((tag) => tag.name === "商談")!;
-    expect(after.id).toBe(before.id);
-    expect(after.icon).toBe("briefcase");
-    expect(after.color).toBe("#64748B");
-  });
-
   it("creates a user tag with icon and color and attaches it to a restaurant", async () => {
     const { tags, restaurants } = await makeRepos();
-    const tag = await tags.createTag("駅近", "feature", "train", "#3B82F6");
+    const tag = await tags.createTag("駅近", "custom", "train", "#3B82F6");
     const restaurant = await restaurants.create({ name: "タグ付けテスト", sourceType: "manual" });
 
     await tags.setRestaurantTags(restaurant.id, [tag.id]);
@@ -86,8 +52,8 @@ describe("SqliteTagRepository", () => {
 
   it("replaces restaurant tags on subsequent calls", async () => {
     const { tags, restaurants } = await makeRepos();
-    const tagA = await tags.createTag("個室", "feature");
-    const tagB = await tags.createTag("駅近", "feature");
+    const tagA = await tags.createTag("個室", "custom");
+    const tagB = await tags.createTag("駅近", "custom");
     const restaurant = await restaurants.create({ name: "付け替えテスト", sourceType: "manual" });
 
     await tags.setRestaurantTags(restaurant.id, [tagA.id]);

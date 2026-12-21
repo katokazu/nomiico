@@ -62,7 +62,7 @@ export interface ThemeColors {
   danger: string;
   dangerSoft: string;
 
-  /** 行きたい度(walk)・お気に入り度(heart)・評価(star)のシンボル色。 */
+  /** 行きたい度(walk)・お気に入り(heart)・評価(star)のシンボル色。 */
   walk: string;
   heart: string;
   star: string;

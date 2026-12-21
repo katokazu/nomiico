@@ -14,8 +14,7 @@ interface TagChipProps {
 }
 
 /**
- * タグ/ジャンルの共通チップ表示。iconがIoniconsプリセット名ならアイコン+色で、
- * 旧データ(絵文字等)はテキストのまま表示する。
+ * タグ/ジャンルの共通チップ表示。iconがIoniconsプリセット名ならアイコン+色で表示する。
  */
 export function TagChip({ tag, selected = false, onPress, size = "md" }: TagChipProps) {
   const color = tag.color ?? DEFAULT_TAG_COLOR;
@@ -23,8 +22,6 @@ export function TagChip({ tag, selected = false, onPress, size = "md" }: TagChip
 
   const icon = isTagIconName(tag.icon) ? (
     <Ionicons name={tag.icon} size={iconSize} color={selected ? "#FFFFFF" : color} />
-  ) : tag.icon ? (
-    <Text style={{ fontSize: iconSize }}>{tag.icon}</Text>
   ) : null;
 
   return (

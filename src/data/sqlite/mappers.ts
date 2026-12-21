@@ -91,7 +91,7 @@ export function toRestaurant(
     priceRange: row.priceRange ?? undefined,
     memo: row.memo ?? undefined,
     desireLevel: row.desireLevel,
-    favoriteLevel: row.favoriteLevel,
+    favorite: row.favorite === 1,
     personalRating: row.personalRating,
     hallOfFame: row.hallOfFame === 1,
     visited: row.visited === 1,

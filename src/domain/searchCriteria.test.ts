@@ -64,14 +64,14 @@ describe("searchCriteria", () => {
       desireLevelMin: 3,
       personalRatingMax: 4,
     });
-    expect(isEmptyCriteria({ favoriteLevelMin: 1 })).toBe(false);
+    expect(isEmptyCriteria({ personalRatingMin: 1 })).toBe(false);
     expect(criteriaKey({ desireLevelMin: 3 })).not.toBe(criteriaKey({ desireLevelMin: 4 }));
     expect(
       describeCriteria(
-        { hallOfFameOnly: true, desireLevelMin: 3, favoriteLevelMax: 2, personalRatingMin: 4 },
+        { hallOfFameOnly: true, favoriteOnly: true, desireLevelMin: 3, personalRatingMin: 4 },
         { tags: [], genres: [], areas: [] },
       ),
-    ).toBe("殿堂入り / 行きたい度3〜5 / お気に入り度0〜2 / 個人的評価4〜5");
+    ).toBe("殿堂入り / お気に入り / 行きたい度3〜5 / 個人的評価4〜5");
   });
 
   it("skips an areaId that no longer resolves to a name", () => {

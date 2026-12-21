@@ -301,14 +301,12 @@ function HeroCard({
     facts.push(["ジャンル", restaurant.genres.map((g) => g.name).join(" / ")]);
   if (areaText) facts.push(["エリア", areaText]);
   if (restaurant.priceRange) facts.push(["予算", restaurant.priceRange]);
-  facts.push([
-    "お気に入り度",
-    restaurant.favoriteLevel > 0 ? (
-      <StarRating value={restaurant.favoriteLevel} size={14} symbol="heart" />
-    ) : (
-      "未評価"
-    ),
-  ]);
+  if (restaurant.favorite) {
+    facts.push([
+      "お気に入り",
+      <Ionicons key="favorite" name="heart" size={14} color={colors.heart} />,
+    ]);
+  }
   const savedDays = localDaysAgo(restaurant.createdAt);
   facts.push(["保存してから", savedDays === 0 ? "今日" : `${savedDays}日`]);
   facts.push([

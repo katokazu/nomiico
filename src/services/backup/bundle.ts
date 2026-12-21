@@ -24,7 +24,7 @@ export interface BundleRestaurant {
   priceRange?: string;
   memo?: string;
   desireLevel: number;
-  favoriteLevel: number;
+  favorite: boolean;
   personalRating: number;
   hallOfFame: boolean;
   visited: boolean;

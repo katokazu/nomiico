@@ -1,4 +1,4 @@
-import { and, eq, ne, notInArray, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 
 import type { TagRepository } from "@/data/repository";
 import type { Tag, TagCategory } from "@/domain/models";
@@ -106,29 +106,7 @@ export class SqliteTagRepository implements TagRepository {
   private async insertPresets(ownerId: string): Promise<void> {
     const now = nowIso();
 
-    // 旧バージョンでシードした汎用プリセット(situation以外のシステムタグ)を掃除する。
-    // 店舗に付与済みのタグはユーザーデータとして残す。
-    await this.db
-      .delete(tags)
-      .where(
-        and(
-          eq(tags.ownerId, ownerId),
-          eq(tags.isSystem, 1),
-          ne(tags.category, "situation"),
-          notInArray(
-            tags.id,
-            this.db.select({ tagId: restaurantTags.tagId }).from(restaurantTags),
-          ),
-        ),
-      );
-
     for (const preset of SYSTEM_TAG_PRESETS) {
-      // アイコン/色を持つプリセットは既存行にも反映する(絵文字→Ioniconsへの移行を含む)。
-      const conflictSet = {
-        isSystem: 1,
-        ...(preset.icon === undefined ? {} : { icon: preset.icon }),
-        ...(preset.color === undefined ? {} : { color: preset.color }),
-      };
       await this.db
         .insert(tags)
         .values({
@@ -141,10 +119,7 @@ export class SqliteTagRepository implements TagRepository {
           isSystem: 1,
           createdAt: now,
         })
-        .onConflictDoUpdate({
-          target: [tags.ownerId, tags.category, tags.name],
-          set: conflictSet,
-        });
+        .onConflictDoNothing({ target: [tags.ownerId, tags.category, tags.name] });
     }
   }
 }

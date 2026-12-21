@@ -5,7 +5,7 @@ import type { RatingRangeCriteria } from "@/domain/models";
 import { colors, themedStyles } from "@/ui/theme";
 
 /**
- * 評価レンジ(行きたい度/お気に入り度/個人的評価の下限・上限)の選択UI。
+ * 評価レンジ(行きたい度/個人的評価の下限・上限)の選択UI。
  * 決定モードの条件フォームと探すタブの詳細検索で共有する。
  * 変更は該当指標のmin/maxキーだけを含むpatchで通知する(下限0/上限5はundefined)。
  */
@@ -41,14 +41,6 @@ const RATING_RANGE_METRICS = [
     color: colors.walk,
     minKey: "desireLevelMin" as const,
     maxKey: "desireLevelMax" as const,
-  },
-  {
-    label: "お気に入り度",
-    icon: "heart" as const,
-    offIcon: "heart-outline" as const,
-    color: colors.heart,
-    minKey: "favoriteLevelMin" as const,
-    maxKey: "favoriteLevelMax" as const,
   },
   {
     label: "個人的評価",

@@ -81,7 +81,7 @@ export const restaurants = sqliteTable(
     priceRange: text("price_range"),
     memo: text("memo"), // 店舗メモ(訪問記録のメモとは別。行く前に見返す自由記述)
     desireLevel: integer("desire_level").notNull().default(3),
-    favoriteLevel: integer("favorite_level").notNull().default(0),
+    favorite: integer("favorite").notNull().default(0),
     personalRating: integer("personal_rating").notNull().default(0),
     hallOfFame: integer("hall_of_fame").notNull().default(0),
     visited: integer("visited").notNull().default(0),
@@ -131,7 +131,7 @@ export const restaurants = sqliteTable(
     index("idx_restaurants_owner_archived_favorite").on(
       table.ownerId,
       table.archived,
-      table.favoriteLevel,
+      table.favorite,
     ),
     index("idx_restaurants_owner_archived_rating").on(
       table.ownerId,

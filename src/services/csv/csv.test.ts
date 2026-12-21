@@ -72,7 +72,7 @@ describe("buildRestaurantsCsv", () => {
       extraUrls: ["https://insta.test/a"],
       sourceType: "tabelog",
       desireLevel: 4,
-      favoriteLevel: 3,
+      favorite: true,
       personalRating: 5,
       hallOfFame: true,
       visited: true,

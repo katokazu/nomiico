@@ -14,14 +14,15 @@ import { refreshVisitQueries } from "@/state/visitQueries";
 import { buildExternalMapUrl } from "@/services/externalMap";
 import { Button } from "@/ui/Button";
 import { RestaurantImage } from "@/ui/RestaurantImage";
+import { RestaurantStatusToggles, type RestaurantStatusKey } from "@/ui/RestaurantStatusToggles";
 import { StarRating } from "@/ui/StarRating";
 import { TagChip } from "@/ui/TagChip";
 import { VisitCard } from "@/ui/VisitCard";
 
 /**
  * 店舗詳細 (docs/specs/home-and-decision-ux.md #店舗詳細)。
- * 全データを見返す画面。評価(行きたい度/お気に入り度)や殿堂入り/訪問済みは
- * 表示専用で、変更は編集フォームに集約する。
+ * 全データを見返す画面。行きたい度・個人的評価・殿堂入り/お気に入り/訪問済みは
+ * 行った後すぐ直せるようその場で変更でき、それ以外の項目は編集フォームで変える。
  * 訪問履歴は直近数件のみ表示し、全件は訪問履歴画面(restaurant-visits)へ。
  * 主アクション(ここにする/記録)は下部固定バー、管理系(編集/アーカイブ/削除)は
  * 最下部の「管理」セクションとヘッダーの「…」メニューの両方から行える。
@@ -64,6 +65,28 @@ export default function RestaurantDetailScreen() {
     queryClient.invalidateQueries({ queryKey: ["restaurants"] });
     queryClient.invalidateQueries({ queryKey: ["visits"] });
   };
+
+  // 評価・状態のワンタップ変更。画面は即座に書き換え、失敗したら取り直す。
+  const updateMutation = useMutation({
+    mutationFn: (
+      patch: Partial<Pick<Restaurant, "desireLevel" | "personalRating" | RestaurantStatusKey>>,
+    ) => localSqliteRepository.restaurants.update(id, patch),
+    onMutate: (patch) => {
+      queryClient.setQueryData<Restaurant | null>(["restaurants", id], (current) =>
+        current ? { ...current, ...patch } : current,
+      );
+    },
+    onSuccess: (updated) => {
+      queryClient.setQueryData(["restaurants", id], updated);
+      queryClient.invalidateQueries({ queryKey: ["restaurants"] });
+      queryClient.invalidateQueries({ queryKey: ["restaurant", id] });
+      queryClient.invalidateQueries({ queryKey: ["stats"] });
+    },
+    onError: () => {
+      queryClient.invalidateQueries({ queryKey: ["restaurants", id] });
+      Alert.alert("変更に失敗しました", "しばらくしてからもう一度お試しください。");
+    },
+  });
 
   const archiveMutation = useMutation({
     mutationFn: () => localSqliteRepository.restaurants.setArchived(id, !restaurant?.archived),
@@ -200,45 +223,33 @@ export default function RestaurantDetailScreen() {
               </Pressable>
             ))}
 
-          {/* 評価・状態は表示専用。変更は編集フォームから (docs/specs/home-and-decision-ux.md)。 */}
+          {/* 行った後の評価・状態はその場で変えられる。それ以外の項目は編集フォームから。 */}
           <View style={styles.ratingRow}>
             <Text style={styles.label}>行きたい度</Text>
-            <StarRating value={restaurant.desireLevel} size={18} symbol="walk" />
+            <StarRating
+              value={restaurant.desireLevel}
+              size={24}
+              symbol="walk"
+              onChange={(desireLevel) => updateMutation.mutate({ desireLevel })}
+            />
           </View>
           <View style={styles.ratingRow}>
-            <Text style={styles.label}>お気に入り度</Text>
-            {restaurant.favoriteLevel > 0 ? (
-              <StarRating value={restaurant.favoriteLevel} size={18} symbol="heart" />
-            ) : (
-              <Text style={styles.valueMuted}>未評価</Text>
-            )}
+            <Text style={styles.label}>
+              個人的評価 <Text style={styles.labelHint}>同じ星をタップで解除</Text>
+            </Text>
+            <StarRating
+              value={restaurant.personalRating}
+              size={24}
+              allowClear
+              onChange={(personalRating) => updateMutation.mutate({ personalRating })}
+            />
           </View>
-          <View style={styles.ratingRow}>
-            <Text style={styles.label}>個人的評価</Text>
-            {restaurant.personalRating > 0 ? (
-              <StarRating value={restaurant.personalRating} size={18} />
-            ) : (
-              <Text style={styles.valueMuted}>未評価</Text>
-            )}
+          <View style={styles.toggles}>
+            <RestaurantStatusToggles
+              value={restaurant}
+              onToggle={(key) => updateMutation.mutate({ [key]: !restaurant[key] })}
+            />
           </View>
-          {(restaurant.hallOfFame || restaurant.visited) && (
-            <View style={styles.badgeRow}>
-              {restaurant.hallOfFame && (
-                <View style={[styles.statusBadge, styles.statusBadgeHof]}>
-                  <Ionicons name="trophy" size={14} color={colors.gold} />
-                  <Text style={[styles.statusBadgeLabel, { color: colors.goldDeep }]}>
-                    殿堂入り
-                  </Text>
-                </View>
-              )}
-              {restaurant.visited && (
-                <View style={[styles.statusBadge, styles.statusBadgeVisited]}>
-                  <Ionicons name="checkmark-circle" size={14} color={colors.success} />
-                  <Text style={[styles.statusBadgeLabel, { color: colors.successDeep }]}>訪問済み</Text>
-                </View>
-              )}
-            </View>
-          )}
         </View>
 
         {!!restaurant.memo && (
@@ -455,21 +466,10 @@ const styles = themedStyles((c) =>
     infoText: { fontSize: 14, color: c.body, flexShrink: 1 },
     linkText: { fontSize: 14, color: c.primaryDark, flexShrink: 1 },
     tagRow: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
-    badgeRow: { flexDirection: "row", gap: 10, marginTop: 8 },
-    statusBadge: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 5,
-      borderRadius: 999,
-      paddingVertical: 5,
-      paddingHorizontal: 12,
-    },
-    statusBadgeHof: { backgroundColor: c.goldSoft },
-    statusBadgeVisited: { backgroundColor: c.successSoft },
-    statusBadgeLabel: { fontSize: 13, fontWeight: "700" },
     ratingRow: { gap: 6, marginTop: 8 },
     label: { fontSize: 13, color: c.sub, fontWeight: "700" },
-    valueMuted: { fontSize: 14, color: c.faint },
+    labelHint: { fontSize: 12, color: c.faint, fontWeight: "400" },
+    toggles: { marginTop: 12 },
     section: { gap: 10 },
     sectionTitle: { fontSize: 18, fontWeight: "800", color: c.ink },
     body: { fontSize: 14, color: c.body, lineHeight: 21 },

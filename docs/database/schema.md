@@ -69,7 +69,7 @@
 | price_range       | TEXT    | NULL可                                          | 予算上限の数値文字列（固定選択、`src/domain/priceRange.ts`。旧データは自由文字列） |
 | memo              | TEXT    | NULL可                                          | 店舗メモ（行く前に見返す自由記述。訪問記録の memo とは別）                 |
 | desire_level      | INTEGER | NOT NULL, default 3                             | 行きたい度 1..5                                                            |
-| favorite_level    | INTEGER | NOT NULL, default 0                             | お気に入り度 0..5（0=未評価。行った後の評価）                              |
+| favorite          | INTEGER | NOT NULL, default 0                             | お気に入り（0/1）。殿堂入りとは独立した「好きな店」の目印                  |
 | personal_rating   | INTEGER | NOT NULL, default 0                             | 個人的評価 0..5（0=未評価。星マークの総合点）                              |
 | hall_of_fame      | INTEGER | NOT NULL, default 0                             | 殿堂入り 0/1                                                               |
 | visited           | INTEGER | NOT NULL, default 0                             | 0/1                                                                        |
@@ -91,7 +91,7 @@
 - `idx_restaurants_owner_archived_search_name` (owner_id, archived, search_name) — 店名検索用
 - `idx_restaurants_owner_archived_hof` (owner_id, archived, hall_of_fame) — 殿堂入り条件用
 - `idx_restaurants_owner_archived_desire` (owner_id, archived, desire_level) — 行きたい度ソート/候補プール用
-- `idx_restaurants_owner_archived_favorite` (owner_id, archived, favorite_level) — お気に入り度ソート用
+- `idx_restaurants_owner_archived_favorite` (owner_id, archived, favorite) — お気に入り絞り込み用
 - `idx_restaurants_owner_archived_rating` (owner_id, archived, personal_rating) — 個人的評価ソート用
 - `idx_restaurants_owner_archived_last_visited` (owner_id, archived, last_visited_at) — 最終訪問日ソート用
 - `idx_restaurants_normalized_url` (owner_id, normalized_url) — 重複判定用

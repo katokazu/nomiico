@@ -12,7 +12,7 @@ import { withTransaction } from "./transaction";
 import { newId, nowIso } from "./util";
 
 /**
- * ジャンルのプリセット。初回起動でシードする(登録フォームの旧GENRE_PRESETSを置き換え)。
+ * ジャンルのプリセット。初回起動でシードする。
  * iconはIoniconsのアイコン名(タグと同じプリセット)、colorは表示色(src/ui/tagIcons.tsのパレット)。
  */
 const SYSTEM_GENRE_PRESETS: { name: string; icon: string; color: string }[] = [

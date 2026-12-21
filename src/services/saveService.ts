@@ -17,16 +17,10 @@ export interface SaveFromUrlResult {
   isNew: boolean;
 }
 
-export interface SaveServiceOptions {
-  /** @deprecated 外部サイトの自動メタデータ補完は行わない。 */
-  onOgpUpdated?: (restaurant: Restaurant) => void;
-}
-
 export async function saveFromUrl(
   restaurantRepository: RestaurantRepository,
   url: string,
   sourceTypeHint?: SourceType,
-  options: SaveServiceOptions = {},
 ): Promise<SaveFromUrlResult> {
   const normalizedUrl = normalizeUrl(url);
 
@@ -41,7 +35,6 @@ export async function saveFromUrl(
     sourceType: sourceTypeHint ?? detectSourceType(url),
   };
   const created = await restaurantRepository.create(input);
-  void options;
 
   return { restaurant: created, isNew: true };
 }
@@ -54,7 +47,7 @@ export interface ManualFormInput {
   sourceType?: SourceType;
   thumbnailUrl?: string;
   desireLevel?: number;
-  favoriteLevel?: number;
+  favorite?: boolean;
   personalRating?: number;
   hallOfFame?: boolean;
   visited?: boolean;
@@ -81,7 +74,7 @@ function validatedManualPatch(input: ManualFormInput) {
     sourceType: input.sourceType,
     thumbnailUrl: input.thumbnailUrl?.trim() || undefined,
     desireLevel: input.desireLevel,
-    favoriteLevel: input.favoriteLevel,
+    favorite: input.favorite,
     personalRating: input.personalRating,
     hallOfFame: input.hallOfFame,
     visited: input.visited,
@@ -95,7 +88,6 @@ function validatedManualPatch(input: ManualFormInput) {
 export async function saveManual(
   restaurantRepository: RestaurantRepository,
   input: ManualFormInput,
-  options: SaveServiceOptions = {},
 ): Promise<Restaurant> {
   const patch = validatedManualPatch(input);
   const created = await restaurantRepository.create({
@@ -112,7 +104,7 @@ export async function saveManual(
     patch.address !== undefined ||
     patch.priceRange !== undefined ||
     patch.memo !== undefined ||
-    patch.favoriteLevel !== undefined ||
+    patch.favorite !== undefined ||
     patch.personalRating !== undefined ||
     patch.hallOfFame !== undefined ||
     patch.visited !== undefined;
@@ -122,15 +114,13 @@ export async function saveManual(
       address: patch.address,
       priceRange: patch.priceRange,
       memo: patch.memo,
-      favoriteLevel: patch.favoriteLevel,
+      favorite: patch.favorite,
       personalRating: patch.personalRating,
       hallOfFame: patch.hallOfFame,
       visited: patch.visited,
     });
-    void options;
     return updated;
   }
-  void options;
   return created;
 }
 
@@ -139,11 +129,9 @@ export async function updateManual(
   restaurantRepository: RestaurantRepository,
   id: string,
   input: ManualFormInput,
-  options: SaveServiceOptions = {},
 ): Promise<Restaurant> {
   const patch = validatedManualPatch(input);
   const updated = await restaurantRepository.update(id, patch);
-  void options;
   return updated;
 }
 
@@ -165,12 +153,11 @@ export interface ShareIntentInput {
 export async function saveFromShareIntent(
   restaurantRepository: RestaurantRepository,
   share: ShareIntentInput,
-  options: SaveServiceOptions = {},
 ): Promise<SaveFromUrlResult> {
   const parsed = parseSharedText(share.text ?? "");
   const url = share.webUrl ?? parsed.url;
   if (url) {
-    const result = await saveFromUrl(restaurantRepository, url, undefined, options);
+    const result = await saveFromUrl(restaurantRepository, url);
     // 新規保存のときだけ、共有テキストから拾えた店名・住所で仮名/空欄を上書きする。
     if (result.isNew && (parsed.name || parsed.address)) {
       const updated = await restaurantRepository.update(result.restaurant.id, {

@@ -1,7 +1,7 @@
 import type { RatingRangeCriteria } from "@/domain/models";
 
 /**
- * 評価レンジ条件(行きたい度/お気に入り度/個人的評価の下限・上限)の共通処理。
+ * 評価レンジ条件(行きたい度/個人的評価の下限・上限)の共通処理。
  * 決定モードの候補条件(CandidateFilter)と探すタブの検索条件(RestaurantSearchCriteria)で共有する。
  * 値は0..5で両端を含む。未指定の側は制限なし。
  */
@@ -9,7 +9,6 @@ import type { RatingRangeCriteria } from "@/domain/models";
 /** 正準化・表示で使う順序。criteriaKeyはキーの挿入順に依存するため変えないこと。 */
 const RATING_RANGE_ENTRIES = [
   { label: "行きたい度", minKey: "desireLevelMin", maxKey: "desireLevelMax" },
-  { label: "お気に入り度", minKey: "favoriteLevelMin", maxKey: "favoriteLevelMax" },
   { label: "個人的評価", minKey: "personalRatingMin", maxKey: "personalRatingMax" },
 ] as const;
 

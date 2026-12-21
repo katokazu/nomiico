@@ -29,6 +29,7 @@ export function normalizeCriteria(criteria: RestaurantSearchCriteria): Restauran
     normalized.excludeVisited = true;
   }
   if (criteria.hallOfFameOnly) normalized.hallOfFameOnly = true;
+  if (criteria.favoriteOnly) normalized.favoriteOnly = true;
   copyRatingRanges(criteria, normalized);
   return normalized;
 }
@@ -78,6 +79,7 @@ export function describeCriteria(
   if (normalized.excludeVisited) parts.push("訪問済みを除く");
   if (normalized.visitedOnly) parts.push("訪問済みのみ");
   if (normalized.hallOfFameOnly) parts.push("殿堂入り");
+  if (normalized.favoriteOnly) parts.push("お気に入り");
   describeRatingRanges(normalized, parts);
   return parts.length > 0 ? parts.join(" / ") : "条件なし";
 }

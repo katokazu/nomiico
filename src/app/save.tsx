@@ -32,14 +32,6 @@ export default function SaveCompleteScreen() {
         // 共有元のファイルは一時領域のことが多く、後で消えると表示できなくなるため、
         // 登録に使う先頭の画像だけアプリ領域へコピーしてから保存する。
         files: intent.files?.length ? [{ path: await persistImage(intent.files[0].path) }] : null,
-      }, {
-        onOgpUpdated: (restaurant) => {
-          setResult((prev) =>
-            prev && prev.restaurant.id === restaurant.id ? { ...prev, restaurant } : prev,
-          );
-          queryClient.invalidateQueries({ queryKey: ["restaurants"] });
-          queryClient.invalidateQueries({ queryKey: ["restaurant", restaurant.id] });
-        },
       }),
     onSuccess: (data) => {
       setResult(data);

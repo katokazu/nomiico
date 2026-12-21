@@ -4,7 +4,6 @@ import type { Ionicons } from "@expo/vector-icons";
 /**
  * タグのアイコン/色のプリセットカタログ。
  * アイコンは自由入力をやめ、Ionicons20種からの選択制にする(色を自由に付けられるため)。
- * 旧データ(絵文字等の自由文字列)はTagChip側でテキスト表示にフォールバックする。
  */
 
 export type TagIconName = ComponentProps<typeof Ionicons>["name"];
@@ -47,7 +46,7 @@ export const TAG_COLOR_OPTIONS = [
 
 export const DEFAULT_TAG_COLOR = "#3B82F6";
 
-/** DBのicon文字列がIoniconsプリセットか判定する(falseなら旧データの絵文字等)。 */
+/** DBのicon文字列がIoniconsプリセットか判定する。 */
 export function isTagIconName(icon: string | undefined): icon is TagIconName {
   return !!icon && (TAG_ICON_OPTIONS as string[]).includes(icon);
 }

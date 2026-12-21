@@ -481,7 +481,6 @@ const SORT_LABELS: Record<RestaurantSearchSortKey, string> = {
   createdAt: "登録日時",
   updatedAt: "更新日時",
   desireLevel: "行きたい度",
-  favoriteLevel: "お気に入り度",
   personalRating: "個人的評価",
   budget: "予算",
   lastVisitedAt: "最終訪問日",
@@ -682,6 +681,13 @@ function buildDetailChips(
       key: "hallOfFame",
       label: "殿堂入りのみ",
       onRemove: () => remove({ hallOfFameOnly: undefined }),
+    });
+  }
+  if (criteria.favoriteOnly) {
+    chips.push({
+      key: "favoriteOnly",
+      label: "お気に入りのみ",
+      onRemove: () => remove({ favoriteOnly: undefined }),
     });
   }
   return chips;

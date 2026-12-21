@@ -164,7 +164,7 @@ export class SqliteRestaurantRepository implements RestaurantRepository {
     if ("priceRange" in patch) values.priceRange = patch.priceRange ?? null;
     if ("memo" in patch) values.memo = patch.memo ?? null;
     if (patch.desireLevel !== undefined) values.desireLevel = patch.desireLevel;
-    if (patch.favoriteLevel !== undefined) values.favoriteLevel = patch.favoriteLevel;
+    if (patch.favorite !== undefined) values.favorite = patch.favorite ? 1 : 0;
     if (patch.personalRating !== undefined) values.personalRating = patch.personalRating;
     // 殿堂入りは決定モード共通フィルタの条件そのもの(＝決定品質の中核)なので
     // 登録数に無料上限を設けない (docs/specs/pro-features.md #無料のまま)。
@@ -303,6 +303,9 @@ export class SqliteRestaurantRepository implements RestaurantRepository {
     if (criteria.hallOfFameOnly) {
       conditions.push(eq(restaurants.hallOfFame, 1));
     }
+    if (criteria.favoriteOnly) {
+      conditions.push(eq(restaurants.favorite, 1));
+    }
     conditions.push(...buildRatingRangeConditions(criteria));
 
     const rows = await this.db
@@ -353,6 +356,9 @@ export class SqliteRestaurantRepository implements RestaurantRepository {
     if (filter.hallOfFame) {
       conditions.push(eq(restaurants.hallOfFame, 1));
     }
+    if (filter.favoriteOnly) {
+      conditions.push(eq(restaurants.favorite, 1));
+    }
     if (filter.areaIds && filter.areaIds.length > 0) {
       const ids = await this.restaurantIdsWithAnyArea(filter.areaIds);
       if (ids.length === 0) return null;
@@ -388,7 +394,7 @@ export class SqliteRestaurantRepository implements RestaurantRepository {
 
 /**
  * 評価レンジ(0..5、両端含む)の条件。決定モードの候補抽出と探すタブの検索で共有する。
- * 0は未評価(favorite/rating=0)も含むため、下限0は呼び出し側で未指定として渡ってくる。
+ * 0は未評価(personal_rating=0)も含むため、下限0は呼び出し側で未指定として渡ってくる。
  */
 function buildRatingRangeConditions(criteria: RatingRangeCriteria): SQL[] {
   const conditions: SQL[] = [];
@@ -397,12 +403,6 @@ function buildRatingRangeConditions(criteria: RatingRangeCriteria): SQL[] {
   }
   if (criteria.desireLevelMax !== undefined) {
     conditions.push(lte(restaurants.desireLevel, criteria.desireLevelMax));
-  }
-  if (criteria.favoriteLevelMin !== undefined) {
-    conditions.push(gte(restaurants.favoriteLevel, criteria.favoriteLevelMin));
-  }
-  if (criteria.favoriteLevelMax !== undefined) {
-    conditions.push(lte(restaurants.favoriteLevel, criteria.favoriteLevelMax));
   }
   if (criteria.personalRatingMin !== undefined) {
     conditions.push(gte(restaurants.personalRating, criteria.personalRatingMin));
@@ -426,8 +426,6 @@ function buildSearchOrderBy(sort?: RestaurantSearchSort): SQL[] {
       return [direction(restaurants.createdAt)];
     case "desireLevel":
       return [direction(restaurants.desireLevel), desc(restaurants.updatedAt)];
-    case "favoriteLevel":
-      return [direction(restaurants.favoriteLevel), desc(restaurants.updatedAt)];
     case "personalRating":
       return [direction(restaurants.personalRating), desc(restaurants.updatedAt)];
     case "budget":
@@ -452,7 +450,7 @@ function buildDecisionPrefilterOrderBy(): SQL[] {
   return [
     desc(restaurants.hallOfFame),
     desc(restaurants.desireLevel),
-    desc(restaurants.favoriteLevel),
+    desc(restaurants.favorite),
     desc(restaurants.personalRating),
     // 未提案(NULL)を先にし、提案済みは古いものから戻す。
     sql`${restaurants.lastSuggestedAt} IS NOT NULL`,

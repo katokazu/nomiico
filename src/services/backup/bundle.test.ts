@@ -23,7 +23,7 @@ function sampleBundle(): BackupBundle {
         areas: [],
         tags: [],
         desireLevel: 3,
-        favoriteLevel: 0,
+        favorite: false,
         personalRating: 0,
         hallOfFame: false,
         visited: false,

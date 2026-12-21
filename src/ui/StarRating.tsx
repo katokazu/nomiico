@@ -8,19 +8,18 @@ interface StarRatingProps {
   onChange?: (value: number) => void; // 省略時は表示のみ
   size?: number;
   allowClear?: boolean; // trueなら現在値をもう一度タップで0(未評価)へ戻せる
-  symbol?: "star" | "heart" | "walk"; // 個人的評価=star、お気に入り度=heart、行きたい度=walk
+  symbol?: "star" | "walk"; // 個人的評価=star、行きたい度=walk
 }
 
-// 文字グリフ(★/♥)はフォントによって塗りつぶし/白抜きで字幅・字高が変わるため、
+// 文字グリフ(★)はフォントによって塗りつぶし/白抜きで字幅・字高が変わるため、
 // 大きさが一定なIoniconsで描画する。常に5個並べ、値の分だけ塗りつぶす。
 // 色はテーマで変わるためトークン名で持ち、描画時にcolorsから解決する。
 const SYMBOLS = {
   star: { on: "star", off: "star-outline", onColorKey: "star" },
-  heart: { on: "heart", off: "heart-outline", onColorKey: "heart" },
   walk: { on: "walk", off: "walk-outline", onColorKey: "walk" },
 } as const;
 
-/** 行きたい度(walk)/お気に入り度(♥)/個人的評価(★)の表示/変更 (docs/specs/save-flow.md #保存完了画面, #手動登録編集フォーム)。 */
+/** 行きたい度(walk)/個人的評価(★)の表示/変更 (docs/specs/save-flow.md #保存完了画面, #手動登録編集フォーム)。 */
 export function StarRating({
   value,
   onChange,

@@ -25,7 +25,7 @@ function makeRestaurant(overrides: Partial<Restaurant> & { id: string }): Restau
     name: `店-${overrides.id}`,
     sourceType: "manual",
     desireLevel: 3,
-    favoriteLevel: 0,
+    favorite: false,
     personalRating: 0,
     hallOfFame: false,
     visited: false,

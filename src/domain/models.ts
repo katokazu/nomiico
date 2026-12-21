@@ -22,21 +22,18 @@ export type SessionStatus = "active" | "completed" | "cancelled";
 export type SwipeResult = "kept" | "rejected" | "pending";
 export type Revisit = "yes" | "meh" | "no"; // また行きたい / うーん / もういい
 export type NotifPermission = "unasked" | "granted" | "denied" | "deferred";
-export type TagCategory = "situation" | "atmosphere" | "feature" | "food" | "season" | "custom";
+export type TagCategory = "situation" | "custom"; // situation=シーン(プリセット)、custom=ユーザー作成
 
 export interface Tag {
   id: string;
   name: string;
   category: TagCategory;
-  icon?: string; // Ioniconsのアイコン名(プリセット選択)。旧データは絵文字等の自由文字列
+  icon?: string; // Ioniconsのアイコン名(プリセット選択)
   color?: string; // 表示色(HEX)。プリセットパレットから選択
   isSystem: boolean;
 }
 
-/**
- * ジャンルマスタ。restaurants.genreは名前文字列のまま保持し、
- * アイコン/色の見た目はこのマスタを名前で引いて解決する(旧データは名前のみで成立)。
- */
+/** ジャンルマスタ。店舗とは restaurant_genres で多対多に結ぶ。 */
 export interface Genre {
   id: string;
   name: string;
@@ -64,10 +61,10 @@ export interface Restaurant {
   thumbnailUrl?: string;
   nearestStation?: string;
   address?: string;
-  priceRange?: string; // 固定選択の上限値文字列(domain/priceRange.ts)。旧データは自由文字列
+  priceRange?: string; // 固定選択の上限値文字列(domain/priceRange.ts)。取り込みデータは自由文字列もありうる
   memo?: string; // 店舗メモ(訪問記録のメモとは別。行く前に見返す自由記述)
   desireLevel: number; // 1..5
-  favoriteLevel: number; // 0..5 (0=未評価。行った後の「お気に入り度」)
+  favorite: boolean; // お気に入り(好きな店。殿堂入りとは独立)
   personalRating: number; // 0..5 (0=未評価。星マークの「個人的評価」)
   hallOfFame: boolean; // 殿堂入り
   visited: boolean;
@@ -128,8 +125,6 @@ export interface CandidateQueryOptions {
 export interface RatingRangeCriteria {
   desireLevelMin?: number;
   desireLevelMax?: number;
-  favoriteLevelMin?: number;
-  favoriteLevelMax?: number;
   personalRatingMin?: number;
   personalRatingMax?: number;
 }
@@ -144,6 +139,7 @@ export interface CandidateFilter extends RatingRangeCriteria {
   excludeVisited?: boolean; // trueで訪問済みを除外。既定はすべて含む
   visitedOnly?: boolean; // trueで訪問済みのみ。excludeVisitedとは排他
   hallOfFame?: boolean; // trueで殿堂入りのみ。訪問済み除外は適用しない
+  favoriteOnly?: boolean; // trueでお気に入りのみ
 }
 
 /**
@@ -159,6 +155,7 @@ export interface RestaurantSearchCriteria extends RatingRangeCriteria {
   excludeVisited?: boolean;
   visitedOnly?: boolean;
   hallOfFameOnly?: boolean;
+  favoriteOnly?: boolean;
 }
 
 /** 探すタブのソートキー。budgetはprice_rangeの数値解釈、日付系はISO文字列比較。 */
@@ -166,7 +163,6 @@ export type RestaurantSearchSortKey =
   | "createdAt"
   | "updatedAt"
   | "desireLevel"
-  | "favoriteLevel"
   | "personalRating"
   | "budget"
   | "lastVisitedAt";

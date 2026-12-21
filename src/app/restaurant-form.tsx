@@ -27,7 +27,7 @@ import { ImagePickerField } from "@/ui/ImagePickerField";
 import { StarRating } from "@/ui/StarRating";
 import { TagChip } from "@/ui/TagChip";
 import { TagSelector, type CreateTagDraft } from "@/ui/TagSelector";
-import { ToggleBadge } from "@/ui/ToggleBadge";
+import { RestaurantStatusToggles } from "@/ui/RestaurantStatusToggles";
 import { colors, radii, themedStyles } from "@/ui/theme";
 
 /**
@@ -96,10 +96,10 @@ function RestaurantFormBody({
     initial?.thumbnailUrl ?? draftThumbnailUrl,
   );
   const [desireLevel, setDesireLevel] = useState(initial?.desireLevel ?? 3);
-  const [favoriteLevel, setFavoriteLevel] = useState(initial?.favoriteLevel ?? 0);
   const [personalRating, setPersonalRating] = useState(initial?.personalRating ?? 0);
   const [hallOfFame, setHallOfFame] = useState(initial?.hallOfFame ?? false);
   const [visited, setVisited] = useState(initial?.visited ?? false);
+  const [favorite, setFavorite] = useState(initial?.favorite ?? false);
   const [memo, setMemo] = useState(initial?.memo ?? "");
   const [selectedGenreIds, setSelectedGenreIds] = useState(
     () => initial?.genres.map((g) => g.id) ?? [],
@@ -202,7 +202,7 @@ function RestaurantFormBody({
         sourceType: draftSourceType,
         thumbnailUrl,
         desireLevel,
-        favoriteLevel,
+        favorite,
         personalRating,
         hallOfFame,
         visited,
@@ -381,38 +381,20 @@ function RestaurantFormBody({
 
         <View style={styles.field}>
           <Text style={styles.label}>
-            お気に入り度 <Text style={styles.optional}>行った後の評価。同じハートをタップで解除</Text>
-          </Text>
-          <StarRating value={favoriteLevel} onChange={setFavoriteLevel} allowClear symbol="heart" />
-        </View>
-
-        <View style={styles.field}>
-          <Text style={styles.label}>
             個人的評価 <Text style={styles.optional}>自分にとっての総合点。同じ星をタップで解除</Text>
           </Text>
           <StarRating value={personalRating} onChange={setPersonalRating} allowClear />
         </View>
 
         <View style={styles.field}>
-          <View style={styles.toggleRow}>
-            <ToggleBadge
-              icon="trophy"
-              label="殿堂入り"
-              active={hallOfFame}
-              activeColor="#FFC93C"
-              activeFgColor="#7A5200"
-              activeBorderColor="#E8B004"
-              activeGradient={colors.goldGradient}
-              onPress={() => setHallOfFame((current) => !current)}
-            />
-            <ToggleBadge
-              icon="checkmark-circle"
-              label="訪問済み"
-              active={visited}
-              activeColor={colors.success}
-              onPress={() => setVisited((current) => !current)}
-            />
-          </View>
+          <RestaurantStatusToggles
+            value={{ hallOfFame, favorite, visited }}
+            onToggle={(key) => {
+              if (key === "hallOfFame") setHallOfFame((current) => !current);
+              if (key === "favorite") setFavorite((current) => !current);
+              if (key === "visited") setVisited((current) => !current);
+            }}
+          />
         </View>
 
         <View style={styles.field}>
@@ -595,7 +577,6 @@ const styles = themedStyles((c) =>
     chipOn: { backgroundColor: c.primary, borderColor: c.primary },
     chipLabel: { fontSize: 13, color: c.body },
     chipLabelOn: { color: c.onPrimary, fontWeight: "600" },
-    toggleRow: { flexDirection: "row", gap: 12, justifyContent: "center" },
     hint: { fontSize: 12, color: c.faint, lineHeight: 18 },
     deleteLink: {
       flexDirection: "row",
