@@ -304,6 +304,14 @@ CSV 一括取り込みの単位（[csv-import](../specs/csv-import.md)）。Undo
 
 [../domain-models/decision-session.md](../domain-models/decision-session.md) を参照してください。
 
+## 画像パス
+
+- `restaurants.thumbnail_url` と `visits.photo_uri` のうちアプリ領域（`documentDirectory/images/`）の画像は、
+  相対パス `images/<file>` で保存する。読み出し時（`mappers.ts` 等）に現在の `documentDirectory` を前に付ける
+  （`src/data/sqlite/imagePath.ts`）。iOS は再インストール・復元でアプリ領域の絶対パスが変わるため。
+- アプリ領域外の URI（リモート URL 等）はそのまま保存する。
+- 詳細は [../architecture/data-backup.md](../architecture/data-backup.md)。
+
 ## 未決事項
 
 - 最寄駅からの所要（モックの「徒歩6分」）を別カラムにするか、`nearest_station` 文字列に内包するか（[home-and-decision-ux](../specs/home-and-decision-ux.md) 未決事項）。MVP は座標を持たないため計算ではなく保存時の静的値。当面は `nearest_station` に内包し、別カラム化は需要を見て判断。

@@ -13,6 +13,7 @@ import type { db as Database } from "./client";
 import { toRestaurantsWithTags } from "./mappers";
 import { getOwnerId, type OwnerIdProvider } from "./ownerId";
 import { areas, genres, restaurantAreas, restaurantGenres, restaurants, visits } from "./schema";
+import { resolveImagePath } from "./imagePath";
 
 /**
  * 振り返り・統計ダッシュボードの集計 (docs/specs/stats-dashboard.md #データ要件)。
@@ -181,7 +182,7 @@ export class SqliteStatsRepository implements StatsRepository {
         visitId: row.visitId,
         restaurantId: row.restaurantId,
         restaurantName: row.restaurantName,
-        photoUri: row.photoUri,
+        photoUri: resolveImagePath(row.photoUri) ?? row.photoUri,
         visitedAt: row.visitedAt,
         hallOfFame: row.hallOfFame === 1,
       }));

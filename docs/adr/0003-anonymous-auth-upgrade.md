@@ -13,6 +13,8 @@ Accepted (2026-06-29)
 **初回起動時に端末ローカルの匿名ユーザーを自動生成し、ログインなしで全機能を使えるようにする。アカウント連携（メール / OAuth）は後から任意で行える昇格パスとして設計する。**
 
 - 初回起動で `owner_id`（UUID v4）を生成し、`app_user` テーブルと安全なストレージ（`expo-secure-store`）に保存する。
+  SecureStore が空で `app_user` が既にある（DB だけが OS バックアップから復元された）場合は、その ID を引き継ぐ
+  （[data-backup.md](../architecture/data-backup.md)）。
 - すべてのユーザーデータはこの `owner_id` に紐づける（[ADR 0002](0002-local-first-with-sync-seam.md)）。
 - リモート導入時は Supabase の匿名サインインを使い、同じ思想を維持したままメール / OAuth へリンクできるようにする。昇格時はローカル `owner_id` をリモート ID にマッピングして同期する。
 

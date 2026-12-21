@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 
 import { localSqliteRepository } from "@/data/sqlite";
+import { persistImage } from "@/services/media/persistImage";
 import { promptNotificationPermissionAfterSave } from "@/services/notifications/runtime";
 import { saveFromShareIntent, type SaveFromUrlResult } from "@/services/saveService";
 import { Button } from "@/ui/Button";
@@ -23,12 +24,14 @@ export default function SaveCompleteScreen() {
   const [result, setResult] = useState<SaveFromUrlResult | null>(null);
 
   const saveMutation = useMutation({
-    mutationFn: (intent: ShareIntent) =>
+    mutationFn: async (intent: ShareIntent) =>
       saveFromShareIntent(localSqliteRepository.restaurants, {
         type: intent.type,
         webUrl: intent.webUrl,
         text: intent.text,
-        files: intent.files?.map((file) => ({ path: file.path })) ?? null,
+        // 共有元のファイルは一時領域のことが多く、後で消えると表示できなくなるため、
+        // 登録に使う先頭の画像だけアプリ領域へコピーしてから保存する。
+        files: intent.files?.length ? [{ path: await persistImage(intent.files[0].path) }] : null,
       }, {
         onOgpUpdated: (restaurant) => {
           setResult((prev) =>

@@ -26,6 +26,7 @@ import {
 } from "./schema";
 import { withTransaction } from "./transaction";
 import { newId, nowIso } from "./util";
+import { toStoredImagePath } from "./imagePath";
 
 const CHUNK_SIZE = 100;
 
@@ -239,7 +240,9 @@ export class SqliteImportRepository implements ImportRepository {
         }
         const id = newId();
         // 登録画像はフルバックアップに同梱したローカル画像を展開先へ復元する。
-        const thumbnailUrl = r.thumbnailImage ? resolveImage(r.thumbnailImage) : undefined;
+        const thumbnailUrl = r.thumbnailImage
+          ? toStoredImagePath(resolveImage(r.thumbnailImage))
+          : undefined;
         toInsert.push({
           id,
           ownerId,
@@ -294,7 +297,7 @@ export class SqliteImportRepository implements ImportRepository {
         memo: v.memo,
         companion: v.companion,
         revisit: v.revisit,
-        photoUri: v.photoImage ? resolveImage(v.photoImage) : undefined,
+        photoUri: v.photoImage ? toStoredImagePath(resolveImage(v.photoImage)) : undefined,
         createdAt: v.createdAt ?? now,
       });
     }

@@ -14,6 +14,7 @@ import { loadDecisionSession, toVisit } from "./mappers";
 import { getOwnerId, type OwnerIdProvider } from "./ownerId";
 import { decisionSessions, restaurants, visits } from "./schema";
 import { newId, nowIso } from "./util";
+import { toStoredImagePath } from "./imagePath";
 
 /** docs/database/schema.md `visits`。 */
 export class SqliteVisitRepository implements VisitRepository {
@@ -38,7 +39,7 @@ export class SqliteVisitRepository implements VisitRepository {
         memo: input.memo,
         companion: input.companion,
         revisit: input.revisit,
-        photoUri: input.photoUri,
+        photoUri: toStoredImagePath(input.photoUri),
         createdAt: nowIso(),
       })
       .returning();
@@ -131,7 +132,7 @@ export class SqliteVisitRepository implements VisitRepository {
     if ("memo" in patch) values.memo = patch.memo ?? null;
     if ("companion" in patch) values.companion = patch.companion ?? null;
     if ("revisit" in patch) values.revisit = patch.revisit ?? null;
-    if ("photoUri" in patch) values.photoUri = patch.photoUri ?? null;
+    if ("photoUri" in patch) values.photoUri = toStoredImagePath(patch.photoUri) ?? null;
     if (patch.visitedAt !== undefined) values.visitedAt = patch.visitedAt;
 
     await this.db.update(visits).set(values).where(and(eq(visits.id, id), eq(visits.ownerId, ownerId)));

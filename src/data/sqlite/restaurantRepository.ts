@@ -36,6 +36,7 @@ import {
 } from "./schema";
 import { toRestaurant, toRestaurantsWithTags, toRestaurantWithTags } from "./mappers";
 import { newId, nowIso } from "./util";
+import { toStoredImagePath } from "./imagePath";
 
 /**
  * Drizzle + expo-sqlite実装 (docs/database/schema.md `restaurants`)。
@@ -61,7 +62,7 @@ export class SqliteRestaurantRepository implements RestaurantRepository {
         sourceUrl: input.sourceUrl,
         sourceType: input.sourceType,
         normalizedUrl: safeNormalizeUrl(input.sourceUrl),
-        thumbnailUrl: input.thumbnailUrl,
+        thumbnailUrl: toStoredImagePath(input.thumbnailUrl),
         desireLevel: input.desireLevel ?? 3,
         createdAt: now,
         updatedAt: now,
@@ -157,7 +158,7 @@ export class SqliteRestaurantRepository implements RestaurantRepository {
     }
     // 任意メタ(画像/住所/予算)はキーが渡されたら値で上書きし、undefinedならNULLへ
     // 戻す。編集フォームで「削除/未選択に戻す」を成立させるため(lastSuggestedAtと同じ規約)。
-    if ("thumbnailUrl" in patch) values.thumbnailUrl = patch.thumbnailUrl ?? null;
+    if ("thumbnailUrl" in patch) values.thumbnailUrl = toStoredImagePath(patch.thumbnailUrl) ?? null;
     if (patch.nearestStation !== undefined) values.nearestStation = patch.nearestStation;
     if ("address" in patch) values.address = patch.address ?? null;
     if ("priceRange" in patch) values.priceRange = patch.priceRange ?? null;

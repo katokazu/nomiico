@@ -25,6 +25,7 @@ import {
   userSettings,
   visits,
 } from "./schema";
+import { resolveImagePath } from "./imagePath";
 
 /**
  * DB行(snake_case) ↔ ドメイン型(camelCase)の変換 (docs/standards/coding.md #命名)。
@@ -84,7 +85,7 @@ export function toRestaurant(
     extraUrls: row.extraUrls ? (JSON.parse(row.extraUrls) as string[]) : undefined,
     sourceType: row.sourceType as Restaurant["sourceType"],
     normalizedUrl: row.normalizedUrl ?? undefined,
-    thumbnailUrl: row.thumbnailUrl ?? undefined,
+    thumbnailUrl: resolveImagePath(row.thumbnailUrl ?? undefined),
     nearestStation: row.nearestStation ?? undefined,
     address: row.address ?? undefined,
     priceRange: row.priceRange ?? undefined,
@@ -216,7 +217,7 @@ export function toVisit(row: VisitRow): Visit {
     memo: row.memo ?? undefined,
     companion: row.companion ?? undefined,
     revisit: (row.revisit as Visit["revisit"]) ?? undefined,
-    photoUri: row.photoUri ?? undefined,
+    photoUri: resolveImagePath(row.photoUri ?? undefined),
     createdAt: row.createdAt,
   };
 }

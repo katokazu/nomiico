@@ -21,10 +21,12 @@ function safeExt(uri: string): string {
  */
 export async function persistImage(uri: string): Promise<string> {
   if (uri.startsWith(IMAGE_DIR)) return uri;
+  // 共有シート受信のファイルは "file://" の無い素のパスで来ることがある。
+  const source = uri.startsWith("/") ? `file://${uri}` : uri;
   try {
     await FileSystem.makeDirectoryAsync(IMAGE_DIR, { intermediates: true });
     const dest = `${IMAGE_DIR}${Crypto.randomUUID()}.${safeExt(uri)}`;
-    await FileSystem.copyAsync({ from: uri, to: dest });
+    await FileSystem.copyAsync({ from: source, to: dest });
     return dest;
   } catch {
     return uri;

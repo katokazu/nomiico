@@ -80,7 +80,9 @@ DB / Repository 層（Drizzle マイグレーション、`LocalSqliteRepository`
 軽量CSV`importBackup`とフルバックアップ`importFullBackup`を自動判別、「Google Takeoutから追加」
 ＝`importBatch`。形式不一致はダイアログ案内）と書き出し（軽量CSV`exportRestaurantsToCsv`は無料、
 画像base64同梱のフルバックアップ`exportFullBackup`＝`src/services/backup/`は Pro）がある。書き出し⇔復元は往復可能。
-画像は `src/services/media/persistImage.ts` で永続領域へコピーしてから保存する。Pro 課金の土台
+画像は `src/services/media/persistImage.ts` で永続領域へコピーしてから保存し（共有シートの画像も同様）、
+DB には相対パス `images/<file>` で持つ。OS バックアップ（Android の対象に DB と画像を含める
+`plugins/withAndroidBackupRules.js`）と owner_id の引き継ぎは [docs/architecture/data-backup.md](docs/architecture/data-backup.md)。Pro 課金の土台
 （`user_settings.pro_entitlement` キャッシュ＋`src/services/entitlement/`＋タグ/ジャンル/エリアの
 作成上限ゲート。殿堂入りと店舗数に上限はない）は実装済みで、課金基盤（RevenueCat）は未接続（設定「Pro（テスト）」トグルで有効化して検証）。
 振り返り・統計ダッシュボード（`src/app/stats.tsx`＋`StatsRepository`。サマリー／眠っている行きたい／
