@@ -44,13 +44,43 @@ export async function syncProEntitlement(deps: ProSyncDeps): Promise<ProSyncResu
   return { isPro: fetched, verified: true, changed: fetched !== cached };
 }
 
+/** pickProPackage が見る、パッケージの最小限の形(RevenueCat の PurchasesPackage と互換)。 */
+export type ProPackageLike = {
+  packageType: string;
+  product: { productCategory: string | null; productType: string };
+};
+
 /**
- * 現在の Offering から Pro の買い切りパッケージを選ぶ。RevenueCat で「Lifetime」型に
- * 置いたものを優先し、無ければ先頭のパッケージを使う。どちらも無ければ null。
+ * 現在の Offering から Pro の買い切りパッケージを選ぶ。
+ * ペイウォールは「買い切り・毎月の支払いなし」と表示するため、RevenueCat で Lifetime 型に置かれ、
+ * かつ商品がサブスクリプションでないものだけを採る。条件に合わなければ null を返し、
+ * 購入ボタンを出さない(設定ミスで月額商品を買い切りとして売らないため。先頭の商品へは落とさない)。
  */
-export function pickProPackage<P>(
-  offering: { lifetime: P | null; availablePackages: P[] } | null | undefined,
+export function pickProPackage<P extends ProPackageLike>(
+  offering: { lifetime: P | null } | null | undefined,
 ): P | null {
-  if (!offering) return null;
-  return offering.lifetime ?? offering.availablePackages[0] ?? null;
+  const pkg = offering?.lifetime;
+  if (!pkg || pkg.packageType !== "LIFETIME") return null;
+  if (pkg.product.productCategory !== "NON_SUBSCRIPTION") return null;
+  // Apple の非更新サブスクリプションやプリペイドも NON_SUBSCRIPTION 側に入りうるため、型でも弾く。
+  const allowedTypes = ["NON_CONSUMABLE", "CONSUMABLE", "UNKNOWN"];
+  if (!allowedTypes.includes(pkg.product.productType)) return null;
+  return pkg;
+}
+
+/**
+ * 購入後に Pro が実際に付与されたかを確かめる。購入結果の customerInfo に Pro が無くても、
+ * 反映の遅れに備えて一度だけストアへ問い合わせ直す。購入の成立と権限の付与を区別し、
+ * 「支払い済みなのに Pro になっていない」状態を成功として扱わないためのもの。
+ */
+export async function confirmProAfterPurchase(
+  isProInPurchaseResult: boolean,
+  refetchIsPro: () => Promise<boolean>,
+): Promise<boolean> {
+  if (isProInPurchaseResult) return true;
+  try {
+    return await refetchIsPro();
+  } catch {
+    return false;
+  }
 }

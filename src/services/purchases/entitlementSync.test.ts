@@ -1,4 +1,9 @@
-import { hasActiveEntitlement, pickProPackage, syncProEntitlement } from "./entitlementSync";
+import {
+  confirmProAfterPurchase,
+  hasActiveEntitlement,
+  pickProPackage,
+  syncProEntitlement,
+} from "./entitlementSync";
 
 function deps(cached: boolean, fetchIsPro: () => Promise<boolean>) {
   const writes: boolean[] = [];
@@ -59,16 +64,59 @@ describe("syncProEntitlement", () => {
 });
 
 describe("pickProPackage", () => {
-  it("prefers the lifetime package", () => {
-    expect(pickProPackage({ lifetime: "life", availablePackages: ["other", "life"] })).toBe("life");
+  function pkg(
+    packageType: string,
+    productCategory: string | null,
+    productType: string,
+  ): { packageType: string; product: { productCategory: string | null; productType: string } } {
+    return { packageType, product: { productCategory, productType } };
+  }
+
+  it("takes a lifetime non-subscription package", () => {
+    const lifetime = pkg("LIFETIME", "NON_SUBSCRIPTION", "NON_CONSUMABLE");
+    expect(pickProPackage({ lifetime })).toBe(lifetime);
   });
 
-  it("falls back to the first available package", () => {
-    expect(pickProPackage({ lifetime: null, availablePackages: ["a", "b"] })).toBe("a");
-  });
-
-  it("returns null when there is no offering or package", () => {
+  it("never falls back to another package when lifetime is missing", () => {
+    expect(pickProPackage({ lifetime: null })).toBeNull();
     expect(pickProPackage(null)).toBeNull();
-    expect(pickProPackage({ lifetime: null, availablePackages: [] })).toBeNull();
+  });
+
+  it("rejects a subscription placed in the lifetime slot", () => {
+    expect(
+      pickProPackage({ lifetime: pkg("LIFETIME", "SUBSCRIPTION", "AUTO_RENEWABLE_SUBSCRIPTION") }),
+    ).toBeNull();
+    expect(
+      pickProPackage({
+        lifetime: pkg("LIFETIME", "NON_SUBSCRIPTION", "NON_RENEWABLE_SUBSCRIPTION"),
+      }),
+    ).toBeNull();
+  });
+
+  it("rejects a package that is not of lifetime type", () => {
+    expect(
+      pickProPackage({ lifetime: pkg("MONTHLY", "NON_SUBSCRIPTION", "NON_CONSUMABLE") }),
+    ).toBeNull();
+  });
+});
+
+describe("confirmProAfterPurchase", () => {
+  it("trusts the purchase result when it already grants pro", async () => {
+    const refetch = jest.fn(async () => false);
+    await expect(confirmProAfterPurchase(true, refetch)).resolves.toBe(true);
+    expect(refetch).not.toHaveBeenCalled();
+  });
+
+  it("asks the store again when the purchase result lacks pro", async () => {
+    await expect(confirmProAfterPurchase(false, async () => true)).resolves.toBe(true);
+    await expect(confirmProAfterPurchase(false, async () => false)).resolves.toBe(false);
+  });
+
+  it("treats an unreachable store as not granted", async () => {
+    await expect(
+      confirmProAfterPurchase(false, async () => {
+        throw new Error("offline");
+      }),
+    ).resolves.toBe(false);
   });
 });

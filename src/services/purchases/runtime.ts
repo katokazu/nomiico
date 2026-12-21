@@ -4,7 +4,7 @@ import { AppState } from "react-native";
 
 import { localSqliteRepository } from "@/data/sqlite";
 
-import { syncProEntitlement, type ProSyncResult } from "./entitlementSync";
+import { confirmProAfterPurchase, syncProEntitlement, type ProSyncResult } from "./entitlementSync";
 import {
   configurePurchases,
   fetchIsPro,
@@ -46,17 +46,30 @@ export async function restoreAndSync(queryClient: QueryClient): Promise<boolean>
   return isPro;
 }
 
-/** ペイウォールの購入ボタン。購入できたらキャッシュへ即反映する。 */
+/**
+ * ペイウォールの購入ボタンの結果。
+ * - granted: 購入でき、Pro も付与された
+ * - not_granted: 支払いは成立したが Pro の付与を確認できない(RevenueCat の設定ミスや反映遅れ)
+ * - cancelled: ユーザーが購入をやめた
+ */
+export type ProPurchaseResult = "granted" | "not_granted" | "cancelled";
+
+/** ペイウォールの購入ボタン。購入の成立と Pro の付与を分けて確かめ、キャッシュへ反映する。 */
 export async function purchaseProAndSync(
   queryClient: QueryClient,
   offer: ProOffer,
-): Promise<PurchaseOutcome> {
-  const { outcome, isPro } = await purchasePro(offer);
-  if (outcome === "purchased") {
-    await writeCachedPro(isPro);
+): Promise<ProPurchaseResult> {
+  const { outcome, isPro }: { outcome: PurchaseOutcome; isPro: boolean } =
+    await purchasePro(offer);
+  if (outcome === "cancelled") return "cancelled";
+  const granted = await confirmProAfterPurchase(isPro, fetchIsPro);
+  // 付与を確認できたときだけ Pro にする。確認できないときはキャッシュを書き換えない
+  // (起動・復帰時の同期か「購入を復元」で正しい状態に追いつかせる)。
+  if (granted) {
+    await writeCachedPro(true);
     await queryClient.invalidateQueries({ queryKey: ["settings"] });
   }
-  return outcome;
+  return granted ? "granted" : "not_granted";
 }
 
 /** ルートレイアウトで DB 準備完了後に一度だけ有効化する。 */

@@ -70,8 +70,20 @@ export default function ProScreen() {
       if (!offerQuery.data) throw new Error("no offer");
       return purchaseProAndSync(queryClient, offerQuery.data);
     },
-    onSuccess: (outcome) => {
-      if (outcome !== "purchased") return;
+    onSuccess: (result) => {
+      if (result === "cancelled") return;
+      if (result === "not_granted") {
+        // 支払いは成立しているのに Pro が付いていない。成功とは言わず、復元と問い合わせを案内する。
+        Alert.alert(
+          "Pro の反映を確認できませんでした",
+          "購入は完了しています。少し時間をおいて「購入を復元」を押してください。それでも Pro にならない場合は、設定の「ご意見・ご要望」からお知らせください。",
+          [
+            { text: "閉じる", style: "cancel" },
+            { text: "購入を復元", onPress: () => restore.mutate() },
+          ],
+        );
+        return;
+      }
       Alert.alert("Pro になりました", "ありがとうございます！すべての Pro 機能が使えます。", [
         { text: "OK", onPress: () => router.back() },
       ]);
