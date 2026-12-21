@@ -1,11 +1,12 @@
 # Windows での Android ローカルビルド
 
-Windows 環境で Android 実機にネイティブビルドをインストールして確認するための、開発マシン側のセットアップ手順と既知の問題への対処法。`android/` は Continuous Native Generation（CNG）方式で `.gitignore` 対象のため、このドキュメントが唯一の手順書になる。
+Windows 環境で Android 実機またはエミュレータにネイティブビルドをインストールして確認するための、開発マシン側のセットアップ手順と既知の問題への対処法。`android/` は Continuous Native Generation（CNG）方式で `.gitignore` 対象のため、このドキュメントが唯一の手順書になる。
 
 ## 前提
 
 - Android Studio がインストール済み（Android SDK と JBR（バンドル JDK）を利用する）
 - Android SDK に `platform-tools` / `platforms`（`compileSdk` 以上）/ `build-tools` / NDK が導入済み
+- エミュレータを使う場合は x86_64 のシステムイメージ（[エミュレータで動かす](#エミュレータで動かす)）
 - 実機を使う場合は USB デバッグを有効化した Android 端末（[docs/architecture/tech-stack.md](tech-stack.md) の通り MVP はネイティブビルド必須。Expo Go では Share Extension 等が動かない）
 
 ## 1. 環境変数
@@ -64,6 +65,29 @@ adb shell am start -n com.katokazu.nomiico/.MainActivity
 ```
 
 `npm run android` で `android:prepare` の後に `npx expo run:android` を実行し、ビルド→インストール→起動を一括で行える。`expo start --android` は Expo Go 起動のみでネイティブモジュールを含むフルビルドにはならないので使わない。
+
+### エミュレータで動かす
+
+実機が無くても Android Studio のエミュレータ（AVD）で確認できる。共有シート受信・ローカル通知・SQLite・画像選択はエミュレータでも動く（カメラは仮想カメラ）。
+
+1. Android Studio の Device Manager で **x86_64** のシステムイメージの AVD を作る（例: `Pixel_3a_API_34_extension_level_7_x86_64`）。
+2. エミュレータを起動する。GPU（Vulkan）周りで起動直後に落ちる環境があるため、ソフトウェアレンダリングを指定する。
+
+   ```powershell
+   & "$env:ANDROID_HOME\emulator\emulator.exe" -list-avds
+   & "$env:ANDROID_HOME\emulator\emulator.exe" -avd Pixel_3a_API_34_extension_level_7_x86_64 -gpu swiftshader_indirect
+   ```
+
+   `-gpu` 指定なしで `emu-crash-*.db` 関連のエラーを出して終了コード 21 で落ちる場合がこの症状。
+3. `adb devices -l` で `emulator-5554  device` と見えたら（起動完了は `adb shell getprop sys.boot_completed` が `1`）、`npm run android` でビルド→インストール→起動する。接続中のエミュレータの ABI（x86_64）向けにビルドされる。初回ビルドは 10 分超かかる（2 回目以降は差分のみ）。
+4. JS だけの変更なら再ビルド不要。`npx expo start` で Metro を起動し、インストール済みのアプリから接続する。ネイティブ依存・`app.json` のプラグイン設定を変えたときは `npm run android` をやり直す。
+
+注意:
+
+- 上記「3. ビルド手順」の `-PreactNativeArchitectures=arm64-v8a` は実機向け。この APK は x86_64 エミュレータにはインストールできない。手動ビルドするなら `-PreactNativeArchitectures=x86_64` を指定する。
+- `CI=1` を付けて実行すると Metro が非対話モードになり、ホットリロードが無効になる。開発中は付けない。
+- 起動直後の `adb exec-out screencap` は描画前で真っ黒になることがある。数秒待って撮り直す。
+- iOS シミュレータは Windows では動かない。iOS の確認は EAS Build の開発ビルドを実機に入れるか Mac を使う。
 
 ## 4. 既知の問題: ninja の "manifest still dirty" ループ（Windows 固有）
 
