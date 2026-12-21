@@ -35,11 +35,6 @@ const BENEFITS = [
     title: "写真ごとフルバックアップ",
     body: "登録した写真も含めて書き出し、機種変更のときにそのまま戻せます。",
   },
-  {
-    icon: "sparkles-outline",
-    title: "これから増える Pro 機能も",
-    body: "今後追加する Pro 機能も、追加料金なしで使えます。",
-  },
 ] as const;
 
 /**
@@ -124,7 +119,7 @@ export default function ProScreen() {
           <Ionicons name="star" size={28} color={colors.onPrimary} />
         </View>
         <Text style={styles.title}>nomiico Pro</Text>
-        <Text style={styles.subtitle}>買い切り。一度の購入でずっと使えます。</Text>
+        <Text style={styles.subtitle}>買い切り。一度の購入で、Pro の機能をずっと使えます。</Text>
       </View>
 
       <View style={styles.benefits}>
