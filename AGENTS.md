@@ -92,6 +92,9 @@ DB には相対パス `images/<file>` で持つ。OS バックアップ（Androi
 振り返り・統計ダッシュボード（`src/app/stats.tsx`＋`StatsRepository`。サマリー／眠っている行きたい／
 訪問の推移／よく行く傾向／思い出ハイライトの5セクション。サマリーのみ無料、以降はProゲート。
 入口は記録タブヘッダーのグラフアイコンと設定「振り返り（統計）」）は実装済み。
+年間振り返り（`src/app/annual-review.tsx`＋純粋関数`buildAnnualReview`＝`src/domain/annualReview.ts`。
+年の切り替え、まとめは無料・眠っていたのに行けたお店/一番通ったお店/あゆみ/ジャンル・エリア/写真と
+シェア画像＝`react-native-view-shot`は Pro。入口は振り返り画面の最上部、docs/specs/annual-review.md）は実装済み。
 リサーフェシング通知（`src/domain/resurfacingPlan.ts` の候補選定/通知枠＋`src/services/resurfacing.ts` の
 `scheduleReminders`＋`src/services/notifications/`。起動・フォアグラウンド復帰で直近N件を入れ替え、
 発火済みは `user_settings.resurfacing_plan` から次回起動時に `last_suggested_at` へ反映、タップで店舗詳細へ、

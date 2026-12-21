@@ -1,6 +1,7 @@
-import { and, asc, desc, eq, gte, isNotNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, lt, min, sql } from "drizzle-orm";
 
 import type { StatsRepository } from "@/data/repository";
+import { reviewYearsSince, type AnnualReviewSource } from "@/domain/annualReview";
 import type {
   LabelVisitCount,
   MemoryHighlight,
@@ -186,6 +187,126 @@ export class SqliteStatsRepository implements StatsRepository {
         visitedAt: row.visitedAt,
         hallOfFame: row.hallOfFame === 1,
       }));
+  }
+  async listReviewYears(): Promise<number[]> {
+    const ownerId = await this.ownerId();
+    const [saved] = await this.db
+      .select({ earliest: min(restaurants.createdAt) })
+      .from(restaurants)
+      .where(and(eq(restaurants.ownerId, ownerId), eq(restaurants.archived, 0)));
+    const [visited] = await this.db
+      .select({ earliest: min(visits.visitedAt) })
+      .from(visits)
+      .innerJoin(restaurants, eq(visits.restaurantId, restaurants.id))
+      .where(and(eq(visits.ownerId, ownerId), eq(restaurants.archived, 0)));
+    const candidates = [saved?.earliest, visited?.earliest].filter(
+      (value): value is string => !!value,
+    );
+    const earliest = candidates.length > 0 ? candidates.sort()[0] : null;
+    return reviewYearsSince(earliest, new Date());
+  }
+
+  async getAnnualReviewSource(year: number, topLabelsLimit: number): Promise<AnnualReviewSource> {
+    const ownerId = await this.ownerId();
+    // 年の区切りはローカル時刻。境界をUTCのISO文字列に直して比較する(月別集計と同じ方式)。
+    const start = new Date(year, 0, 1).toISOString();
+    const end = new Date(year + 1, 0, 1).toISOString();
+    const inYear = and(
+      eq(visits.ownerId, ownerId),
+      eq(restaurants.archived, 0),
+      gte(visits.visitedAt, start),
+      lt(visits.visitedAt, end),
+    );
+
+    const visitRows = await this.db
+      .select({
+        visitId: visits.id,
+        restaurantId: restaurants.id,
+        restaurantName: restaurants.name,
+        restaurantCreatedAt: restaurants.createdAt,
+        visitedAt: visits.visitedAt,
+        photoUri: visits.photoUri,
+      })
+      .from(visits)
+      .innerJoin(restaurants, eq(visits.restaurantId, restaurants.id))
+      .where(inYear);
+
+    const restaurantIds = [...new Set(visitRows.map((row) => row.restaurantId))];
+    const firstVisitRows =
+      restaurantIds.length === 0
+        ? []
+        : await this.db
+            .select({ restaurantId: visits.restaurantId, firstAt: min(visits.visitedAt) })
+            .from(visits)
+            .where(and(eq(visits.ownerId, ownerId), inArray(visits.restaurantId, restaurantIds)))
+            .groupBy(visits.restaurantId);
+    const firstVisitAtByRestaurant: Record<string, string> = {};
+    for (const row of firstVisitRows) {
+      if (row.firstAt) firstVisitAtByRestaurant[row.restaurantId] = row.firstAt;
+    }
+
+    const [saved] = await this.db
+      .select({ c: sql<number>`count(*)` })
+      .from(restaurants)
+      .where(
+        and(
+          eq(restaurants.ownerId, ownerId),
+          eq(restaurants.archived, 0),
+          gte(restaurants.createdAt, start),
+          lt(restaurants.createdAt, end),
+        ),
+      );
+
+    const topGenres = await this.db
+      .select({
+        id: genres.id,
+        name: genres.name,
+        icon: genres.icon,
+        color: genres.color,
+        count: sql<number>`count(*)`,
+      })
+      .from(visits)
+      .innerJoin(restaurants, eq(visits.restaurantId, restaurants.id))
+      .innerJoin(restaurantGenres, eq(restaurantGenres.restaurantId, restaurants.id))
+      .innerJoin(genres, eq(restaurantGenres.genreId, genres.id))
+      .where(inYear)
+      .groupBy(genres.id)
+      .orderBy(desc(sql`count(*)`), asc(genres.name))
+      .limit(topLabelsLimit);
+
+    const topAreas = await this.db
+      .select({
+        id: areas.id,
+        name: areas.name,
+        icon: areas.icon,
+        color: areas.color,
+        count: sql<number>`count(*)`,
+      })
+      .from(visits)
+      .innerJoin(restaurants, eq(visits.restaurantId, restaurants.id))
+      .innerJoin(restaurantAreas, eq(restaurantAreas.restaurantId, restaurants.id))
+      .innerJoin(areas, eq(restaurantAreas.areaId, areas.id))
+      .where(inYear)
+      .groupBy(areas.id)
+      .orderBy(desc(sql`count(*)`), asc(areas.name))
+      .limit(topLabelsLimit);
+
+    return {
+      year,
+      visits: visitRows.map((row) => ({
+        visitId: row.visitId,
+        restaurantId: row.restaurantId,
+        restaurantName: row.restaurantName,
+        restaurantCreatedAt: row.restaurantCreatedAt,
+        visitedAt: row.visitedAt,
+        // 空文字は写真なしとして扱う(思い出ハイライトと同じ)。
+        photoUri: row.photoUri ? (resolveImagePath(row.photoUri) ?? row.photoUri) : undefined,
+      })),
+      firstVisitAtByRestaurant,
+      newSavedCount: Number(saved?.c ?? 0),
+      topGenres: topGenres.map(toLabelVisitCount),
+      topAreas: topAreas.map(toLabelVisitCount),
+    };
   }
 }
 

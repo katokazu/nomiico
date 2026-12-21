@@ -1,3 +1,4 @@
+import type { AnnualReviewSource } from "@/domain/annualReview";
 import type { ScheduledReminder } from "@/domain/resurfacingPlan";
 import type { BackupBundle } from "@/services/backup/bundle";
 
@@ -184,6 +185,13 @@ export interface StatsRepository {
   listTopAreas(limit: number): Promise<LabelVisitCount[]>;
   /** 思い出ハイライト: 写真付きの訪問を新しい順に。 */
   listMemoryHighlights(limit: number): Promise<MemoryHighlight[]>;
+  /**
+   * 年間振り返りで選べる年(最初の保存・訪問があった年から今年まで)を新しい順に
+   * (docs/specs/annual-review.md)。
+   */
+  listReviewYears(): Promise<number[]>;
+  /** ある年(ローカル時刻)の年間振り返りの元データ。指標の組み立ては buildAnnualReview。 */
+  getAnnualReviewSource(year: number, topLabelsLimit: number): Promise<AnnualReviewSource>;
 }
 
 export interface SettingsRepository {

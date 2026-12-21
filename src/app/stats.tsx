@@ -17,8 +17,8 @@ import type {
   Restaurant,
   StatsSummary,
 } from "@/domain/models";
-import { showProUpsell, type ProUpsellReason } from "@/services/entitlement/upsell";
 import { Button } from "@/ui/Button";
+import { ProSection } from "@/ui/ProSection";
 import { RestaurantImage } from "@/ui/RestaurantImage";
 import { StarRating } from "@/ui/StarRating";
 import { cardSurface, colors, hofSurface, themedStyles } from "@/ui/theme";
@@ -90,6 +90,8 @@ export default function StatsScreen() {
 
   return (
     <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.container}>
+      <AnnualReviewEntry />
+
       <SummarySection summary={data.summary} />
 
       <ProSection
@@ -132,6 +134,27 @@ export default function StatsScreen() {
         <HighlightSection highlights={data.highlights} />
       </ProSection>
     </ScrollView>
+  );
+}
+
+/** 年間振り返りへの入口 (docs/specs/annual-review.md #UXフロー)。 */
+function AnnualReviewEntry() {
+  const now = new Date();
+  // 1月中は前年を振り返る使い方が多いので、入口の文言も前年に合わせる(画面側の既定年と同じ規則)。
+  const year = now.getMonth() === 0 ? now.getFullYear() - 1 : now.getFullYear();
+  return (
+    <Pressable
+      style={styles.annualEntry}
+      onPress={() => router.push("/annual-review" as never)}
+      accessibilityRole="button"
+    >
+      <Ionicons name="calendar-outline" size={22} color={colors.primary} />
+      <View style={styles.annualEntryText}>
+        <Text style={styles.annualEntryTitle}>{year}年の振り返り</Text>
+        <Text style={styles.annualEntryBody}>1年ぶんの「行った」をまとめて見返す</Text>
+      </View>
+      <Ionicons name="chevron-forward" size={18} color={colors.faint} />
+    </Pressable>
   );
 }
 
@@ -354,57 +377,6 @@ function FirstVisitEmpty() {
   );
 }
 
-/**
- * Proゲート付きセクション。未購入でも中身は薄く見せ(価値のプレビュー)、
- * 操作だけを塞いでロック訴求を重ねる。購入するとそのまま実データが使える。
- */
-function ProSection({
-  title,
-  icon,
-  isPro,
-  upsellReason,
-  children,
-}: {
-  title: string;
-  icon: React.ComponentProps<typeof Ionicons>["name"];
-  isPro: boolean;
-  upsellReason: ProUpsellReason;
-  children: React.ReactNode;
-}) {
-  return (
-    <View style={styles.section}>
-      <View style={styles.sectionHead}>
-        <Ionicons name={icon} size={18} color={colors.primary} />
-        <Text style={styles.sectionTitle}>{title}</Text>
-        {!isPro && (
-          <View style={styles.proBadge}>
-            <Ionicons name="star" size={11} color={colors.onPrimary} />
-            <Text style={styles.proBadgeText}>Pro</Text>
-          </View>
-        )}
-      </View>
-      {isPro ? (
-        children
-      ) : (
-        <View style={styles.locked}>
-          <View style={styles.lockedBody} pointerEvents="none">
-            {children}
-          </View>
-          <Pressable
-            style={styles.lockOverlay}
-            onPress={() => showProUpsell(upsellReason)}
-          >
-            <View style={styles.lockPill}>
-              <Ionicons name="lock-closed" size={14} color={colors.primary} />
-              <Text style={styles.lockText}>Pro で見る</Text>
-            </View>
-          </Pressable>
-        </View>
-      )}
-    </View>
-  );
-}
-
 function daysSince(iso: string): number {
   const diff = Date.now() - new Date(iso).getTime();
   return Math.max(0, Math.floor(diff / 86_400_000));
@@ -428,6 +400,20 @@ const styles = themedStyles((c) =>
     emptyBody: { fontSize: 14, color: c.sub, lineHeight: 21, textAlign: "center" },
 
     section: { gap: 12 },
+    annualEntry: {
+      ...cardSurface(c),
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+      borderRadius: 14,
+      borderColor: c.primaryBorder,
+      backgroundColor: c.primarySoft,
+      paddingHorizontal: 16,
+      paddingVertical: 14,
+    },
+    annualEntryText: { flex: 1, gap: 2 },
+    annualEntryTitle: { fontSize: 16, fontWeight: "800", color: c.ink },
+    annualEntryBody: { fontSize: 12, color: c.sub },
     sectionHead: { flexDirection: "row", alignItems: "center", gap: 8 },
     sectionTitle: { fontSize: 16, fontWeight: "800", color: c.ink, flex: 1 },
     sectionEmpty: { fontSize: 13, color: c.sub, lineHeight: 20 },
@@ -501,41 +487,5 @@ const styles = themedStyles((c) =>
     highlightName: { fontSize: 11, color: c.sub, fontWeight: "600" },
 
     firstVisit: { gap: 12 },
-
-    proBadge: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 3,
-      backgroundColor: c.primary,
-      borderRadius: 8,
-      paddingHorizontal: 7,
-      paddingVertical: 3,
-    },
-    proBadgeText: { fontSize: 11, fontWeight: "800", color: c.onPrimary },
-    // 中身が1行の空状態(眠っている行きたい・思い出ハイライト)だと、重ねた「Pro で見る」の
-    // ピルより低くなってはみ出し・切れが起きるため、ピルが収まる高さを確保して中身を縦中央に置く。
-    locked: { minHeight: 72, justifyContent: "center" },
-    lockedBody: { opacity: 0.25 },
-    lockOverlay: {
-      position: "absolute",
-      top: 0,
-      right: 0,
-      bottom: 0,
-      left: 0,
-      alignItems: "center",
-      justifyContent: "center",
-    },
-    lockPill: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 6,
-      backgroundColor: c.surface,
-      borderWidth: 1.5,
-      borderColor: c.primaryBorder,
-      borderRadius: 999,
-      paddingHorizontal: 14,
-      paddingVertical: 8,
-    },
-    lockText: { fontSize: 13, fontWeight: "800", color: c.primary },
   }),
 );

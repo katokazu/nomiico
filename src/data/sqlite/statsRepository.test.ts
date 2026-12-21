@@ -2,7 +2,9 @@ import { SqliteAreaRepository } from "./areaRepository";
 import { SqliteGenreRepository } from "./genreRepository";
 import { SqliteRestaurantRepository } from "./restaurantRepository";
 import { SqliteStatsRepository } from "./statsRepository";
+import { restaurants as restaurantsTable } from "./schema";
 import { createTestDb, seedTestOwner, TEST_OWNER_ID } from "./testDb";
+import { eq } from "drizzle-orm";
 import { SqliteVisitRepository } from "./visitRepository";
 import type { db as Database } from "./client";
 
@@ -233,6 +235,74 @@ describe("SqliteStatsRepository", () => {
       const all = await stats.listMemoryHighlights(10);
       expect(all).toHaveLength(2);
       expect(all.every((h) => h.restaurantName === "残す店")).toBe(true);
+    });
+  });
+
+  describe("annual review", () => {
+    /** ローカル時刻の日付を UTC ISO へ(年の境界をローカルで扱う前提に合わせる)。 */
+    function local(year: number, month: number, day: number): string {
+      return new Date(year, month - 1, day, 12).toISOString();
+    }
+
+    it("collects only visits inside the local year and excludes archived restaurants", async () => {
+      const { db, restaurants, visits, genres, stats } = await makeRepos();
+      const a = await restaurants.create({ name: "A", sourceType: "manual" });
+      const archived = await restaurants.create({ name: "しまった店", sourceType: "manual" });
+      await db
+        .update(restaurantsTable)
+        .set({ createdAt: local(2024, 1, 1) })
+        .where(eq(restaurantsTable.id, a.id));
+      const ramen = await genres.createGenre("ラーメン");
+      await genres.setRestaurantGenres(a.id, [ramen.id]);
+
+      await visits.addVisit({ restaurantId: a.id, visitedAt: local(2025, 12, 31) });
+      await visits.addVisit({ restaurantId: a.id, visitedAt: local(2026, 1, 1) });
+      await visits.addVisit({ restaurantId: a.id, visitedAt: local(2026, 6, 1) });
+      await visits.addVisit({ restaurantId: archived.id, visitedAt: local(2026, 6, 1) });
+      await restaurants.setArchived(archived.id, true);
+
+      const source = await stats.getAnnualReviewSource(2026, 3);
+      expect(source.visits.map((v) => v.visitedAt).sort()).toEqual([
+        local(2026, 1, 1),
+        local(2026, 6, 1),
+      ]);
+      // 初訪問は年をまたいだ前年の記録になる。
+      expect(source.firstVisitAtByRestaurant[a.id]).toBe(local(2025, 12, 31));
+      expect(source.topGenres).toEqual([
+        expect.objectContaining({ name: "ラーメン", count: 2 }),
+      ]);
+    });
+
+    it("counts restaurants newly saved in the year", async () => {
+      const { db, restaurants, stats } = await makeRepos();
+      const old = await restaurants.create({ name: "去年", sourceType: "manual" });
+      await db
+        .update(restaurantsTable)
+        .set({ createdAt: local(2025, 5, 1) })
+        .where(eq(restaurantsTable.id, old.id));
+      const fresh = await restaurants.create({ name: "今年", sourceType: "manual" });
+      await db
+        .update(restaurantsTable)
+        .set({ createdAt: local(2026, 5, 1) })
+        .where(eq(restaurantsTable.id, fresh.id));
+
+      const source = await stats.getAnnualReviewSource(2026, 3);
+      expect(source.newSavedCount).toBe(1);
+      expect(source.visits).toEqual([]);
+    });
+
+    it("lists years from the earliest save or visit", async () => {
+      const { db, restaurants, stats } = await makeRepos();
+      const old = await restaurants.create({ name: "古い", sourceType: "manual" });
+      await db
+        .update(restaurantsTable)
+        .set({ createdAt: local(2024, 3, 1) })
+        .where(eq(restaurantsTable.id, old.id));
+
+      const years = await stats.listReviewYears();
+      const thisYear = new Date().getFullYear();
+      expect(years[0]).toBe(thisYear);
+      expect(years[years.length - 1]).toBe(2024);
     });
   });
 });

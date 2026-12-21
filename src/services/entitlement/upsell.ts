@@ -15,6 +15,8 @@ export const PRO_UPSELL_REASONS = {
   stats_trend: "「よく行く傾向」は Pro の機能です。よく行くジャンルとエリアの偏りが見えます。",
   stats_highlights:
     "「思い出ハイライト」は Pro の機能です。行ったお店の写真を、思い出として並べて見返せます。",
+  annual_review:
+    "年間振り返りの詳細は Pro の機能です。眠っていたのに行けたお店や一番通ったお店を見返し、画像にしてシェアできます。",
   full_backup:
     "フルバックアップは Pro の機能です。写真なしの「軽量CSV」は無料でお使いいただけます。",
 } as const;

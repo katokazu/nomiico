@@ -15,6 +15,7 @@
 - [csv-import.md](csv-import.md): CSV 一括取り込み（MVP 直後の初期拡張）
 - [pro-features.md](pro-features.md): Pro機能の無料/有料の線引き
 - [stats-dashboard.md](stats-dashboard.md): 振り返り・統計ダッシュボード（Pro）
+- [annual-review.md](annual-review.md): 年間振り返り（Pro。シェア画像つき）
 - [lists.md](lists.md): リスト分け＝アプリ全体を切り替える文脈（Pro、未実装）
 
 ## 新しい仕様のテンプレート

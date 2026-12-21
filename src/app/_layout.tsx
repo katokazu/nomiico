@@ -103,6 +103,10 @@ function AppStack() {
         <Stack.Screen name="organize" options={{ headerShown: true, title: "ラベルの整理" }} />
         <Stack.Screen name="stats" options={{ headerShown: true, title: "振り返り" }} />
         <Stack.Screen
+          name="annual-review"
+          options={{ headerShown: true, title: "年間振り返り" }}
+        />
+        <Stack.Screen
           name="data-io"
           options={{ headerShown: true, title: "取り込み・書き出し" }}
         />
