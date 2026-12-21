@@ -64,6 +64,7 @@ export default function RestaurantDetailScreen() {
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: ["restaurants"] });
     queryClient.invalidateQueries({ queryKey: ["visits"] });
+    queryClient.invalidateQueries({ queryKey: ["viewHistory"] });
   };
 
   // 評価・状態のワンタップ変更。画面は即座に書き換え、失敗したら取り直す。
@@ -78,8 +79,10 @@ export default function RestaurantDetailScreen() {
     },
     onSuccess: (updated) => {
       queryClient.setQueryData(["restaurants", id], updated);
+      // 店舗のキャッシュは ["restaurants", ...] に統一している(編集フォームも同じキー)。
       queryClient.invalidateQueries({ queryKey: ["restaurants"] });
-      queryClient.invalidateQueries({ queryKey: ["restaurant", id] });
+      // 閲覧履歴の行も殿堂入り/お気に入り/訪問済みのアイコンを表示するため取り直す。
+      queryClient.invalidateQueries({ queryKey: ["viewHistory"] });
       queryClient.invalidateQueries({ queryKey: ["stats"] });
     },
     onError: () => {

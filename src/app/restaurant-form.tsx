@@ -44,13 +44,17 @@ export default function RestaurantFormScreen() {
     sourceType?: string;
   }>();
 
+  // 店舗詳細・プレビューと同じキーで持つ(詳細でのワンタップ変更が同じキャッシュに入る)。
+  // フォームはこの値を初期値に一度だけ使うため、古いキャッシュで初期化しないよう
+  // マウント後に取り直した値が来るまで待つ(古い値で保存すると詳細での変更が巻き戻る)。
   const existingQuery = useQuery({
-    queryKey: ["restaurant", id],
+    queryKey: ["restaurants", id],
     queryFn: () => localSqliteRepository.restaurants.findById(id as string),
     enabled: !!id,
+    refetchOnMount: "always",
   });
 
-  if (id && existingQuery.isLoading) {
+  if (id && !existingQuery.isFetchedAfterMount) {
     return (
       <View style={styles.loading}>
         <ActivityIndicator />
@@ -226,9 +230,8 @@ function RestaurantFormBody({
       queryClient.invalidateQueries({ queryKey: ["tags"] });
       queryClient.invalidateQueries({ queryKey: ["genres"] });
       queryClient.invalidateQueries({ queryKey: ["areas"] });
-      if (restaurant) {
-        queryClient.invalidateQueries({ queryKey: ["restaurant", restaurant.id] });
-      }
+      // 閲覧履歴の行も店名・状態を表示するため取り直す。
+      queryClient.invalidateQueries({ queryKey: ["viewHistory"] });
       router.back();
       if (!id) {
         // 新規保存できた後にだけ、文脈付きで通知許可を尋ねる(docs/specs/resurfacing.md)。

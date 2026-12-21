@@ -110,7 +110,6 @@ export function useResurfacingRuntime(ready: boolean, queryClient: QueryClient):
           return;
         }
         void queryClient.invalidateQueries({ queryKey: ["restaurants"] });
-        void queryClient.invalidateQueries({ queryKey: ["restaurant", result.restaurantId] });
         if (result.kind === "open") {
           // 一覧を経由せず、その店の詳細(下部の「ここにする」から決定)へ直接入る。
           router.push({ pathname: "/restaurant/[id]", params: { id: result.restaurantId } });
