@@ -11,6 +11,7 @@ import { useResurfacingRuntime } from "@/services/notifications/runtime";
 import { NotificationPermissionSheet } from "@/ui/NotificationPermissionSheet";
 import { loadPersistedThemeMode, ThemeProvider } from "@/ui/ThemeContext";
 import { colors } from "@/ui/theme";
+import { useTodayWidgetSync } from "@/widgets/useTodayWidgetSync";
 
 const queryClient = new QueryClient();
 
@@ -40,6 +41,7 @@ function RootLayoutNav() {
   const { hasShareIntent } = useShareIntentContext();
   useResurfacingRuntime(state === "ready", queryClient);
   usePurchasesRuntime(state === "ready", queryClient);
+  useTodayWidgetSync(state === "ready", queryClient);
 
   useEffect(() => {
     Promise.all([bootstrapDatabase(), loadPersistedThemeMode()])

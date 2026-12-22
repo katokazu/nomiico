@@ -1,6 +1,6 @@
 {
   "name": "nomiico",
-  "main": "expo-router/entry",
+  "main": "index.js",
   "version": "0.1.0",
   "private": true,
   "scripts": {
@@ -36,6 +36,7 @@
     "expo-system-ui": "~56.0.5",
     "react": "19.2.3",
     "react-native": "0.85.3",
+    "react-native-android-widget": "^0.26.1",
     "react-native-gesture-handler": "~2.31.1",
     "react-native-purchases": "^12.4.0",
     "react-native-reanimated": "4.3.1",

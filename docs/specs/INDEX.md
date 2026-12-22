@@ -17,6 +17,7 @@
 - [stats-dashboard.md](stats-dashboard.md): 振り返り・統計ダッシュボード（Pro）
 - [annual-review.md](annual-review.md): 年間振り返り（Pro。シェア画像つき）
 - [lists.md](lists.md): リスト分け＝アプリ全体を切り替える文脈（Pro、実装済み）
+- [widget.md](widget.md): ホーム画面ウィジェット（今日の一店、Pro、Android のみ実装済み）
 
 ## 新しい仕様のテンプレート
 

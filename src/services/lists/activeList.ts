@@ -3,6 +3,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { localSqliteRepository } from "@/data/sqlite";
 import type { RestaurantList } from "@/domain/models";
 import { rescheduleReminders } from "@/services/notifications/runtime";
+import { requestTodayWidgetUpdate } from "@/widgets/requestUpdate";
 
 /**
  * いま選んでいるリストを切り替える (docs/specs/lists.md #切り替え)。
@@ -16,6 +17,8 @@ export async function switchActiveList(
   await localSqliteRepository.lists.setActiveListId(listId);
   await queryClient.invalidateQueries();
   void rescheduleReminders();
+  // ホーム画面ウィジェットの今日の一店もリストで変わる(docs/specs/widget.md #更新タイミング)。
+  requestTodayWidgetUpdate();
 }
 
 /**

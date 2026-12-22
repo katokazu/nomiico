@@ -4,6 +4,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import {
   ActivityIndicator,
   Alert,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -18,12 +19,26 @@ import { purchaseProAndSync, restoreAndSync } from "@/services/purchases/runtime
 import { Button } from "@/ui/Button";
 import { colors, themedStyles } from "@/ui/theme";
 
-/** Pro で使えるようになる機能。実装済みのものだけを並べる (docs/specs/pro-features.md)。 */
-const BENEFITS = [
+/**
+ * Pro で使えるようになる機能。実装済みのものだけを並べる (docs/specs/pro-features.md)。
+ * androidOnly はいまの OS で使えない特典を出さないため(ウィジェットは Android 先行、ADR 0012)。
+ */
+const ALL_BENEFITS: readonly {
+  icon: keyof typeof Ionicons.glyphMap;
+  title: string;
+  body: string;
+  androidOnly?: boolean;
+}[] = [
   {
     icon: "albums-outline",
     title: "リスト分け",
     body: "「京都旅行」「会社近く」のようなリストを作り、切り替えるだけで今日の一店や決定モードの候補をその場所の店に絞れます。",
+  },
+  {
+    icon: "today-outline",
+    title: "ホーム画面ウィジェット",
+    body: "アプリを開かなくても、今日の一店がホーム画面に出ます。",
+    androidOnly: true,
   },
   {
     icon: "stats-chart-outline",
@@ -40,7 +55,9 @@ const BENEFITS = [
     title: "写真ごとフルバックアップ",
     body: "登録した写真も含めて書き出し、機種変更のときにそのまま戻せます。",
   },
-] as const;
+];
+
+const BENEFITS = ALL_BENEFITS.filter((benefit) => !benefit.androidOnly || Platform.OS === "android");
 
 /**
  * Pro のペイウォール (docs/specs/pro-features.md、docs/architecture/billing.md)。

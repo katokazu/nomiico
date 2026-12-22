@@ -101,6 +101,9 @@ DB には相対パス `images/<file>` で持つ。OS バックアップ（Androi
 `switchActiveList`。今日の一店はリストごとに日次固定、新規保存・共有シート保存・Takeout取り込みは
 いまのリストへ自動追加、店舗詳細/登録フォーム/探すの「まとめてリストに追加」で出し入れ、
 整理画面`src/app/lists.tsx`。Pro、Pro でなくなっても切り替えは継続。docs/specs/lists.md）は実装済み。
+ホーム画面ウィジェット「今日の一店」（Android のみ。`react-native-android-widget`、エントリ `index.js` で
+Android のときだけ描画処理を登録、表示内容は純粋関数`buildTodayWidgetState`＝`src/domain/todayWidget.ts`で
+ホームと同じ抽選、描画/更新は `src/widgets/`。Pro、docs/specs/widget.md）は実装済み。
 リサーフェシング通知（`src/domain/resurfacingPlan.ts` の候補選定/通知枠＋`src/services/resurfacing.ts` の
 `scheduleReminders`＋`src/services/notifications/`。起動・フォアグラウンド復帰で直近N件を入れ替え、
 発火済みは `user_settings.resurfacing_plan` から次回起動時に `last_suggested_at` へ反映、タップで店舗詳細へ、
