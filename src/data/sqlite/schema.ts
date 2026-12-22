@@ -42,6 +42,9 @@ export const userSettings = sqliteTable("user_settings", {
   // ローカル通知は発火時にコードを動かせないため、次回起動時にここから発火済みを判定して
   // last_suggested_atへ反映する。
   resurfacingPlan: text("resurfacing_plan"),
+  // いま選んでいるリスト(docs/specs/lists.md)。NULL = 「すべて」。参照先が消えたら
+  // リポジトリ側で NULL として扱う(FK は張らない。ALTER TABLE で後付けするため)。
+  activeListId: text("active_list_id"),
   updatedAt: text("updated_at").notNull(),
 });
 
@@ -196,6 +199,41 @@ export const areas = sqliteTable(
     createdAt: text("created_at").notNull(),
   },
   (table) => [uniqueIndex("uq_areas_owner_name").on(table.ownerId, table.name)],
+);
+
+/** リスト(docs/specs/lists.md)。アプリ全体を切り替える文脈。ラベルと同じマスタ + 多対多。 */
+export const lists = sqliteTable(
+  "lists",
+  {
+    id: text("id").primaryKey(),
+    ownerId: text("owner_id")
+      .notNull()
+      .references(() => appUser.id),
+    name: text("name").notNull(),
+    icon: text("icon"),
+    color: text("color"),
+    sortOrder: integer("sort_order").notNull().default(0),
+    createdAt: text("created_at").notNull(),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (table) => [uniqueIndex("uq_lists_owner_name").on(table.ownerId, table.name)],
+);
+
+export const restaurantLists = sqliteTable(
+  "restaurant_lists",
+  {
+    restaurantId: text("restaurant_id")
+      .notNull()
+      .references(() => restaurants.id, { onDelete: "cascade" }),
+    listId: text("list_id")
+      .notNull()
+      .references(() => lists.id, { onDelete: "cascade" }),
+    addedAt: text("added_at").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.restaurantId, table.listId] }),
+    index("idx_restaurant_lists_list").on(table.listId),
+  ],
 );
 
 export const restaurantGenres = sqliteTable(

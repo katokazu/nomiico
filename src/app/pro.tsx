@@ -21,6 +21,11 @@ import { colors, themedStyles } from "@/ui/theme";
 /** Pro で使えるようになる機能。実装済みのものだけを並べる (docs/specs/pro-features.md)。 */
 const BENEFITS = [
   {
+    icon: "albums-outline",
+    title: "リスト分け",
+    body: "「京都旅行」「会社近く」のようなリストを作り、切り替えるだけで今日の一店や決定モードの候補をその場所の店に絞れます。",
+  },
+  {
     icon: "stats-chart-outline",
     title: "振り返りをすべて見る",
     body: "眠っている行きたい・訪問の推移・よく行く傾向・思い出ハイライトを見返せます。",

@@ -26,6 +26,7 @@ function makeRestaurant(id: string): Restaurant {
     tags: [],
     genres: [],
     areas: [],
+    lists: [],
     createdAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-01T00:00:00.000Z",
   };

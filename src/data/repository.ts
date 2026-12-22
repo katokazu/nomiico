@@ -19,6 +19,7 @@ import type {
   ParsedRow,
   RecentVisitsQuery,
   Restaurant,
+  RestaurantList,
   RestaurantSearchCriteria,
   RestaurantSearchSort,
   SavedSearch,
@@ -114,6 +115,34 @@ export interface GenreRepository {
   deleteGenre(id: string): Promise<void>;
   setRestaurantGenres(restaurantId: string, genreIds: string[]): Promise<void>;
   seedSystemGenres(): Promise<void>;
+}
+
+/**
+ * リスト(docs/specs/lists.md、docs/adr/0011-lists-as-context.md)。
+ * マスタ + 多対多に、いま選んでいるリスト(user_settings.active_list_id)を足したもの。
+ * 候補抽出・一覧・検索への絞り込みは RestaurantRepository 側で効かせる。
+ */
+export interface ListRepository {
+  /** 並び順(sort_order → 作成順)。 */
+  listLists(): Promise<RestaurantList[]>;
+  /** 各リストの店舗数(アーカイブ済みは数えない)付き。 */
+  listListsWithCounts(): Promise<(RestaurantList & { restaurantCount: number })[]>;
+  createList(name: string, icon?: string, color?: string): Promise<RestaurantList>;
+  updateList(
+    id: string,
+    patch: { name?: string; icon?: string; color?: string },
+  ): Promise<RestaurantList>;
+  /** リストを消す。所属(restaurant_lists)は CASCADE で外れ、店は消えない。選んでいたら「すべて」に戻す。 */
+  deleteList(id: string): Promise<void>;
+  /** 店舗の所属リストを置き換える。 */
+  setRestaurantLists(restaurantId: string, listIds: string[]): Promise<void>;
+  /** 店舗をリストに入れる(既に入っていれば何もしない)。 */
+  addRestaurantsToList(listId: string, restaurantIds: string[]): Promise<void>;
+  /** いま選んでいるリストの id。null = 「すべて」。消えたリストを指していたら null。 */
+  getActiveListId(): Promise<string | null>;
+  /** いま選んでいるリスト。null = 「すべて」。 */
+  getActiveList(): Promise<RestaurantList | null>;
+  setActiveListId(listId: string | null): Promise<void>;
 }
 
 /** エリアマスタ。タグ/ジャンルと同じくマスタ+多対多。 */

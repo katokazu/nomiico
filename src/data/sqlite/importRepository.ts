@@ -12,13 +12,16 @@ import {
 } from "@/services/csv/importFormat";
 
 import type { db as Database } from "./client";
+import type { ActiveListProvider } from "./listRepository";
 import { getOwnerId, type OwnerIdProvider } from "./ownerId";
 import {
   areas,
   genres,
   importBatches,
+  lists,
   restaurantAreas,
   restaurantGenres,
+  restaurantLists,
   restaurantTags,
   restaurants,
   tags,
@@ -29,6 +32,16 @@ import { newId, nowIso } from "./util";
 import { toStoredImagePath } from "./imagePath";
 
 const CHUNK_SIZE = 100;
+
+/** 復元で名前から結び直すラベル(ジャンル/エリア/タグ)とリスト。 */
+interface LabelNames {
+  genres: string[];
+  areas: string[];
+  tags: string[];
+  lists: string[];
+}
+
+type LabelMaps = Record<keyof LabelNames, Map<string, string>>;
 
 /**
  * CSV 一括取り込み (docs/specs/csv-import.md)。
@@ -41,6 +54,8 @@ export class SqliteImportRepository implements ImportRepository {
   constructor(
     private readonly db: typeof Database,
     private readonly ownerId: OwnerIdProvider = getOwnerId,
+    /** Takeout 取り込みの新しい店を入れる、いま選んでいるリスト(docs/specs/lists.md)。 */
+    private readonly activeListId: ActiveListProvider = async () => null,
   ) {}
 
   async parseCsv(fileContent: string): Promise<ParsedRow[]> {
@@ -120,7 +135,27 @@ export class SqliteImportRepository implements ImportRepository {
     }
 
     await this.insertChunked(toInsert);
-    return this.finishBatch(batchId, toInsert.length, skipped, failed);
+    // 散らばった「行きたい」を、いま選んでいるリストへまとめて入れる。
+    const addedToList = await this.addToActiveList(toInsert.map((row) => row.id), now);
+    const result = await this.finishBatch(batchId, toInsert.length, skipped, failed);
+    return addedToList ? { ...result, addedToList } : result;
+  }
+
+  private async addToActiveList(restaurantIds: string[], now: string): Promise<string | undefined> {
+    const listId = await this.activeListId();
+    if (!listId || restaurantIds.length === 0) return undefined;
+    const [list] = await this.db.select({ name: lists.name }).from(lists).where(eq(lists.id, listId));
+    if (!list) return undefined;
+    for (let i = 0; i < restaurantIds.length; i += CHUNK_SIZE) {
+      await this.db.insert(restaurantLists).values(
+        restaurantIds.slice(i, i + CHUNK_SIZE).map((restaurantId) => ({
+          restaurantId,
+          listId,
+          addedAt: now,
+        })),
+      );
+    }
+    return list.name;
   }
 
   async importBackup(rows: ParsedRow[]): Promise<ImportResult> {
@@ -218,7 +253,7 @@ export class SqliteImportRepository implements ImportRepository {
     const seenUrls = new Set<string>();
     const seenNames = new Set<string>();
     const toInsert: (typeof restaurants.$inferInsert)[] = [];
-    const links: { restaurantId: string; record: { genres: string[]; areas: string[]; tags: string[] } }[] = [];
+    const links: { restaurantId: string; record: LabelNames }[] = [];
     const refToId = new Map<string, string>();
     let skipped = 0;
     let failed = 0;
@@ -272,7 +307,12 @@ export class SqliteImportRepository implements ImportRepository {
         });
         links.push({
           restaurantId: id,
-          record: { genres: r.genres ?? [], areas: r.areas ?? [], tags: r.tags ?? [] },
+          record: {
+            genres: r.genres ?? [],
+            areas: r.areas ?? [],
+            tags: r.tags ?? [],
+            lists: r.lists ?? [],
+          },
         });
         refToId.set(r.ref, id);
       } catch {
@@ -392,31 +432,36 @@ export class SqliteImportRepository implements ImportRepository {
     return { batchId, created, skipped, failed };
   }
 
-  private async loadLabelMaps(
-    ownerId: string,
-  ): Promise<{ genres: Map<string, string>; areas: Map<string, string>; tags: Map<string, string> }> {
-    const [genreRows, areaRows, tagRows] = await Promise.all([
+  private async loadLabelMaps(ownerId: string): Promise<LabelMaps> {
+    const [genreRows, areaRows, tagRows, listRows] = await Promise.all([
       this.db.select({ id: genres.id, name: genres.name }).from(genres).where(eq(genres.ownerId, ownerId)),
       this.db.select({ id: areas.id, name: areas.name }).from(areas).where(eq(areas.ownerId, ownerId)),
       this.db.select({ id: tags.id, name: tags.name }).from(tags).where(eq(tags.ownerId, ownerId)),
+      this.db.select({ id: lists.id, name: lists.name }).from(lists).where(eq(lists.ownerId, ownerId)),
     ]);
     const toMap = (list: { id: string; name: string }[]) =>
       new Map(list.map((r) => [r.name.trim().toLocaleLowerCase(), r.id]));
-    return { genres: toMap(genreRows), areas: toMap(areaRows), tags: toMap(tagRows) };
+    return {
+      genres: toMap(genreRows),
+      areas: toMap(areaRows),
+      tags: toMap(tagRows),
+      lists: toMap(listRows),
+    };
   }
 
   /**
-   * 復元した店舗にジャンル/エリア/タグを結び直す。名前で既存を引き、無ければ新規作成する。
+   * 復元した店舗にジャンル/エリア/タグ/リストを結び直す。名前で既存を引き、無ければ新規作成する。
    */
   private async restoreLabels(
     ownerId: string,
     now: string,
-    labels: { genres: Map<string, string>; areas: Map<string, string>; tags: Map<string, string> },
-    links: { restaurantId: string; record: { genres: string[]; areas: string[]; tags: string[] } }[],
+    labels: LabelMaps,
+    links: { restaurantId: string; record: LabelNames }[],
   ): Promise<void> {
     const genreLinks: { restaurantId: string; genreId: string }[] = [];
     const areaLinks: { restaurantId: string; areaId: string }[] = [];
     const tagLinks: { restaurantId: string; tagId: string }[] = [];
+    const listLinks: { restaurantId: string; listId: string; addedAt: string }[] = [];
 
     for (const { restaurantId, record } of links) {
       for (const name of record.genres) {
@@ -439,6 +484,13 @@ export class SqliteImportRepository implements ImportRepository {
         );
         tagLinks.push({ restaurantId, tagId });
       }
+      for (const name of new Set(record.lists)) {
+        // リストは Pro 機能だが、復元ではデータを落とさない(作成数の上限も設けない)。
+        const listId = await this.ensureLabel(labels.lists, name, (id) =>
+          this.db.insert(lists).values({ id, ownerId, name, createdAt: now, updatedAt: now }),
+        );
+        listLinks.push({ restaurantId, listId, addedAt: now });
+      }
     }
 
     for (let i = 0; i < genreLinks.length; i += CHUNK_SIZE) {
@@ -449,6 +501,9 @@ export class SqliteImportRepository implements ImportRepository {
     }
     for (let i = 0; i < tagLinks.length; i += CHUNK_SIZE) {
       await this.db.insert(restaurantTags).values(tagLinks.slice(i, i + CHUNK_SIZE));
+    }
+    for (let i = 0; i < listLinks.length; i += CHUNK_SIZE) {
+      await this.db.insert(restaurantLists).values(listLinks.slice(i, i + CHUNK_SIZE));
     }
   }
 

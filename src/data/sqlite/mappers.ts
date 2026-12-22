@@ -6,6 +6,7 @@ import type {
   DecisionSession,
   Genre,
   Restaurant,
+  RestaurantList,
   Tag,
   UserSettings,
   Visit,
@@ -17,8 +18,10 @@ import {
   decisionCandidates,
   decisionSessions,
   genres,
+  lists,
   restaurantAreas,
   restaurantGenres,
+  restaurantLists,
   restaurantTags,
   restaurants,
   tags,
@@ -36,6 +39,7 @@ type RestaurantRow = typeof restaurants.$inferSelect;
 type TagRow = typeof tags.$inferSelect;
 type GenreRow = typeof genres.$inferSelect;
 type AreaRow = typeof areas.$inferSelect;
+type ListRow = typeof lists.$inferSelect;
 type VisitRow = typeof visits.$inferSelect;
 type UserSettingsRow = typeof userSettings.$inferSelect;
 type DecisionSessionRow = typeof decisionSessions.$inferSelect;
@@ -72,11 +76,21 @@ export function toArea(row: AreaRow): Area {
   };
 }
 
+export function toList(row: ListRow): RestaurantList {
+  return {
+    id: row.id,
+    name: row.name,
+    icon: row.icon ?? undefined,
+    color: row.color ?? undefined,
+  };
+}
+
 export function toRestaurant(
   row: RestaurantRow,
   restaurantTagsList: Tag[],
   restaurantGenresList: Genre[] = [],
   restaurantAreasList: Area[] = [],
+  restaurantListsList: RestaurantList[] = [],
 ): Restaurant {
   return {
     id: row.id,
@@ -99,6 +113,7 @@ export function toRestaurant(
     archived: row.archived === 1,
     genres: restaurantGenresList,
     areas: restaurantAreasList,
+    lists: restaurantListsList,
     tags: restaurantTagsList,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
@@ -170,22 +185,45 @@ export async function loadAreasByRestaurantId(
   return grouped;
 }
 
+/** restaurant_lists/listsを1クエリでまとめて引き、restaurantId毎にグループ化する(N+1回避)。 */
+export async function loadListsByRestaurantId(
+  db: typeof Database,
+  restaurantIds: string[],
+): Promise<Map<string, RestaurantList[]>> {
+  const grouped = new Map<string, RestaurantList[]>();
+  if (restaurantIds.length === 0) return grouped;
+  const rows = await db
+    .select({ restaurantId: restaurantLists.restaurantId, list: lists })
+    .from(restaurantLists)
+    .innerJoin(lists, eq(restaurantLists.listId, lists.id))
+    .where(inArray(restaurantLists.restaurantId, restaurantIds));
+  for (const row of rows) {
+    const entries = grouped.get(row.restaurantId) ?? [];
+    entries.push(toList(row.list));
+    grouped.set(row.restaurantId, entries);
+  }
+  return grouped;
+}
+
 export async function toRestaurantsWithTags(
   db: typeof Database,
   rows: RestaurantRow[],
 ): Promise<Restaurant[]> {
   const ids = rows.map((row) => row.id);
-  const [tagsByRestaurant, genresByRestaurant, areasByRestaurant] = await Promise.all([
-    loadTagsByRestaurantId(db, ids),
-    loadGenresByRestaurantId(db, ids),
-    loadAreasByRestaurantId(db, ids),
-  ]);
+  const [tagsByRestaurant, genresByRestaurant, areasByRestaurant, listsByRestaurant] =
+    await Promise.all([
+      loadTagsByRestaurantId(db, ids),
+      loadGenresByRestaurantId(db, ids),
+      loadAreasByRestaurantId(db, ids),
+      loadListsByRestaurantId(db, ids),
+    ]);
   return rows.map((row) =>
     toRestaurant(
       row,
       tagsByRestaurant.get(row.id) ?? [],
       genresByRestaurant.get(row.id) ?? [],
       areasByRestaurant.get(row.id) ?? [],
+      listsByRestaurant.get(row.id) ?? [],
     ),
   );
 }
@@ -194,16 +232,18 @@ export async function toRestaurantWithTags(
   db: typeof Database,
   row: RestaurantRow,
 ): Promise<Restaurant> {
-  const [tags, genresMap, areasMap] = await Promise.all([
+  const [tags, genresMap, areasMap, listsMap] = await Promise.all([
     loadTagsByRestaurantId(db, [row.id]),
     loadGenresByRestaurantId(db, [row.id]),
     loadAreasByRestaurantId(db, [row.id]),
+    loadListsByRestaurantId(db, [row.id]),
   ]);
   return toRestaurant(
     row,
     tags.get(row.id) ?? [],
     genresMap.get(row.id) ?? [],
     areasMap.get(row.id) ?? [],
+    listsMap.get(row.id) ?? [],
   );
 }
 

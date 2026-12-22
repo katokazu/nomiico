@@ -157,9 +157,11 @@ export default function DataIoScreen() {
 
   const exportCsvMutation = useMutation({
     mutationFn: async () => {
+      // 書き出しは常に全件(いま選んでいるリストに関係なく、docs/specs/lists.md)。
       const all = await localSqliteRepository.restaurants.list({
         includeArchived: true,
         includeVisited: true,
+        ignoreActiveList: true,
       });
       if (all.length === 0) throw new Error("empty");
       await exportRestaurantsToCsv(all);
@@ -170,7 +172,11 @@ export default function DataIoScreen() {
   const exportFullMutation = useMutation({
     mutationFn: async () => {
       const [all, visits] = await Promise.all([
-        localSqliteRepository.restaurants.list({ includeArchived: true, includeVisited: true }),
+        localSqliteRepository.restaurants.list({
+          includeArchived: true,
+          includeVisited: true,
+          ignoreActiveList: true,
+        }),
         localSqliteRepository.visits.listRecent(),
       ]);
       if (all.length === 0) throw new Error("empty");
@@ -254,6 +260,9 @@ export default function DataIoScreen() {
         <View style={styles.result}>
           <Text style={styles.resultTitle}>取り込み完了</Text>
           <Text style={styles.resultLine}>新規 {result.created} 件</Text>
+          {result.addedToList && (
+            <Text style={styles.resultLine}>「{result.addedToList}」に追加しました</Text>
+          )}
           <Text style={styles.resultLine}>重複スキップ {result.skipped} 件</Text>
           {result.failed > 0 && <Text style={styles.resultLine}>失敗 {result.failed} 件</Text>}
           <Button

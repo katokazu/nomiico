@@ -23,11 +23,13 @@ import { ValidationError, saveManual, updateManual } from "@/services/saveServic
 import { refreshVisitQueries } from "@/state/visitQueries";
 import { Button } from "@/ui/Button";
 import { ImagePickerField } from "@/ui/ImagePickerField";
+import { ListMembershipChips } from "@/ui/ListMembershipChips";
 import { StarRating } from "@/ui/StarRating";
 import { TagChip } from "@/ui/TagChip";
 import { TagSelector, type CreateTagDraft } from "@/ui/TagSelector";
 import { RestaurantStatusToggles } from "@/ui/RestaurantStatusToggles";
 import { colors, radii, themedStyles } from "@/ui/theme";
+import { useListContext } from "@/ui/useListContext";
 
 /**
  * 手動登録/編集の共通フォーム (docs/specs/home-and-decision-ux.md #手動登録編集フォーム)。
@@ -117,6 +119,14 @@ function RestaurantFormBody({
   const [selectedTagIds, setSelectedTagIds] = useState(
     () => initial?.tags.filter((tag) => tag.category !== "situation").map((tag) => tag.id) ?? [],
   );
+
+  // 所属リスト(docs/specs/lists.md #新規保存時)。null = まだ触っていない。新規は、いま選んでいる
+  // リストを初期チェックにする(読み込みが後から来ても反映されるよう、触るまでは導出値で持つ)。
+  const { lists, activeList, isPro } = useListContext();
+  const [touchedListIds, setTouchedListIds] = useState<string[] | null>(
+    initial ? initial.lists.map((list) => list.id) : null,
+  );
+  const selectedListIds = touchedListIds ?? (activeList ? [activeList.id] : []);
 
   const { data: tags } = useQuery({
     queryKey: ["tags"],
@@ -222,6 +232,11 @@ function RestaurantFormBody({
         );
         await localSqliteRepository.genres.setRestaurantGenres(saved.id, selectedGenreIds);
         await localSqliteRepository.areas.setRestaurantAreas(saved.id, selectedAreaIds);
+        // 新規はいま選んでいるリストへ自動で入れる(外していれば入れない)。
+        // 編集で所属を書き換えるのは Pro のときだけ(Pro でなくなっても既存の所属は保つ)。
+        if (!id || isPro) {
+          await localSqliteRepository.lists.setRestaurantLists(saved.id, selectedListIds);
+        }
         return localSqliteRepository.restaurants.findById(saved.id);
       });
     },
@@ -230,6 +245,7 @@ function RestaurantFormBody({
       queryClient.invalidateQueries({ queryKey: ["tags"] });
       queryClient.invalidateQueries({ queryKey: ["genres"] });
       queryClient.invalidateQueries({ queryKey: ["areas"] });
+      queryClient.invalidateQueries({ queryKey: ["lists"] });
       // 閲覧履歴の行も店名・状態を表示するため取り直す。
       queryClient.invalidateQueries({ queryKey: ["viewHistory"] });
       router.back();
@@ -508,6 +524,26 @@ function RestaurantFormBody({
             creating={createTagMutation.isPending}
           />
         </View>
+
+        {((isPro && lists.length > 0) || selectedListIds.length > 0) && (
+          <View style={styles.field}>
+            <Text style={styles.label}>
+              リスト <Text style={styles.optional}>任意・複数選択可</Text>
+            </Text>
+            <ListMembershipChips
+              lists={lists}
+              selectedIds={selectedListIds}
+              editable={isPro}
+              onToggle={(listId) =>
+                setTouchedListIds(
+                  selectedListIds.includes(listId)
+                    ? selectedListIds.filter((existing) => existing !== listId)
+                    : [...selectedListIds, listId],
+                )
+              }
+            />
+          </View>
+        )}
 
         <Text style={styles.hint}>
           エリア・ジャンル・予算は後からでもOK。まず保存して、決めるとき・行ったときに育てましょう。

@@ -95,6 +95,12 @@ DB には相対パス `images/<file>` で持つ。OS バックアップ（Androi
 年間振り返り（`src/app/annual-review.tsx`＋純粋関数`buildAnnualReview`＝`src/domain/annualReview.ts`。
 年の切り替え、まとめは無料・眠っていたのに行けたお店/一番通ったお店/あゆみ/ジャンル・エリア/写真と
 シェア画像＝`react-native-view-shot`は Pro。入口は振り返り画面の最上部、docs/specs/annual-review.md）は実装済み。
+リスト分け（`lists`/`restaurant_lists`＋`user_settings.active_list_id`、`SqliteListRepository`。
+アクティブなリストは `SqliteRestaurantRepository` の一覧/候補抽出/検索の1か所で絞り、書き出しは
+`ignoreActiveList`。ホーム・保存・探すのヘッダーにチップ＝`src/ui/ListSwitcher.tsx`、切り替えは
+`switchActiveList`。今日の一店はリストごとに日次固定、新規保存・共有シート保存・Takeout取り込みは
+いまのリストへ自動追加、店舗詳細/登録フォーム/探すの「まとめてリストに追加」で出し入れ、
+整理画面`src/app/lists.tsx`。Pro、Pro でなくなっても切り替えは継続。docs/specs/lists.md）は実装済み。
 リサーフェシング通知（`src/domain/resurfacingPlan.ts` の候補選定/通知枠＋`src/services/resurfacing.ts` の
 `scheduleReminders`＋`src/services/notifications/`。起動・フォアグラウンド復帰で直近N件を入れ替え、
 発火済みは `user_settings.resurfacing_plan` から次回起動時に `last_suggested_at` へ反映、タップで店舗詳細へ、

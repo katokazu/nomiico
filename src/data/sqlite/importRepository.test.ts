@@ -4,6 +4,7 @@ import { buildRestaurantsCsv } from "@/services/csv/exportCsv";
 import type { Restaurant } from "@/domain/models";
 
 import { SqliteImportRepository } from "./importRepository";
+import { SqliteListRepository } from "./listRepository";
 import { SqliteRestaurantRepository } from "./restaurantRepository";
 import { areas, genres, restaurants, tags } from "./schema";
 import { createTestDb, seedTestOwner, TEST_OWNER_ID } from "./testDb";
@@ -101,6 +102,7 @@ describe("SqliteImportRepository", () => {
       genres: [{ id: "g1", name: "焼鳥", isSystem: false }],
       areas: [{ id: "a1", name: "渋谷", isSystem: false }],
       tags: [{ id: "t1", name: "友人", category: "situation", isSystem: true }],
+      lists: [{ id: "l1", name: "京都旅行" }],
       createdAt: "2026-01-01T00:00:00.000Z",
       updatedAt: "2026-01-01T00:00:00.000Z",
     } as Restaurant;
@@ -121,6 +123,8 @@ describe("SqliteImportRepository", () => {
     expect(restored.genres.map((g) => g.name)).toEqual(["焼鳥"]);
     expect(restored.areas.map((a) => a.name)).toEqual(["渋谷"]);
     expect(restored.tags.map((t) => t.name)).toEqual(["友人"]);
+    // リストも名前で作り直して所属を戻す(docs/specs/lists.md #データ要件)。
+    expect(restored.lists.map((l) => l.name)).toEqual(["京都旅行"]);
 
     // ラベルマスタが名前で作成されている。
     const genreRows = await db.select().from(genres).where(eq(genres.ownerId, TEST_OWNER_ID));
@@ -150,6 +154,7 @@ describe("SqliteImportRepository", () => {
       archived: false,
       genres: [{ id: "g1", name: "焼鳥", isSystem: false }],
       areas: [],
+      lists: [],
       tags: [],
       createdAt: "2026-01-01T00:00:00.000Z",
       updatedAt: "2026-01-01T00:00:00.000Z",
@@ -160,6 +165,33 @@ describe("SqliteImportRepository", () => {
 
     const genreRows = await db.select().from(genres).where(eq(genres.ownerId, TEST_OWNER_ID));
     expect(genreRows.filter((r) => r.name === "焼鳥")).toHaveLength(1);
+  });
+
+  it("puts Takeout rows into the active list and reports it", async () => {
+    const db: typeof Database = createTestDb();
+    await seedTestOwner(db);
+    const owner = async () => TEST_OWNER_ID;
+    const listsRepo = new SqliteListRepository(db, owner);
+    const trip = await listsRepo.createList("京都旅行");
+    await listsRepo.setActiveListId(trip.id);
+    const imports = new SqliteImportRepository(db, owner, () => listsRepo.getActiveListId());
+    const restaurantsRepo = new SqliteRestaurantRepository(db, owner, () =>
+      listsRepo.getActiveListId(),
+    );
+
+    const rows = await imports.parseCsv("Title,URL\n湯豆腐,https://tabelog.com/kyoto\n");
+    const result = await imports.importBatch(rows, MAPPING);
+
+    expect(result.addedToList).toBe("京都旅行");
+    const inList = await restaurantsRepo.list({ includeVisited: true });
+    expect(inList.map((r) => r.name)).toEqual(["湯豆腐"]);
+  });
+
+  it("does not report a list when 'all' is active", async () => {
+    const { imports } = await makeRepos();
+    const rows = await imports.parseCsv("Title,URL\n湯豆腐,https://tabelog.com/kyoto\n");
+    const result = await imports.importBatch(rows, MAPPING);
+    expect(result.addedToList).toBeUndefined();
   });
 
   it("undoes a batch, deleting only its created rows", async () => {

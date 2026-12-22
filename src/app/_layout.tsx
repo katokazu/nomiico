@@ -101,6 +101,7 @@ function AppStack() {
           options={{ headerShown: true, title: "nomiico Pro", presentation: "modal" }}
         />
         <Stack.Screen name="organize" options={{ headerShown: true, title: "ラベルの整理" }} />
+        <Stack.Screen name="lists" options={{ headerShown: true, title: "リストの整理" }} />
         <Stack.Screen name="stats" options={{ headerShown: true, title: "振り返り" }} />
         <Stack.Screen
           name="annual-review"

@@ -19,6 +19,7 @@ function makeRestaurant(overrides: Partial<Restaurant> & { id: string }): Restau
     tags: [],
     genres: [],
     areas: [],
+    lists: [],
     createdAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-01T00:00:00.000Z",
     ...overrides,
@@ -72,6 +73,20 @@ describe("pickTodaysOne", () => {
     if (first.kind === "picked" && second.kind === "picked") {
       expect(second.pick.restaurant.id).toBe(first.pick.restaurant.id);
     }
+  });
+
+  it("keeps the daily pick per list context (docs/specs/lists.md)", () => {
+    const candidates = Array.from({ length: 12 }, (_, i) => makeRestaurant({ id: `r${i}` }));
+    const pickId = (key?: string) => {
+      const result = pickTodaysOne(candidates, NOW, key);
+      return result.kind === "picked" ? result.pick.restaurant.id : null;
+    };
+    // 同じリストに戻れば同じ店。「すべて」(省略)は従来どおり日付だけのシード。
+    expect(pickId("list-a")).toBe(pickId("list-a"));
+    expect(pickId(undefined)).toBe(pickId(undefined));
+    // リストごとに別の抽選になる(どれか 1 つでも違えば、シードにリストが効いている)。
+    const keys = ["list-a", "list-b", "list-c", "list-d", "list-e"];
+    expect(new Set(keys.map((key) => pickId(key))).size).toBeGreaterThan(1);
   });
 });
 

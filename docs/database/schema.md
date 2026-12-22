@@ -45,6 +45,7 @@
 | notif_permission_status | TEXT    | NOT NULL, default `unasked` | enum: `unasked`/`granted`/`denied`/`deferred`。初回保存後シートの状態（[save-flow](../specs/save-flow.md)） |
 | presets_seeded_at       | TEXT    | NULL可                      | プリセット(システムタグ/ジャンル)を初回一度だけシードするためのマーカー。NULL のときのみ起動時にシードし、完了後に現在時刻を記録する。以降は再シードしない |
 | resurfacing_plan        | TEXT    | NULL可                      | 先行スケジュール済みリサーフェシング通知の計画（JSON 配列: restaurantId/kind/fireAt/title/body/notificationId）。次回起動時に発火済み分を `restaurants.last_suggested_at` へ反映する（[resurfacing](../specs/resurfacing.md)） |
+| active_list_id          | TEXT    | NULL可                      | いま選んでいるリスト（[lists](../specs/lists.md)）。NULL =「すべて」。FK は張らず、指す先のリストが無ければ NULL として扱う |
 | updated_at              | TEXT    | NOT NULL                    | 更新日時(UTC)                                                                                               |
 
 - `notif_permission_status = unasked` の間は、初回保存完了後に文脈付き許可シートを出す。`deferred`（あとで）はシート再提示を抑制し、設定からはいつでもオンにできる。
@@ -170,6 +171,38 @@ PK (restaurant_id, genre_id)。インデックス `idx_restaurant_genres_genre` 
 | area_id       | TEXT | NOT NULL, FK areas.id ON DELETE CASCADE       |      |
 
 PK (restaurant_id, area_id)。インデックス `idx_restaurant_areas_area` (area_id)。
+
+### lists
+
+リスト（[lists](../specs/lists.md)、[ADR 0011](../adr/0011-lists-as-context.md)）。店の属性ではなく「いまどの文脈で決めているか」。
+`restaurant_lists` の多対多で店舗に紐づく（1店舗が複数リストに入れる）。
+
+| カラム     | 型      | 制約                     | 説明                              |
+| ---------- | ------- | ------------------------ | --------------------------------- |
+| id         | TEXT    | PK                       | UUID                              |
+| owner_id   | TEXT    | NOT NULL, FK app_user.id | 所有者                            |
+| name       | TEXT    | NOT NULL                 | リスト名                          |
+| icon       | TEXT    | NULL可                   | Ionicons のアイコン名（ラベルと同じプリセット） |
+| color      | TEXT    | NULL可                   | 表示色（HEX）                     |
+| sort_order | INTEGER | NOT NULL, default 0      | 並び順（作成順に採番）            |
+| created_at | TEXT    | NOT NULL                 | 作成日時(UTC)                     |
+| updated_at | TEXT    | NOT NULL                 | 更新日時(UTC)                     |
+
+制約: UNIQUE (owner_id, name)
+
+### restaurant_lists
+
+多対多。リストを消すと所属だけが外れ、店は消えない。
+
+| カラム        | 型   | 制約                                          | 説明             |
+| ------------- | ---- | --------------------------------------------- | ---------------- |
+| restaurant_id | TEXT | NOT NULL, FK restaurants.id ON DELETE CASCADE |                  |
+| list_id       | TEXT | NOT NULL, FK lists.id ON DELETE CASCADE       |                  |
+| added_at      | TEXT | NOT NULL                                      | 入れた日時(UTC)  |
+
+PK (restaurant_id, list_id)。インデックス `idx_restaurant_lists_list` (list_id)。
+候補抽出・一覧・検索は、`user_settings.active_list_id` があるとき `restaurant_lists` との EXISTS で絞る
+（`SqliteRestaurantRepository` の 1 か所。書き出しは `ignoreActiveList` で全件）。
 
 ### restaurant_tags
 

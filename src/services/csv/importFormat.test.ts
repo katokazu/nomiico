@@ -95,6 +95,10 @@ describe("export → parseBackupRow round trip", () => {
       genres: [{ id: "g1", name: "焼鳥", isSystem: false }],
       areas: [{ id: "a1", name: "渋谷", isSystem: false }],
       tags: [{ id: "t1", name: "友人", category: "situation", isSystem: true }],
+      lists: [
+        { id: "l1", name: "京都旅行" },
+        { id: "l2", name: "会社近く" },
+      ],
       createdAt: "2026-01-01T00:00:00.000Z",
       updatedAt: "2026-01-01T00:00:00.000Z",
     } as Restaurant;
@@ -108,6 +112,7 @@ describe("export → parseBackupRow round trip", () => {
       genres: ["焼鳥"],
       areas: ["渋谷"],
       tags: ["友人"],
+      lists: ["京都旅行", "会社近く"],
       memo: "カウンターが良い",
       hallOfFame: true,
       visited: true,

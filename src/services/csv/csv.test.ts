@@ -81,6 +81,7 @@ describe("buildRestaurantsCsv", () => {
       genres: [{ id: "g1", name: "焼鳥", isSystem: false }],
       areas: [{ id: "a1", name: "渋谷", isSystem: false }],
       tags: [{ id: "t1", name: "友人", category: "situation", isSystem: true }],
+      lists: [],
       createdAt: "2026-01-01T00:00:00.000Z",
       updatedAt: "2026-01-01T00:00:00.000Z",
     } as Restaurant;

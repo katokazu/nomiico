@@ -15,6 +15,7 @@ export const EXPORT_HEADERS = [
   "genres",
   "areas",
   "tags",
+  "lists",
   "address",
   "nearest_station",
   "price_range",
@@ -30,7 +31,7 @@ export const EXPORT_HEADERS = [
   "last_visited_at",
 ];
 
-/** 店舗一覧を CSV 文字列へ。複数値(URL/ジャンル/エリア/タグ)は "|" 区切り。 */
+/** 店舗一覧を CSV 文字列へ。複数値(URL/ジャンル/エリア/タグ/リスト)は "|" 区切り。 */
 export function buildRestaurantsCsv(list: Restaurant[]): string {
   const rows = list.map((r) => [
     r.name,
@@ -39,6 +40,7 @@ export function buildRestaurantsCsv(list: Restaurant[]): string {
     r.genres.map((g) => g.name).join("|"),
     r.areas.map((a) => a.name).join("|"),
     r.tags.map((t) => t.name).join("|"),
+    r.lists.map((l) => l.name).join("|"),
     r.address ?? "",
     r.nearestStation ?? "",
     r.priceRange ?? "",

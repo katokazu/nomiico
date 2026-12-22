@@ -34,6 +34,7 @@ function makeRestaurant(overrides: Partial<Restaurant> & { id: string }): Restau
     tags: [],
     genres: [],
     areas: [],
+    lists: [],
     createdAt: daysAgo(120),
     updatedAt: daysAgo(120),
     ...overrides,

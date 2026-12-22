@@ -42,6 +42,17 @@ export interface Genre {
   isSystem: boolean;
 }
 
+/**
+ * リスト(docs/specs/lists.md)。店の属性ではなく「いまどの文脈で決めているか」を表す。
+ * 店舗とは restaurant_lists で多対多に結ぶ。
+ */
+export interface RestaurantList {
+  id: string;
+  name: string;
+  icon?: string; // Ioniconsのアイコン名(ラベルと同じプリセット)
+  color?: string; // 表示色(HEX)
+}
+
 /** エリアマスタ。タグ/ジャンルと同じくマスタ+多対多で店舗に紐づく。 */
 export interface Area {
   id: string;
@@ -72,6 +83,8 @@ export interface Restaurant {
   archived: boolean;
   genres: Genre[];
   areas: Area[];
+  /** 所属するリスト(docs/specs/lists.md)。属性ではなく「文脈」で、絞り込みはアクティブなリストで効く。 */
+  lists: RestaurantList[];
   tags: Tag[];
   createdAt: string; // UTC ISO8601
   updatedAt: string;
@@ -91,6 +104,11 @@ export interface SaveRestaurantInput {
 export interface ListQuery {
   includeArchived?: boolean; // 既定false
   includeVisited?: boolean; // 既定false
+  /**
+   * true のとき、いま選んでいるリストに関係なく全店舗を返す(書き出し・バックアップ用)。
+   * 既定 false = アクティブなリストの店だけ(docs/specs/lists.md)。
+   */
+  ignoreActiveList?: boolean;
   tagIds?: string[];
   sortBy?: "createdAt" | "desireLevel" | "lastVisitedAt";
 }
@@ -319,4 +337,6 @@ export interface ImportResult {
   created: number;
   skipped: number;
   failed: number;
+  /** Google Takeout の取り込みで、新しい店を入れたリスト名(docs/specs/lists.md #新規保存時)。 */
+  addedToList?: string;
 }

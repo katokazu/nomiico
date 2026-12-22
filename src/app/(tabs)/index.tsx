@@ -10,11 +10,13 @@ import type { Restaurant } from "@/domain/models";
 import type { ScoredRestaurant } from "@/domain/scoring";
 import { isSameLocalDay, pickTodaysOne } from "@/domain/todayPick";
 import { Button } from "@/ui/Button";
+import { ActiveListEmptyNotice } from "@/ui/ListSwitcher";
 import { RestaurantImage } from "@/ui/RestaurantImage";
 import { RestaurantRegistrationActions } from "@/ui/RestaurantRegistrationActions";
 import { StarRating } from "@/ui/StarRating";
 import { TagChip } from "@/ui/TagChip";
 import { colors, hofSurface, radii, themedStyles } from "@/ui/theme";
+import { useListContext } from "@/ui/useListContext";
 
 /**
  * ホーム「今日の一店」(docs/adr/0006-home-as-daily-pick.md, docs/specs/home-and-decision-ux.md #ホーム)。
@@ -36,9 +38,12 @@ interface SkipToast {
 export default function HomeScreen() {
   const queryClient = useQueryClient();
   const [toast, setToast] = useState<SkipToast | null>(null);
+  // いま選んでいるリストの店から抽選する(絞り込みは Repository 側、docs/specs/lists.md)。
+  const { activeList } = useListContext();
+  const listKey = activeList?.id ?? "all";
 
   const { data: pool, isLoading } = useQuery({
-    queryKey: ["restaurants", "today-pool"],
+    queryKey: ["restaurants", "today-pool", listKey],
     // 条件なし=訪問済みも含む未アーカイブ店舗。数千件規模でも重くならないよう、
     // DB側の概算優先順で候補プールを絞ってからJSスコアリングする。
     queryFn: () =>
@@ -48,11 +53,14 @@ export default function HomeScreen() {
       ),
   });
   const { data: totalCandidateCount } = useQuery({
-    queryKey: ["restaurants", "today-pool", "count"],
+    queryKey: ["restaurants", "today-pool", "count", listKey],
     queryFn: () => localSqliteRepository.restaurants.countCandidates({}),
   });
 
-  const result = useMemo(() => (pool ? pickTodaysOne(pool, new Date()) : undefined), [pool]);
+  const result = useMemo(
+    () => (pool ? pickTodaysOne(pool, new Date(), activeList?.id) : undefined),
+    [pool, activeList?.id],
+  );
 
   const invalidateRestaurants = () => queryClient.invalidateQueries({ queryKey: ["restaurants"] });
 
@@ -134,7 +142,14 @@ export default function HomeScreen() {
 
         <RecordPromptBanner />
 
-        {!isLoading && result?.kind === "empty" && <ColdStartCard />}
+        {!isLoading && result?.kind === "empty" &&
+          (activeList ? (
+            <ActiveListEmptyNotice
+              message={`「${activeList.name}」にはまだ店がありません。お店の詳細や探すタブの「まとめてリストに追加」から入れられます。`}
+            />
+          ) : (
+            <ColdStartCard />
+          ))}
         {!isLoading && result?.kind === "exhausted" && <ExhaustedCard />}
         {!isLoading && result?.kind === "picked" && (
           <HeroCard

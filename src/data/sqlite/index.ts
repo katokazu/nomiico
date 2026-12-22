@@ -3,6 +3,7 @@ import { db } from "./client";
 import { SqliteDecisionRepository } from "./decisionRepository";
 import { SqliteGenreRepository } from "./genreRepository";
 import { SqliteImportRepository } from "./importRepository";
+import { SqliteListRepository } from "./listRepository";
 import { getOwnerId } from "./ownerId";
 import { SqliteRestaurantRepository } from "./restaurantRepository";
 import { SqliteSavedSearchRepository } from "./savedSearchRepository";
@@ -19,19 +20,25 @@ import { SqliteVisitRepository } from "./visitRepository";
  */
 const settingsRepository = new SqliteSettingsRepository(db);
 
-const restaurantRepository = new SqliteRestaurantRepository(db, getOwnerId);
+const listRepository = new SqliteListRepository(db, getOwnerId);
+
+// 候補抽出・一覧・検索は、いま選んでいるリストに絞る(docs/specs/lists.md)。
+const restaurantRepository = new SqliteRestaurantRepository(db, getOwnerId, () =>
+  listRepository.getActiveListId(),
+);
 
 export const localSqliteRepository = {
   restaurants: restaurantRepository,
   tags: new SqliteTagRepository(db, getOwnerId),
   genres: new SqliteGenreRepository(db, getOwnerId),
   areas: new SqliteAreaRepository(db, getOwnerId),
+  lists: listRepository,
   visits: new SqliteVisitRepository(db),
   settings: settingsRepository,
   savedSearches: new SqliteSavedSearchRepository(db),
   viewHistory: new SqliteViewHistoryRepository(db),
   stats: new SqliteStatsRepository(db, getOwnerId),
-  imports: new SqliteImportRepository(db, getOwnerId),
+  imports: new SqliteImportRepository(db, getOwnerId, () => listRepository.getActiveListId()),
   decisions: new SqliteDecisionRepository(db, restaurantRepository),
   /**
    * 複数リポジトリにまたがる一連の書き込みを1コミットにまとめる

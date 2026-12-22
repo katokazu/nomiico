@@ -16,7 +16,9 @@ import { Button } from "@/ui/Button";
 import { RestaurantImage } from "@/ui/RestaurantImage";
 import { RestaurantStatusToggles, type RestaurantStatusKey } from "@/ui/RestaurantStatusToggles";
 import { StarRating } from "@/ui/StarRating";
+import { ListMembershipChips } from "@/ui/ListMembershipChips";
 import { TagChip } from "@/ui/TagChip";
+import { useListContext } from "@/ui/useListContext";
 import { VisitCard } from "@/ui/VisitCard";
 
 /**
@@ -35,6 +37,7 @@ export default function RestaurantDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const queryClient = useQueryClient();
   const [menuVisible, setMenuVisible] = useState(false);
+  const { lists, isPro } = useListContext();
 
   const { data: restaurant, isLoading } = useQuery({
     queryKey: ["restaurants", id],
@@ -84,6 +87,27 @@ export default function RestaurantDetailScreen() {
       // 閲覧履歴の行も殿堂入り/お気に入り/訪問済みのアイコンを表示するため取り直す。
       queryClient.invalidateQueries({ queryKey: ["viewHistory"] });
       queryClient.invalidateQueries({ queryKey: ["stats"] });
+    },
+    onError: () => {
+      queryClient.invalidateQueries({ queryKey: ["restaurants", id] });
+      Alert.alert("変更に失敗しました", "しばらくしてからもう一度お試しください。");
+    },
+  });
+
+  // 所属リストの付け外し(docs/specs/lists.md #作成・編集)。画面は即座に書き換え、失敗したら取り直す。
+  const listsMutation = useMutation({
+    mutationFn: (listIds: string[]) =>
+      localSqliteRepository.lists.setRestaurantLists(id, listIds),
+    onMutate: (listIds) => {
+      queryClient.setQueryData<Restaurant | null>(["restaurants", id], (current) =>
+        current
+          ? { ...current, lists: lists.filter((list) => listIds.includes(list.id)) }
+          : current,
+      );
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["restaurants"] });
+      queryClient.invalidateQueries({ queryKey: ["lists"] });
     },
     onError: () => {
       queryClient.invalidateQueries({ queryKey: ["restaurants", id] });
@@ -284,6 +308,26 @@ export default function RestaurantDetailScreen() {
                 <TagChip key={tag.id} tag={tag} size="sm" />
               ))}
             </View>
+          </View>
+        )}
+
+        {/* リストは「文脈」。作ってあるとき(Pro)か、どこかに入っているときだけ出す。 */}
+        {((isPro && lists.length > 0) || restaurant.lists.length > 0) && (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>リスト</Text>
+            <ListMembershipChips
+              lists={lists}
+              selectedIds={restaurant.lists.map((list) => list.id)}
+              editable={isPro}
+              onToggle={(listId) => {
+                const current = restaurant.lists.map((list) => list.id);
+                listsMutation.mutate(
+                  current.includes(listId)
+                    ? current.filter((existing) => existing !== listId)
+                    : [...current, listId],
+                );
+              }}
+            />
           </View>
         )}
 

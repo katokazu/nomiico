@@ -30,9 +30,12 @@ import { describeCriteria, isEmptyCriteria, normalizeCriteria } from "@/domain/s
 import { refreshVisitQueries } from "@/state/visitQueries";
 import { Button } from "@/ui/Button";
 import { HeaderMenuButton } from "@/ui/HeaderMenuButton";
+import { ActiveListEmptyNotice, ListPickerSheet, ListSwitcherChip } from "@/ui/ListSwitcher";
 import { RestaurantListRow } from "@/ui/RestaurantListRow";
 import { SearchCriteriaDialog } from "@/ui/SearchCriteriaDialog";
 import { useDeleteRestaurant } from "@/ui/useDeleteRestaurant";
+import { useListContext } from "@/ui/useListContext";
+import { showProUpsell } from "@/services/entitlement/upsell";
 
 /**
  * 探すタブ (docs/specs/search-tab.md)。
@@ -56,7 +59,9 @@ export default function SearchScreen() {
   // まとめて削除/アーカイブの選択モード。ヘッダの「…」メニューから入る。
   const [bulkAction, setBulkAction] = useState<BulkAction | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [listPickerVisible, setListPickerVisible] = useState(false);
   const navigation = useNavigation();
+  const { isPro } = useListContext();
 
   const debouncedName = useDebouncedValue(nameInput, 300);
   const criteria = useMemo(
@@ -130,31 +135,40 @@ export default function SearchScreen() {
     [],
   );
 
-  // ヘッダ右の「…」メニュー。まとめて操作の選択モードに入る。
+  // ヘッダ右はいまのリストのチップ(docs/specs/lists.md)と「…」メニュー。
+  // メニューからまとめて操作の選択モードに入る。
   useEffect(() => {
     navigation.setOptions({
       headerRight: () => (
-        <HeaderMenuButton
-          items={[
-            {
-              icon: "trash-outline",
-              label: "まとめて削除",
-              color: colors.danger,
-              onPress: () => startBulk("delete"),
-            },
-            {
-              icon: "archive-outline",
-              label: "まとめてアーカイブ",
-              onPress: () => startBulk("archive"),
-            },
-          ]}
-        />
+        <View style={styles.headerRight}>
+          <ListSwitcherChip />
+          <HeaderMenuButton
+            items={[
+              {
+                icon: "albums-outline",
+                label: "まとめてリストに追加",
+                onPress: () => (isPro ? startBulk("list") : showProUpsell("lists")),
+              },
+              {
+                icon: "trash-outline",
+                label: "まとめて削除",
+                color: colors.danger,
+                onPress: () => startBulk("delete"),
+              },
+              {
+                icon: "archive-outline",
+                label: "まとめてアーカイブ",
+                onPress: () => startBulk("archive"),
+              },
+            ]}
+          />
+        </View>
       ),
     });
-  }, [navigation]);
+  }, [navigation, isPro]);
 
   const bulkMutation = useMutation({
-    mutationFn: async ({ action, ids }: { action: BulkAction; ids: string[] }) => {
+    mutationFn: async ({ action, ids }: { action: "delete" | "archive"; ids: string[] }) => {
       // 選択件数ぶんの書き込みを1コミットにまとめる(1件ずつのコミットだと件数に比例して待たされる)。
       await localSqliteRepository.transaction(async () => {
         for (const id of ids) {
@@ -183,8 +197,27 @@ export default function SearchScreen() {
     },
   });
 
+  const addToListMutation = useMutation({
+    mutationFn: async ({ listId, ids }: { listId: string; ids: string[] }) => {
+      await localSqliteRepository.lists.addRestaurantsToList(listId, ids);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["restaurants"] });
+      queryClient.invalidateQueries({ queryKey: ["lists"] });
+      setListPickerVisible(false);
+      exitBulk();
+    },
+    onError: () => {
+      Alert.alert("追加できませんでした", "しばらくしてからもう一度お試しください。");
+    },
+  });
+
   const confirmBulk = () => {
     if (!bulkAction || selectedIds.size === 0) {
+      return;
+    }
+    if (bulkAction === "list") {
+      setListPickerVisible(true);
       return;
     }
     const count = selectedIds.size;
@@ -198,7 +231,8 @@ export default function SearchScreen() {
         {
           text: bulkAction === "delete" ? "削除" : "アーカイブ",
           style: bulkAction === "delete" ? "destructive" : "default",
-          onPress: () => bulkMutation.mutate({ action: bulkAction, ids: [...selectedIds] }),
+          onPress: () =>
+            bulkMutation.mutate({ action: bulkAction, ids: [...selectedIds] }),
         },
       ],
     );
@@ -363,22 +397,23 @@ export default function SearchScreen() {
         </Pressable>
       </View>
       {!isLoading && (results?.length ?? 0) === 0 && (
-        <Text style={styles.empty}>
-          {isEmptyCriteria(criteria)
-            ? "保存したお店はまだありません。"
-            : "条件に合うお店がありません。"}
-        </Text>
+        <>
+          <Text style={styles.empty}>
+            {isEmptyCriteria(criteria)
+              ? "保存したお店はまだありません。"
+              : "条件に合うお店がありません。"}
+          </Text>
+          <ActiveListEmptyNotice />
+        </>
       )}
       {bulkAction && (
         <View style={styles.bulkHint}>
           <Ionicons
-            name={bulkAction === "delete" ? "trash-outline" : "archive-outline"}
+            name={BULK_LABELS[bulkAction].icon}
             size={15}
             color={bulkAction === "delete" ? colors.danger : colors.primaryDark}
           />
-          <Text style={styles.bulkHintText}>
-            {bulkAction === "delete" ? "削除するお店を選択" : "アーカイブするお店を選択"}
-          </Text>
+          <Text style={styles.bulkHintText}>{BULK_LABELS[bulkAction].hint}</Text>
         </View>
       )}
       <FlatList
@@ -400,13 +435,22 @@ export default function SearchScreen() {
           </View>
           <View style={styles.bulkButton}>
             <Button
-              label={`${bulkAction === "delete" ? "削除する" : "アーカイブする"} (${selectedIds.size})`}
+              label={`${BULK_LABELS[bulkAction].action} (${selectedIds.size})`}
               onPress={confirmBulk}
-              disabled={selectedIds.size === 0 || bulkMutation.isPending}
+              disabled={
+                selectedIds.size === 0 || bulkMutation.isPending || addToListMutation.isPending
+              }
             />
           </View>
         </View>
       )}
+
+      <ListPickerSheet
+        visible={listPickerVisible}
+        title={`${selectedIds.size}件をリストに追加`}
+        onClose={() => setListPickerVisible(false)}
+        onPick={(listId) => addToListMutation.mutate({ listId, ids: [...selectedIds] })}
+      />
 
       <SortDialog
         visible={sortDialogVisible}
@@ -473,7 +517,16 @@ export default function SearchScreen() {
 }
 
 /** ヘッダメニューから入るまとめて操作の種類。 */
-type BulkAction = "delete" | "archive";
+type BulkAction = "delete" | "archive" | "list";
+
+const BULK_LABELS: Record<
+  BulkAction,
+  { icon: React.ComponentProps<typeof Ionicons>["name"]; hint: string; action: string }
+> = {
+  delete: { icon: "trash-outline", hint: "削除するお店を選択", action: "削除する" },
+  archive: { icon: "archive-outline", hint: "アーカイブするお店を選択", action: "アーカイブする" },
+  list: { icon: "albums-outline", hint: "リストに追加するお店を選択", action: "リストに追加" },
+};
 
 const DEFAULT_SORT: RestaurantSearchSort = { key: "updatedAt", direction: "desc" };
 
@@ -826,6 +879,7 @@ const styles = themedStyles((c) =>
     sortDirection: { flexDirection: "row", alignItems: "center", gap: 4 },
     sortDirectionLabel: { fontSize: 13, fontWeight: "700", color: c.primaryDark },
     empty: { fontSize: 14, color: c.sub, textAlign: "center", marginTop: 24 },
+    headerRight: { flexDirection: "row", alignItems: "center", gap: 12, marginRight: 4 },
     list: { gap: 10, paddingBottom: 24 },
     bulkHint: { flexDirection: "row", alignItems: "center", gap: 6 },
     bulkHintText: { fontSize: 13, fontWeight: "700", color: c.body },

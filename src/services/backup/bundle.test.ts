@@ -21,6 +21,7 @@ function sampleBundle(): BackupBundle {
         extraUrls: [],
         genres: ["焼鳥"],
         areas: [],
+        lists: [],
         tags: [],
         desireLevel: 3,
         favorite: false,

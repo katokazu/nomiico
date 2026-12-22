@@ -56,7 +56,15 @@ export function createSeededRng(seed: string): () => number {
  * 当日の母数から外す。プールからは消えないため、翌日以降はf_unseenの減点付きで戻る
  * (docs/specs/home-and-decision-ux.md #機能要件)。
  */
-export function pickTodaysOne(candidates: Restaurant[], now: Date): TodayPickResult {
+export function pickTodaysOne(
+  candidates: Restaurant[],
+  now: Date,
+  /**
+   * 日次固定をどの文脈で持つか(いま選んでいるリストの id、docs/specs/lists.md)。
+   * 省略時は「すべて」。リストを切り替えて戻すと、元のリストの今日の一店に戻る。
+   */
+  contextKey?: string,
+): TodayPickResult {
   if (candidates.length === 0) {
     return { kind: "empty" };
   }
@@ -70,6 +78,7 @@ export function pickTodaysOne(candidates: Restaurant[], now: Date): TodayPickRes
   }
 
   const scored = scoreCandidates(available, { now });
-  const rng = createSeededRng(localDateKey(now));
+  const seed = contextKey ? `${localDateKey(now)}:${contextKey}` : localDateKey(now);
+  const rng = createSeededRng(seed);
   return { kind: "picked", pick: weightedRandomPick(scored, rng), poolCount: candidates.length };
 }

@@ -26,11 +26,13 @@ import type {
 import { normalizeUrl } from "@/domain/urlNormalize";
 
 import type { db as Database } from "./client";
+import type { ActiveListProvider } from "./listRepository";
 import { getOwnerId, type OwnerIdProvider } from "./ownerId";
 import {
   decisionSessions,
   restaurantAreas,
   restaurantGenres,
+  restaurantLists,
   restaurantTags,
   restaurants,
 } from "./schema";
@@ -40,12 +42,24 @@ import { toStoredImagePath } from "./imagePath";
 
 /**
  * Drizzle + expo-sqlite実装 (docs/database/schema.md `restaurants`)。
+ *
+ * 一覧(list)・候補抽出(pickCandidates/countCandidates)・検索(search)は、いま選んでいる
+ * リストの店だけに絞る(docs/specs/lists.md)。決定エンジン・通知・画面はリストを意識しない。
+ * 絞り込みを効かせる場所をここ 1 か所に集めて、文脈が一部の画面だけ効かない不整合を防ぐ。
  */
 export class SqliteRestaurantRepository implements RestaurantRepository {
   constructor(
     private readonly db: typeof Database,
     private readonly ownerId: OwnerIdProvider = getOwnerId,
+    private readonly activeListId: ActiveListProvider = async () => null,
   ) {}
+
+  /** いま選んでいるリストの店だけに絞る条件。「すべて」なら null。 */
+  private async activeListCondition(): Promise<SQL | null> {
+    const listId = await this.activeListId();
+    if (!listId) return null;
+    return sql`EXISTS (SELECT 1 FROM ${restaurantLists} WHERE ${restaurantLists.restaurantId} = ${restaurants.id} AND ${restaurantLists.listId} = ${listId})`;
+  }
 
   async create(input: SaveRestaurantInput): Promise<Restaurant> {
     const ownerId = await this.ownerId();
@@ -117,6 +131,10 @@ export class SqliteRestaurantRepository implements RestaurantRepository {
     }
     if (!query.includeVisited) {
       conditions.push(eq(restaurants.visited, 0));
+    }
+    if (!query.ignoreActiveList) {
+      const listCondition = await this.activeListCondition();
+      if (listCondition) conditions.push(listCondition);
     }
     if (query.tagIds && query.tagIds.length > 0) {
       conditions.push(inArray(restaurants.id, await this.restaurantIdsWithAnyTag(query.tagIds)));
@@ -264,6 +282,8 @@ export class SqliteRestaurantRepository implements RestaurantRepository {
   ): Promise<Restaurant[]> {
     const ownerId = await this.ownerId();
     const conditions = [eq(restaurants.ownerId, ownerId), eq(restaurants.archived, 0)];
+    const listCondition = await this.activeListCondition();
+    if (listCondition) conditions.push(listCondition);
     const nameQuery = normalizeSearchText(criteria.nameQuery);
     if (nameQuery) {
       // lower(name)を毎回計算せず、保存時に作る検索用カラムへ部分一致する。
@@ -346,6 +366,8 @@ export class SqliteRestaurantRepository implements RestaurantRepository {
     filter: CandidateFilter,
   ): Promise<SQL[] | null> {
     const conditions: SQL[] = [eq(restaurants.ownerId, ownerId), eq(restaurants.archived, 0)];
+    const listCondition = await this.activeListCondition();
+    if (listCondition) conditions.push(listCondition);
     // 訪問済みは既定で含む。visitedOnlyは訪問済みだけ、excludeVisitedは未訪問だけに絞る。
     // 殿堂入り指定時は既存挙動を保ち、訪問済み除外を適用しない(殿堂入りは訪問済みが前提)。
     if (filter.visitedOnly) {

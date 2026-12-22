@@ -50,6 +50,8 @@ export interface BackupRecord {
   genres: string[];
   areas: string[];
   tags: string[];
+  /** 所属リスト名。リスト導入前の書き出しには列が無く、空になる。 */
+  lists: string[];
   address?: string;
   nearestStation?: string;
   priceRange?: string;
@@ -97,6 +99,7 @@ export function parseBackupRow(raw: Record<string, string>): BackupRecord | null
     genres: splitList(raw.genres),
     areas: splitList(raw.areas),
     tags: splitList(raw.tags),
+    lists: splitList(raw.lists),
     address: trimmedOrUndefined(raw.address),
     nearestStation: trimmedOrUndefined(raw.nearest_station),
     priceRange: trimmedOrUndefined(raw.price_range),

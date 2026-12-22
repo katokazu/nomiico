@@ -67,6 +67,7 @@ export async function buildBundle(
       thumbnailImage,
       genres: r.genres.map((g) => g.name),
       areas: r.areas.map((a) => a.name),
+      lists: r.lists.map((l) => l.name),
       tags: r.tags.map((t) => t.name),
       address: r.address,
       nearestStation: r.nearestStation,

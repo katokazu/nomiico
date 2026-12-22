@@ -1,7 +1,8 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Link, Tabs } from "expo-router";
-import { Pressable, type ColorValue } from "react-native";
+import { Pressable, View, type ColorValue } from "react-native";
 
+import { ListSwitcherChip } from "@/ui/ListSwitcher";
 import { colors } from "@/ui/theme";
 
 /**
@@ -20,6 +21,15 @@ function tabIcon(focusedName: IoniconName, outlineName: IoniconName) {
   }) {
     return <Ionicons name={focused ? focusedName : outlineName} size={size} color={color} />;
   };
+}
+
+/** 保存・探すタブのヘッダー右。いまのリスト(docs/specs/lists.md)を常に見せる。 */
+function listChipHeader() {
+  return (
+    <View style={{ marginRight: 16 }}>
+      <ListSwitcherChip />
+    </View>
+  );
 }
 
 export default function TabsLayout() {
@@ -42,22 +52,33 @@ export default function TabsLayout() {
           headerShown: true,
           tabBarIcon: tabIcon("home", "home-outline"),
           headerRight: () => (
-            <Link href="/settings" asChild>
-              {/* 画面端に張り付かないよう右マージンを取る。 */}
-              <Pressable hitSlop={12} style={{ marginRight: 16 }}>
-                <Ionicons name="settings-outline" size={22} color={colors.sub} />
-              </Pressable>
-            </Link>
+            // 画面端に張り付かないよう右マージンを取る。リストのチップは設定の左に置く。
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 14, marginRight: 16 }}>
+              <ListSwitcherChip />
+              <Link href="/settings" asChild>
+                <Pressable hitSlop={12}>
+                  <Ionicons name="settings-outline" size={22} color={colors.sub} />
+                </Pressable>
+              </Link>
+            </View>
           ),
         }}
       />
       <Tabs.Screen
         name="saved"
-        options={{ title: "保存", tabBarIcon: tabIcon("bookmark", "bookmark-outline") }}
+        options={{
+          title: "保存",
+          tabBarIcon: tabIcon("bookmark", "bookmark-outline"),
+          headerRight: listChipHeader,
+        }}
       />
       <Tabs.Screen
         name="search"
-        options={{ title: "探す", tabBarIcon: tabIcon("search", "search-outline") }}
+        options={{
+          title: "探す",
+          tabBarIcon: tabIcon("search", "search-outline"),
+          headerRight: listChipHeader,
+        }}
       />
       <Tabs.Screen
         name="history"

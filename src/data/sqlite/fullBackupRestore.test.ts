@@ -43,6 +43,7 @@ function bundle(): BackupBundle {
         genres: ["焼鳥"],
         areas: ["渋谷"],
         tags: ["友人"],
+        lists: ["京都旅行", "京都旅行"],
         memo: "カウンター",
         desireLevel: 4,
         favorite: true,
@@ -87,6 +88,8 @@ describe("importFullBackup", () => {
     expect(r.genres.map((g) => g.name)).toEqual(["焼鳥"]);
     expect(r.areas.map((a) => a.name)).toEqual(["渋谷"]);
     expect(r.tags.map((t) => t.name)).toEqual(["友人"]);
+    // 同じリスト名が重なっていても 1 回だけ所属させる。
+    expect(r.lists.map((l) => l.name)).toEqual(["京都旅行"]);
 
     const visitRows = await db.select().from(visits).where(eq(visits.ownerId, TEST_OWNER_ID));
     expect(visitRows).toHaveLength(1); // "missing" 参照はスキップ

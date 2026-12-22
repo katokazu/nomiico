@@ -4,6 +4,7 @@ import { FlatList, StyleSheet, Text, View, type ListRenderItem } from "react-nat
 
 import { localSqliteRepository } from "@/data/sqlite";
 import type { Restaurant } from "@/domain/models";
+import { ActiveListEmptyNotice } from "@/ui/ListSwitcher";
 import { RestaurantListRow } from "@/ui/RestaurantListRow";
 import { RestaurantRegistrationActions } from "@/ui/RestaurantRegistrationActions";
 import { useDeleteRestaurant } from "@/ui/useDeleteRestaurant";
@@ -34,7 +35,12 @@ export default function SavedScreen() {
   return (
     <View style={styles.container}>
       <RestaurantRegistrationActions title="お店を登録" />
-      {!isLoading && !hasRestaurants && <Text style={styles.empty}>保存したお店はまだありません。</Text>}
+      {!isLoading && !hasRestaurants && (
+        <>
+          <Text style={styles.empty}>保存したお店はまだありません。</Text>
+          <ActiveListEmptyNotice />
+        </>
+      )}
       {hasRestaurants ? <Text style={styles.listTitle}>最近保存したお店</Text> : null}
       <FlatList
         data={restaurants ?? []}

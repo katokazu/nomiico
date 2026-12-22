@@ -24,6 +24,7 @@ import {
 import type { CandidateFilter, SavedSearch } from "@/domain/models";
 import { BUDGET_FILTER_OPTIONS } from "@/domain/priceRange";
 import { Button } from "@/ui/Button";
+import { ActiveListEmptyNotice } from "@/ui/ListSwitcher";
 import { RatingRangeFields } from "@/ui/RatingRangeFields";
 import { TagChip } from "@/ui/TagChip";
 
@@ -431,6 +432,8 @@ export function CandidateFilterForm({
       {candidateCount === 0 && (
         <View style={styles.empty}>
           <Text style={styles.emptyTitle}>この条件に合う候補がありません</Text>
+          {/* いま選んでいるリストのせいで足りないときは、「すべて」から探す道を出す(docs/specs/lists.md)。 */}
+          <ActiveListEmptyNotice buttonLabel="「すべて」から探す" />
           {(relaxSuggestions ?? []).map((suggestion) => (
             <Pressable
               key={suggestion.label}

@@ -17,6 +17,7 @@ import m0012 from './0012_pro_entitlement.sql';
 import m0013 from './0013_visits_timeline_index.sql';
 import m0014 from './0014_resurfacing_plan.sql';
 import m0015 from './0015_favorite_flag.sql';
+import m0016 from './0016_lists.sql';
 
   export default {
     journal,
@@ -36,7 +37,8 @@ m0011,
 m0012,
 m0013,
 m0014,
-m0015
+m0015,
+m0016
     }
   }
   

@@ -18,6 +18,8 @@ export interface BundleRestaurant {
   thumbnailImage?: string; // ローカル登録画像の image id(images マップの参照)
   genres: string[];
   areas: string[];
+  /** 所属リスト名(docs/specs/lists.md)。リスト導入前のバンドルには無い。 */
+  lists?: string[];
   tags: string[];
   address?: string;
   nearestStation?: string;
