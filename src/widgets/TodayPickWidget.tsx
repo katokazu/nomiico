@@ -30,7 +30,9 @@ export function TodayPickWidget({ state, dark }: { state: TodayWidgetState; dark
         height: "match_parent",
         width: "match_parent",
         flexDirection: "column",
-        justifyContent: "space-between",
+        // 見出しのすぐ下に店名を続ける。大きくしたときは下に余白が残る。
+        justifyContent: "flex-start",
+        flexGap: 8,
         padding: 14,
         borderRadius: 20,
         backgroundColor: color(c.background),
