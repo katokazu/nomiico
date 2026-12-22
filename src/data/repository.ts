@@ -1,4 +1,5 @@
 import type { AnnualReviewSource } from "@/domain/annualReview";
+import type { WrappedDecisionSession } from "@/domain/wrapped";
 import type { ScheduledReminder } from "@/domain/resurfacingPlan";
 import type { BackupBundle } from "@/services/backup/bundle";
 
@@ -221,6 +222,11 @@ export interface StatsRepository {
   listReviewYears(): Promise<number[]>;
   /** ある年(ローカル時刻)の年間振り返りの元データ。指標の組み立ては buildAnnualReview。 */
   getAnnualReviewSource(year: number, topLabelsLimit: number): Promise<AnnualReviewSource>;
+  /**
+   * ある年(ローカル時刻)に決め終えた決定セッションを、決めた日時の古い順に
+   * (docs/specs/annual-review.md #ストーリーズ)。決めた店がアーカイブ済みのものは除く。
+   */
+  listAnnualDecisionSessions(year: number): Promise<WrappedDecisionSession[]>;
 }
 
 export interface SettingsRepository {

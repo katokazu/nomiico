@@ -15,6 +15,8 @@ export interface AnnualReviewVisit {
   restaurantCreatedAt: string;
   visitedAt: string; // UTC ISO8601
   photoUri?: string;
+  /** 決定モードで決めて行った訪問なら、そのセッション ID。 */
+  decisionSessionId?: string;
 }
 
 /** Repository が返す、ある年の振り返りの元データ。 */

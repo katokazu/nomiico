@@ -2,7 +2,8 @@ import { SqliteAreaRepository } from "./areaRepository";
 import { SqliteGenreRepository } from "./genreRepository";
 import { SqliteRestaurantRepository } from "./restaurantRepository";
 import { SqliteStatsRepository } from "./statsRepository";
-import { restaurants as restaurantsTable } from "./schema";
+import { SqliteDecisionRepository } from "./decisionRepository";
+import { decisionSessions as sessionsTable, restaurants as restaurantsTable } from "./schema";
 import { createTestDb, seedTestOwner, TEST_OWNER_ID } from "./testDb";
 import { eq } from "drizzle-orm";
 import { SqliteVisitRepository } from "./visitRepository";
@@ -17,9 +18,11 @@ describe("SqliteStatsRepository", () => {
     const db: typeof Database = createTestDb();
     await seedTestOwner(db);
     const owner = async () => TEST_OWNER_ID;
+    const restaurantRepo = new SqliteRestaurantRepository(db, owner);
     return {
       db,
-      restaurants: new SqliteRestaurantRepository(db, owner),
+      restaurants: restaurantRepo,
+      decisions: new SqliteDecisionRepository(db, restaurantRepo, owner),
       visits: new SqliteVisitRepository(db, owner),
       genres: new SqliteGenreRepository(db, owner),
       areas: new SqliteAreaRepository(db, owner),
@@ -289,6 +292,55 @@ describe("SqliteStatsRepository", () => {
       const source = await stats.getAnnualReviewSource(2026, 3);
       expect(source.newSavedCount).toBe(1);
       expect(source.visits).toEqual([]);
+    });
+
+    it("carries the decision session of visits decided in a decision mode", async () => {
+      const { restaurants, visits, decisions, stats } = await makeRepos();
+      const a = await restaurants.create({ name: "A", sourceType: "manual" });
+      const session = await decisions.startSession("gacha", {});
+      await visits.addVisit({
+        restaurantId: a.id,
+        visitedAt: local(2026, 3, 1),
+        decisionSessionId: session.id,
+      });
+      await visits.addVisit({ restaurantId: a.id, visitedAt: local(2026, 3, 2) });
+      const source = await stats.getAnnualReviewSource(2026, 3);
+      const bySession = source.visits
+        .map((v) => [v.visitedAt, v.decisionSessionId] as const)
+        .sort(([x], [y]) => x.localeCompare(y));
+      expect(bySession).toEqual([
+        [local(2026, 3, 1), session.id],
+        [local(2026, 3, 2), undefined],
+      ]);
+    });
+
+    it("lists completed decision sessions of the local year, excluding archived picks", async () => {
+      const { db, restaurants, decisions, stats } = await makeRepos();
+      const a = await restaurants.create({ name: "A", sourceType: "manual" });
+      const archived = await restaurants.create({ name: "しまった店", sourceType: "manual" });
+
+      async function decide(restaurantId: string, createdAt: string, completedAt: string) {
+        const session = await decisions.startSession("gacha", {});
+        await decisions.complete(session.id, restaurantId);
+        await db
+          .update(sessionsTable)
+          .set({ createdAt, completedAt })
+          .where(eq(sessionsTable.id, session.id));
+        return session.id;
+      }
+
+      const inYear = await decide(a.id, local(2026, 5, 1), local(2026, 5, 1));
+      await decide(a.id, local(2025, 12, 31), local(2025, 12, 31));
+      await decide(archived.id, local(2026, 6, 1), local(2026, 6, 1));
+      await restaurants.setArchived(archived.id, true);
+      // 決めずに終わったセッションは含めない。
+      const cancelled = await decisions.startSession("swipe", {});
+      await decisions.cancel(cancelled.id);
+
+      const sessions = await stats.listAnnualDecisionSessions(2026);
+      expect(sessions).toEqual([
+        { id: inYear, mode: "gacha", createdAt: local(2026, 5, 1), completedAt: local(2026, 5, 1) },
+      ]);
     });
 
     it("lists years from the earliest save or visit", async () => {

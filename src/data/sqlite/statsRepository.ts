@@ -2,6 +2,7 @@ import { and, asc, desc, eq, gte, inArray, isNotNull, lt, min, sql } from "drizz
 
 import type { StatsRepository } from "@/data/repository";
 import { reviewYearsSince, type AnnualReviewSource } from "@/domain/annualReview";
+import type { WrappedDecisionSession } from "@/domain/wrapped";
 import type {
   LabelVisitCount,
   MemoryHighlight,
@@ -13,7 +14,15 @@ import type {
 import type { db as Database } from "./client";
 import { toRestaurantsWithTags } from "./mappers";
 import { getOwnerId, type OwnerIdProvider } from "./ownerId";
-import { areas, genres, restaurantAreas, restaurantGenres, restaurants, visits } from "./schema";
+import {
+  areas,
+  decisionSessions,
+  genres,
+  restaurantAreas,
+  restaurantGenres,
+  restaurants,
+  visits,
+} from "./schema";
 import { resolveImagePath } from "./imagePath";
 
 /**
@@ -226,6 +235,7 @@ export class SqliteStatsRepository implements StatsRepository {
         restaurantCreatedAt: restaurants.createdAt,
         visitedAt: visits.visitedAt,
         photoUri: visits.photoUri,
+        decisionSessionId: visits.decisionSessionId,
       })
       .from(visits)
       .innerJoin(restaurants, eq(visits.restaurantId, restaurants.id))
@@ -301,12 +311,47 @@ export class SqliteStatsRepository implements StatsRepository {
         visitedAt: row.visitedAt,
         // 空文字は写真なしとして扱う(思い出ハイライトと同じ)。
         photoUri: row.photoUri ? (resolveImagePath(row.photoUri) ?? row.photoUri) : undefined,
+        decisionSessionId: row.decisionSessionId ?? undefined,
       })),
       firstVisitAtByRestaurant,
       newSavedCount: Number(saved?.c ?? 0),
       topGenres: topGenres.map(toLabelVisitCount),
       topAreas: topAreas.map(toLabelVisitCount),
     };
+  }
+
+  async listAnnualDecisionSessions(year: number): Promise<WrappedDecisionSession[]> {
+    const ownerId = await this.ownerId();
+    // 年の区切りはローカル時刻(getAnnualReviewSource と同じ)。決めた日時(completed_at)で年に振り分ける。
+    const start = new Date(year, 0, 1).toISOString();
+    const end = new Date(year + 1, 0, 1).toISOString();
+    const rows = await this.db
+      .select({
+        id: decisionSessions.id,
+        mode: decisionSessions.mode,
+        createdAt: decisionSessions.createdAt,
+        completedAt: decisionSessions.completedAt,
+      })
+      .from(decisionSessions)
+      // 決めた店がアーカイブ済みのセッションは、他の年間指標と同じく母集合から外す。
+      .innerJoin(restaurants, eq(decisionSessions.decidedRestaurantId, restaurants.id))
+      .where(
+        and(
+          eq(decisionSessions.ownerId, ownerId),
+          eq(decisionSessions.status, "completed"),
+          eq(restaurants.archived, 0),
+          isNotNull(decisionSessions.completedAt),
+          gte(decisionSessions.completedAt, start),
+          lt(decisionSessions.completedAt, end),
+        ),
+      )
+      .orderBy(asc(decisionSessions.completedAt));
+    return rows.map((row) => ({
+      id: row.id,
+      mode: row.mode as WrappedDecisionSession["mode"],
+      createdAt: row.createdAt,
+      completedAt: row.completedAt as string,
+    }));
   }
 }
 
