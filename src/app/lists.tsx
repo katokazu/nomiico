@@ -79,8 +79,7 @@ export default function ListsScreen() {
       <Stack.Screen options={{ title: "リストの整理" }} />
       <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.body}>
         <Text style={styles.lead}>
-          「京都旅行」「会社近く」のように、決めたい場所や状況ごとにリストを作れます。
-          ホーム・保存・探すの上にあるチップで切り替えると、今日の一店・決定モード・通知がそのリストの店だけになります。
+          {"「京都旅行」「会社近く」のように、決めたい場所や状況ごとにリストを作れます。ホーム・保存・探すの上にあるチップで切り替えると、今日の一店・決定モード・通知がそのリストの店だけになります。"}
         </Text>
         {isPro ? (
           <LabelManager
