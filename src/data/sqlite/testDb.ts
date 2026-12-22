@@ -42,3 +42,17 @@ export async function seedTestOwner(
 ): Promise<void> {
   await db.insert(schema.appUser).values({ id: ownerId, createdAt: new Date().toISOString() });
 }
+
+/**
+ * SQLite の制約違反(UNIQUE など)で失敗したことを確かめる。
+ *
+ * `rejects.toThrow()` は使わない。better-sqlite3 はネイティブモジュールで、Jest の同じワーカーで
+ * 2 つ目以降に動くテストファイルでは、投げる SqliteError が別のコンテキストの Error を継承する。
+ * そのため `instanceof Error` が偽になり、toThrow が「投げていない」と判定して、実行順によって
+ * テストが落ちたり通ったりしていた。エラーコードで判定すれば実行順に左右されない。
+ */
+export async function expectConstraintError(promise: Promise<unknown>): Promise<void> {
+  await expect(promise).rejects.toMatchObject({
+    code: expect.stringMatching(/^SQLITE_CONSTRAINT/),
+  });
+}

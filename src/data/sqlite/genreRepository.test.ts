@@ -1,6 +1,6 @@
 import { SqliteGenreRepository } from "./genreRepository";
 import { restaurants, restaurantGenres } from "./schema";
-import { createTestDb, seedTestOwner, TEST_OWNER_ID } from "./testDb";
+import { createTestDb, expectConstraintError, seedTestOwner, TEST_OWNER_ID } from "./testDb";
 import type { db as Database } from "./client";
 
 describe("SqliteGenreRepository", () => {
@@ -50,7 +50,7 @@ describe("SqliteGenreRepository", () => {
   it("rejects duplicated genre names", async () => {
     const genres = await makeRepo();
     await genres.createGenre("イタリアン");
-    await expect(genres.createGenre("イタリアン")).rejects.toThrow();
+    await expectConstraintError(genres.createGenre("イタリアン"));
   });
 
   it("updates, counts and deletes with M2M links", async () => {

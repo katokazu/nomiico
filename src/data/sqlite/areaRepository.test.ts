@@ -1,6 +1,6 @@
 import { SqliteAreaRepository } from "./areaRepository";
 import { restaurants, restaurantAreas } from "./schema";
-import { createTestDb, seedTestOwner, TEST_OWNER_ID } from "./testDb";
+import { createTestDb, expectConstraintError, seedTestOwner, TEST_OWNER_ID } from "./testDb";
 import type { db as Database } from "./client";
 
 describe("SqliteAreaRepository", () => {
@@ -36,6 +36,6 @@ describe("SqliteAreaRepository", () => {
   it("rejects duplicated area names", async () => {
     const { areas } = await makeRepo();
     await areas.createArea("新宿");
-    await expect(areas.createArea("新宿")).rejects.toThrow();
+    await expectConstraintError(areas.createArea("新宿"));
   });
 });
