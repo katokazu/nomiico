@@ -40,3 +40,7 @@ yarn-error.*
 # local sqlite db files used during development
 *.db
 *.db-journal
+
+# ローカルExpoモジュールの生成物
+modules/*/android/build/
+modules/*/android/.cxx/

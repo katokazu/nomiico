@@ -1,0 +1,20 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.katokazu.nomiico.ocr'
+version = '1.0.0'
+
+android {
+  namespace "expo.modules.nomiicoocr"
+  defaultConfig {
+    versionCode 1
+    versionName '1.0.0'
+  }
+}
+
+dependencies {
+  // 日本語モデルをアプリに同梱する版。初回からオフラインで動き、画像を端末の外へ送らない(docs/adr/0015-local-ocr.md)。
+  implementation 'com.google.mlkit:text-recognition-japanese:16.0.1'
+}

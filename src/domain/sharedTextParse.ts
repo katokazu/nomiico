@@ -22,14 +22,14 @@ export interface ParsedSharedText {
 }
 
 /** 電話番号らしい行（数字・ハイフン・括弧のみで、数字が9〜11桁）。 */
-function isPhoneLine(line: string): boolean {
+export function isPhoneLine(line: string): boolean {
   if (!/^[+(（]?[\d][\d\-‐‑–—－()（）\s]+$/.test(line)) return false;
   const digits = line.replace(/\D/g, "");
   return digits.length >= 9 && digits.length <= 11;
 }
 
 /** 日本の住所らしい行（都道府県 + 市区町村郡 を含む）。 */
-function isAddressLine(line: string): boolean {
+export function isAddressLine(line: string): boolean {
   return /[都道府県].{0,20}?[市区町村郡]/.test(line);
 }
 
