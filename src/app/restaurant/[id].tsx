@@ -1,23 +1,45 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import * as Linking from "expo-linking";
 import { Stack, router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
-import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import {
+  Alert,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
 
 import { colors, themedStyles } from "@/ui/theme";
 
 import { localSqliteRepository } from "@/data/sqlite";
-import type { Restaurant } from "@/domain/models";
+import type { BusinessStatus, Restaurant } from "@/domain/models";
+import { dialablePhone } from "@/domain/phone";
 import { priceRangeLabel } from "@/domain/priceRange";
 import { refreshVisitQueries } from "@/state/visitQueries";
-import { buildExternalMapUrl } from "@/services/externalMap";
+import { refreshRestaurantQueries } from "@/state/restaurantQueries";
+import { useSingleMutation } from "@/state/useSingleMutation";
 import { Button } from "@/ui/Button";
-import { RestaurantImage } from "@/ui/RestaurantImage";
+import { BUSINESS_STATUS_LABELS, BusinessStatusLabel } from "@/ui/BusinessStatusLabel";
+import { formatDate, sinceLastVisitLabel } from "@/ui/dateLabels";
+import { HeaderMenuButton } from "@/ui/HeaderMenuButton";
+import { ViewableImage } from "@/ui/ImageViewer";
+import { LoadError } from "@/ui/LoadError";
+import { copyText, openLink, openRestaurantMap } from "@/ui/openLink";
+import { RestaurantShareSheet } from "@/ui/RestaurantShareSheet";
+import { describeLink } from "@/ui/serviceLinks";
+import { showArchivedToast } from "@/ui/archiveToast";
+import { useDiscardGuard } from "@/ui/useDiscardGuard";
+import { useRestaurantRowActions } from "@/ui/useRestaurantRowActions";
 import { RestaurantStatusToggles, type RestaurantStatusKey } from "@/ui/RestaurantStatusToggles";
 import { StarRating } from "@/ui/StarRating";
 import { ListMembershipChips } from "@/ui/ListMembershipChips";
 import { TagChip } from "@/ui/TagChip";
+import { showToast } from "@/ui/Toast";
 import { useListContext } from "@/ui/useListContext";
 import { VisitCard } from "@/ui/VisitCard";
 
@@ -36,10 +58,14 @@ const RECENT_VISITS_LIMIT = 3;
 export default function RestaurantDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const queryClient = useQueryClient();
-  const [menuVisible, setMenuVisible] = useState(false);
+  const [sharing, setSharing] = useState(false);
+  // 店舗メモの編集中の文。null なら表示だけ。
+  const [memoDraft, setMemoDraft] = useState<string | null>(null);
+  const [brokenImageUri, setBrokenImageUri] = useState<string>();
+  const { onTogglePin } = useRestaurantRowActions();
   const { lists, isPro } = useListContext();
 
-  const { data: restaurant, isLoading } = useQuery({
+  const { data: restaurant, isLoading, isError, refetch } = useQuery({
     queryKey: ["restaurants", id],
     queryFn: () => localSqliteRepository.restaurants.findById(id),
     enabled: !!id,
@@ -73,7 +99,9 @@ export default function RestaurantDetailScreen() {
   // 評価・状態のワンタップ変更。画面は即座に書き換え、失敗したら取り直す。
   const updateMutation = useMutation({
     mutationFn: (
-      patch: Partial<Pick<Restaurant, "desireLevel" | "personalRating" | RestaurantStatusKey>>,
+      patch: Partial<
+        Pick<Restaurant, "desireLevel" | "personalRating" | "businessStatus" | RestaurantStatusKey>
+      >,
     ) => localSqliteRepository.restaurants.update(id, patch),
     onMutate: (patch) => {
       queryClient.setQueryData<Restaurant | null>(["restaurants", id], (current) =>
@@ -115,18 +143,44 @@ export default function RestaurantDetailScreen() {
     },
   });
 
-  const archiveMutation = useMutation({
-    mutationFn: () => localSqliteRepository.restaurants.setArchived(id, !restaurant?.archived),
-    onSuccess: invalidate,
+  // 店舗メモだけをその場で直す(C3)。訪問ごとのメモは変えない。
+  const memoMutation = useSingleMutation<Restaurant, string>({
+    mutationFn: (memo) =>
+      localSqliteRepository.restaurants.update(id, { memo: memo.trim() || undefined }),
+    onSuccess: (updated) => {
+      queryClient.setQueryData(["restaurants", id], updated);
+      refreshRestaurantQueries(queryClient);
+      setMemoDraft(null);
+    },
+    onError: () =>
+      Alert.alert("保存に失敗しました", "入力した内容は残っています。もう一度お試しください。"),
+  });
+  useDiscardGuard({
+    dirty: memoDraft !== null && memoDraft !== (restaurant?.memo ?? ""),
+    message: "保存していないメモがあります。",
+  });
+
+  const archiveMutation = useSingleMutation<boolean>({
+    mutationFn: async () => {
+      const archived = !restaurant?.archived;
+      await localSqliteRepository.restaurants.setArchived(id, archived);
+      return archived;
+    },
+    onSuccess: (archived) => {
+      invalidate();
+      if (archived) showArchivedToast(queryClient, [id]);
+      else showToast("アーカイブから戻しました");
+    },
     onError: () => {
       Alert.alert("変更に失敗しました", "しばらくしてからもう一度お試しください。");
     },
   });
 
-  const deleteMutation = useMutation({
+  const deleteMutation = useSingleMutation({
+    lockAfterSuccess: true,
     mutationFn: () => localSqliteRepository.restaurants.delete(id),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["restaurants"] });
+      refreshRestaurantQueries(queryClient);
       // 店舗削除は訪問記録もカスケードで消えるため、記録タブのページングを取り直す。
       refreshVisitQueries(queryClient);
       queryClient.invalidateQueries({ queryKey: ["pendingRecordPrompt"] });
@@ -137,9 +191,14 @@ export default function RestaurantDetailScreen() {
     },
   });
 
-  const decideMutation = useMutation({
-    mutationFn: async (current: Restaurant) => {
-      const session = await localSqliteRepository.decisions.startSession("gacha", {});
+  const decideMutation = useSingleMutation<string, Restaurant>({
+    mutationFn: async (current) => {
+      // この店だけのセッションにする。あとで代わりを探すときに、選んでいない母集団を使わないため。
+      const session = await localSqliteRepository.decisions.startSession(
+        "gacha",
+        {},
+        { restaurantIds: [current.id] },
+      );
       await localSqliteRepository.decisions.complete(session.id, current.id);
       return session.id;
     },
@@ -150,10 +209,17 @@ export default function RestaurantDetailScreen() {
         params: { sessionId, restaurantId: current.id },
       });
     },
+    onError: () => {
+      Alert.alert("決定できませんでした", "しばらくしてからもう一度お試しください。");
+    },
   });
 
   if (isLoading) {
     return <View style={styles.container} />;
+  }
+
+  if (isError && !restaurant) {
+    return <LoadError onRetry={() => void refetch()} />;
   }
 
   if (!restaurant) {
@@ -186,69 +252,188 @@ export default function RestaurantDetailScreen() {
     .filter(Boolean)
     .join(" / ");
 
+  const statusLabel = restaurant.businessStatus && BUSINESS_STATUS_LABELS[restaurant.businessStatus];
+  const setBusinessStatus = (businessStatus: BusinessStatus | undefined) =>
+    updateMutation.mutate({ businessStatus });
+  const chooseBusinessStatus = () => {
+    if (restaurant.businessStatus) {
+      Alert.alert(`${statusLabel}を解除しますか？`, "解除すると、また候補や通知に出るようになります。", [
+        { text: "キャンセル", style: "cancel" },
+        { text: "営業再開にする", onPress: () => setBusinessStatus(undefined) },
+      ]);
+      return;
+    }
+    Alert.alert(
+      "閉業・休業にする",
+      "候補・通知・ウィジェットに出なくなります。検索と記録には残ります。",
+      [
+        { text: "キャンセル", style: "cancel" },
+        { text: "休業中", onPress: () => setBusinessStatus("suspended") },
+        { text: "閉業", onPress: () => setBusinessStatus("closed") },
+      ],
+    );
+  };
+  const openMerge = () => router.push(`/merge-restaurant?id=${restaurant.id}` as never);
+  const dial = dialablePhone(restaurant.phone);
+  const lastVisitMemo = visits?.[0]?.memo ? visits[0] : undefined;
+
   const recentVisits = (visits ?? []).slice(0, RECENT_VISITS_LIMIT);
   const hiddenVisitCount = (visits?.length ?? 0) - recentVisits.length;
   const sceneTags = restaurant.tags.filter((tag) => tag.category === "situation");
   const generalTags = restaurant.tags.filter((tag) => tag.category !== "situation");
 
   return (
-    <View style={styles.screen}>
-      {/* ヘッダー右の「…」から編集/アーカイブ/削除に届くようにする(管理セクションと二重導線)。 */}
+    <KeyboardAvoidingView
+      style={styles.screen}
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
+    >
+      {/* ヘッダー右の「…」から管理セクションと同じ操作に届くようにする(二重導線)。 */}
       <Stack.Screen
         options={{
           headerRight: () => (
-            <Pressable onPress={() => setMenuVisible(true)} hitSlop={10}>
-              <Ionicons name="ellipsis-horizontal" size={22} color={colors.body} />
-            </Pressable>
+            <View style={styles.headerActions}>
+              <HeaderIcon
+                icon={restaurant.pinnedAt ? "pin" : "pin-outline"}
+                color={restaurant.pinnedAt ? colors.primary : colors.body}
+                label={restaurant.pinnedAt ? "ピン留めを外す" : "ピン留めする"}
+                onPress={() => onTogglePin(restaurant)}
+              />
+              <HeaderIcon
+                icon="share-social-outline"
+                color={colors.body}
+                label="このお店を共有"
+                onPress={() => setSharing(true)}
+              />
+              <HeaderMenuButton
+                items={[
+                  { icon: "create-outline", label: "お店の情報を編集", onPress: openEdit },
+                  {
+                    icon: "storefront-outline",
+                    label: statusLabel ? `${statusLabel}を解除` : "閉業・休業にする",
+                    onPress: chooseBusinessStatus,
+                  },
+                  { icon: "git-merge-outline", label: "ほかのお店とまとめる", onPress: openMerge },
+                  {
+                    icon: restaurant.archived ? "arrow-undo-outline" : "archive-outline",
+                    label: restaurant.archived ? "アーカイブから戻す" : "アーカイブする",
+                    onPress: () => archiveMutation.mutate(),
+                  },
+                  {
+                    icon: "trash-outline",
+                    label: "このお店を削除",
+                    color: colors.danger,
+                    onPress: confirmDelete,
+                  },
+                ]}
+              />
+            </View>
           ),
         }}
       />
-      <HeaderMenu
-        visible={menuVisible}
-        archived={restaurant.archived}
-        onClose={() => setMenuVisible(false)}
-        onEdit={openEdit}
-        onArchive={() => archiveMutation.mutate()}
-        onDelete={confirmDelete}
-      />
+      {sharing && (
+        <RestaurantShareSheet
+          context="restaurant"
+          restaurants={[restaurant]}
+          onClose={() => setSharing(false)}
+        />
+      )}
 
-      <ScrollView contentContainerStyle={styles.container}>
+      <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
         {/* 登録画像(共有元サムネイル or 撮影/ギャラリーの写真)。 */}
-        <RestaurantImage uri={restaurant.thumbnailUrl} style={styles.image} iconSize={48} />
+        <ViewableImage
+          uri={restaurant.thumbnailUrl}
+          style={styles.image}
+          iconSize={48}
+          onError={() => setBrokenImageUri(restaurant.thumbnailUrl)}
+        />
+        {!!restaurant.thumbnailUrl && brokenImageUri === restaurant.thumbnailUrl && (
+          <Pressable style={styles.moreLink} onPress={openEdit} accessibilityRole="button">
+            <Text style={styles.moreLinkText}>画像を差し替える</Text>
+          </Pressable>
+        )}
 
         {/* 基本情報: 店名・住所・連携元URLをまとめて置く。店名タップでGoogleマップへ。 */}
         <View style={styles.header}>
           <Pressable
             style={styles.titleRow}
-            onPress={() => Linking.openURL(buildExternalMapUrl(restaurant))}
+            onPress={() => openRestaurantMap(restaurant)}
+            onLongPress={() => void copyText("店名", restaurant.name)}
             hitSlop={4}
+            accessibilityRole="button"
+            accessibilityHint="地図を開きます。長押しで店名をコピーします"
           >
             <Text style={styles.title}>{restaurant.name}</Text>
             <Ionicons name="map-outline" size={20} color={colors.primaryDark} style={styles.titleMapIcon} />
           </Pressable>
+          {restaurant.businessStatus && (
+            <View style={styles.statusRow}>
+              <BusinessStatusLabel status={restaurant.businessStatus} />
+              <Text style={styles.meta}>候補・通知には出ません</Text>
+            </View>
+          )}
           {!!meta && <Text style={styles.meta}>{meta}</Text>}
           {!!restaurant.address && (
-            <View style={styles.infoRow}>
+            <Pressable
+              style={styles.infoRow}
+              onLongPress={() => void copyText("住所", restaurant.address!)}
+              accessibilityHint="長押しで住所をコピーします"
+            >
               <Ionicons name="location-outline" size={16} color={colors.sub} />
               <Text style={styles.infoText}>{restaurant.address}</Text>
-            </View>
+            </Pressable>
+          )}
+          {!!restaurant.phone && (
+            <Pressable
+              style={styles.infoRow}
+              onPress={
+                dial ? () => openLink(`tel:${dial}`, "電話", restaurant.phone) : undefined
+              }
+              onLongPress={() => void copyText("電話番号", restaurant.phone!)}
+              hitSlop={4}
+              accessibilityRole={dial ? "button" : "text"}
+              accessibilityLabel={
+                dial ? `${restaurant.phone}に電話する` : `電話番号 ${restaurant.phone}`
+              }
+              accessibilityHint="長押しで電話番号をコピーします"
+            >
+              <Ionicons
+                name="call-outline"
+                size={16}
+                color={dial ? colors.primaryDark : colors.sub}
+              />
+              <Text style={dial ? styles.linkText : styles.infoText}>{restaurant.phone}</Text>
+            </Pressable>
           )}
           {[restaurant.sourceUrl, ...(restaurant.extraUrls ?? [])]
             .filter((url): url is string => !!url)
-            .map((url) => (
-              <Pressable
-                key={url}
-                style={styles.infoRow}
-                onPress={() => Linking.openURL(url)}
-                hitSlop={4}
-              >
-                <Ionicons name="link-outline" size={16} color={colors.primaryDark} />
-                <Text style={styles.linkText} numberOfLines={1}>
-                  {url}
-                </Text>
-                <Ionicons name="open-outline" size={14} color={colors.primaryDark} />
-              </Pressable>
-            ))}
+            .map((url) => {
+              const link = describeLink(url);
+              return (
+                <Pressable
+                  key={url}
+                  style={styles.infoRow}
+                  onPress={() => openLink(url)}
+                  onLongPress={() => void copyText("URL", url)}
+                  hitSlop={4}
+                  accessibilityRole="link"
+                  accessibilityHint="長押しでURLをコピーします"
+                >
+                  <Ionicons name={link.icon} size={16} color={colors.primaryDark} />
+                  <Text style={styles.linkText} numberOfLines={1}>
+                    {[link.service, link.host].filter(Boolean).join("・")}
+                  </Text>
+                  <Ionicons name="open-outline" size={14} color={colors.primaryDark} />
+                </Pressable>
+              );
+            })}
+          <Text style={styles.dates}>
+            {[
+              `${formatDate(restaurant.createdAt)} に保存`,
+              sinceLastVisitLabel(restaurant.lastVisitedAt),
+            ]
+              .filter(Boolean)
+              .join("　")}
+          </Text>
 
           {/* 行った後の評価・状態はその場で変えられる。それ以外の項目は編集フォームから。 */}
           <View style={styles.ratingRow}>
@@ -279,14 +464,67 @@ export default function RestaurantDetailScreen() {
           </View>
         </View>
 
-        {!!restaurant.memo && (
-          <View style={styles.section}>
+        <View style={styles.section}>
+          <View style={styles.sectionHeader}>
             <Text style={styles.sectionTitle}>メモ</Text>
-            <View style={styles.memoBox}>
-              <Text style={styles.memoText}>{restaurant.memo}</Text>
-            </View>
+            {memoDraft === null && (
+              <Pressable
+                onPress={() => setMemoDraft(restaurant.memo ?? "")}
+                hitSlop={10}
+                accessibilityRole="button"
+              >
+                <Text style={styles.moreLinkText}>
+                  {restaurant.memo ? "メモを編集" : "メモを書く"}
+                </Text>
+              </Pressable>
+            )}
           </View>
-        )}
+          {memoDraft !== null ? (
+            <>
+              <TextInput
+                style={styles.memoInput}
+                value={memoDraft}
+                onChangeText={setMemoDraft}
+                placeholder="おすすめメニュー、誰に教えてもらったかなど"
+                placeholderTextColor={colors.faint}
+                accessibilityLabel="店舗メモ"
+                multiline
+                autoFocus
+              />
+              <View style={styles.memoActions}>
+                <View style={styles.bottomButton}>
+                  <Button
+                    label="キャンセル"
+                    variant="secondary"
+                    onPress={() => setMemoDraft(null)}
+                    disabled={memoMutation.isPending}
+                  />
+                </View>
+                <View style={styles.bottomButton}>
+                  <Button
+                    label="保存"
+                    onPress={() => memoMutation.mutate(memoDraft)}
+                    disabled={memoMutation.isPending}
+                  />
+                </View>
+              </View>
+            </>
+          ) : (
+            !!restaurant.memo && (
+              <View style={styles.memoBox}>
+                <Text style={styles.memoText}>{restaurant.memo}</Text>
+              </View>
+            )
+          )}
+          {lastVisitMemo && (
+            <View style={styles.lastVisit}>
+              <Text style={styles.label}>
+                前回の訪問メモ（{formatDate(lastVisitMemo.visitedAt)}）
+              </Text>
+              <Text style={styles.memoText}>{lastVisitMemo.memo}</Text>
+            </View>
+          )}
+        </View>
 
         {/* シーン/タグは付加情報なので基本情報・評価より後ろに置く。 */}
         {sceneTags.length > 0 && (
@@ -375,6 +613,17 @@ export default function RestaurantDetailScreen() {
               disabled={archiveMutation.isPending}
             />
             <ManageRow
+              icon="storefront-outline"
+              label={statusLabel ? `${statusLabel}を解除` : "閉業・休業にする"}
+              onPress={chooseBusinessStatus}
+              disabled={updateMutation.isPending}
+            />
+            <ManageRow
+              icon="git-merge-outline"
+              label="ほかのお店とまとめる"
+              onPress={openMerge}
+            />
+            <ManageRow
               icon="trash-outline"
               label="このお店を削除"
               color={colors.danger}
@@ -408,58 +657,30 @@ export default function RestaurantDetailScreen() {
           />
         </View>
       </View>
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
-/** ヘッダー「…」のドロップダウンメニュー。管理セクションと同じ操作を上からも届かせる。 */
-function HeaderMenu({
-  visible,
-  archived,
-  onClose,
-  onEdit,
-  onArchive,
-  onDelete,
+function HeaderIcon({
+  icon,
+  color,
+  label,
+  onPress,
 }: {
-  visible: boolean;
-  archived: boolean;
-  onClose: () => void;
-  onEdit: () => void;
-  onArchive: () => void;
-  onDelete: () => void;
+  icon: React.ComponentProps<typeof Ionicons>["name"];
+  color: string;
+  label: string;
+  onPress: () => void;
 }) {
-  const item = (
-    icon: React.ComponentProps<typeof Ionicons>["name"],
-    label: string,
-    onPress: () => void,
-    color = colors.body,
-  ) => (
-    <Pressable
-      style={({ pressed }) => [styles.menuItem, pressed && styles.menuItemPressed]}
-      onPress={() => {
-        onClose();
-        onPress();
-      }}
-    >
-      <Ionicons name={icon} size={18} color={color} />
-      <Text style={[styles.menuItemLabel, { color }]}>{label}</Text>
-    </Pressable>
-  );
-
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable style={styles.menuBackdrop} onPress={onClose}>
-        <View style={styles.menu}>
-          {item("create-outline", "お店の情報を編集", onEdit)}
-          {item(
-            archived ? "arrow-undo-outline" : "archive-outline",
-            archived ? "アーカイブから戻す" : "アーカイブする",
-            onArchive,
-          )}
-          {item("trash-outline", "このお店を削除", onDelete, colors.danger)}
-        </View>
-      </Pressable>
-    </Modal>
+    <Pressable
+      onPress={onPress}
+      hitSlop={10}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+    >
+      <Ionicons name={icon} size={22} color={color} />
+    </Pressable>
   );
 }
 
@@ -504,7 +725,10 @@ const styles = themedStyles((c) =>
     empty: { flex: 1, padding: 20, justifyContent: "center" },
     emptyText: { fontSize: 14, color: c.sub, textAlign: "center" },
     image: { width: "100%", height: 200, borderRadius: 16, backgroundColor: c.surfaceAlt },
+    headerActions: { flexDirection: "row", alignItems: "center", gap: 18 },
     header: { gap: 8 },
+    statusRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+    dates: { fontSize: 13, color: c.sub },
     titleRow: { flexDirection: "row", alignItems: "center", gap: 8 },
     title: { fontSize: 26, fontWeight: "800", flexShrink: 1, color: c.ink },
     titleMapIcon: { marginTop: 4 },
@@ -518,6 +742,21 @@ const styles = themedStyles((c) =>
     labelHint: { fontSize: 12, color: c.faint, fontWeight: "400" },
     toggles: { marginTop: 12 },
     section: { gap: 10 },
+    sectionHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+    memoInput: {
+      minHeight: 110,
+      borderWidth: 1,
+      borderColor: c.border,
+      borderRadius: 12,
+      backgroundColor: c.surface,
+      padding: 14,
+      fontSize: 15,
+      lineHeight: 22,
+      color: c.ink,
+      textAlignVertical: "top",
+    },
+    memoActions: { flexDirection: "row", gap: 10 },
+    lastVisit: { gap: 4, paddingLeft: 12, borderLeftWidth: 3, borderLeftColor: c.primaryBorder },
     sectionTitle: { fontSize: 18, fontWeight: "800", color: c.ink },
     body: { fontSize: 14, color: c.body, lineHeight: 21 },
     memoBox: { backgroundColor: c.surfaceAlt, borderRadius: 12, padding: 14 },
@@ -548,33 +787,6 @@ const styles = themedStyles((c) =>
     manageRowPressed: { backgroundColor: c.surfaceAlt },
     manageRowDisabled: { opacity: 0.5 },
     manageLabel: { flex: 1, fontSize: 15, fontWeight: "600" },
-    menuBackdrop: {
-      flex: 1,
-      backgroundColor: "rgba(0,0,0,0.2)",
-      alignItems: "flex-end",
-      paddingTop: 56,
-      paddingRight: 12,
-    },
-    menu: {
-      backgroundColor: c.surface,
-      borderRadius: 12,
-      paddingVertical: 4,
-      minWidth: 220,
-      shadowColor: "#000000",
-      shadowOpacity: 0.15,
-      shadowRadius: 12,
-      shadowOffset: { width: 0, height: 4 },
-      elevation: 6,
-    },
-    menuItem: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 10,
-      paddingHorizontal: 16,
-      paddingVertical: 12,
-    },
-    menuItemPressed: { backgroundColor: c.surfaceAlt },
-    menuItemLabel: { fontSize: 15, fontWeight: "600" },
     bottomBar: {
       flexDirection: "row",
       gap: 10,

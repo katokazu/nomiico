@@ -1,17 +1,21 @@
+import { Ionicons } from "@expo/vector-icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import * as Linking from "expo-linking";
 import { useLocalSearchParams } from "expo-router";
 import { useEffect } from "react";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { localSqliteRepository } from "@/data/sqlite";
 import { priceRangeLabel } from "@/domain/priceRange";
-import { Button } from "@/ui/Button";
-import { RestaurantImage } from "@/ui/RestaurantImage";
+import { BusinessStatusLabel } from "@/ui/BusinessStatusLabel";
+import { formatDate, sinceLastVisitLabel } from "@/ui/dateLabels";
+import { ViewableImage } from "@/ui/ImageViewer";
+import { LoadError } from "@/ui/LoadError";
+import { copyText, openLink } from "@/ui/openLink";
+import { describeLink } from "@/ui/serviceLinks";
 import { StatusIcons } from "@/ui/RestaurantIndicators";
 import { StarRating } from "@/ui/StarRating";
 import { TagChip } from "@/ui/TagChip";
-import { themedStyles } from "@/ui/theme";
+import { colors, themedStyles } from "@/ui/theme";
 
 /**
  * 店舗プレビュー(表示専用)。決定モードの候補・結果アイテムのタップ先。
@@ -22,7 +26,7 @@ export default function RestaurantPreviewScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const queryClient = useQueryClient();
 
-  const { data: restaurant, isLoading } = useQuery({
+  const { data: restaurant, isLoading, isError, refetch } = useQuery({
     queryKey: ["restaurants", id],
     queryFn: () => localSqliteRepository.restaurants.findById(id),
     enabled: !!id,
@@ -41,6 +45,10 @@ export default function RestaurantPreviewScreen() {
 
   if (isLoading) {
     return <View style={styles.empty} />;
+  }
+
+  if (isError && !restaurant) {
+    return <LoadError onRetry={() => void refetch()} />;
   }
 
   if (!restaurant) {
@@ -64,15 +72,28 @@ export default function RestaurantPreviewScreen() {
 
   return (
     <ScrollView contentContainerStyle={styles.container}>
-      <RestaurantImage uri={restaurant.thumbnailUrl} style={styles.image} iconSize={44} />
+      <ViewableImage uri={restaurant.thumbnailUrl} style={styles.image} iconSize={44} />
 
       <View style={styles.header}>
         <View style={styles.titleLine}>
-          <Text style={styles.title}>{restaurant.name}</Text>
+          <Text
+            style={styles.title}
+            onLongPress={() => void copyText("店名", restaurant.name)}
+          >
+            {restaurant.name}
+          </Text>
           <StatusIcons restaurant={restaurant} size={18} />
         </View>
+        <BusinessStatusLabel status={restaurant.businessStatus} />
         {!!meta && <Text style={styles.meta}>{meta}</Text>}
-        {!!restaurant.address && <Text style={styles.meta}>{restaurant.address}</Text>}
+        {!!restaurant.address && (
+          <Text
+            style={styles.meta}
+            onLongPress={() => void copyText("住所", restaurant.address!)}
+          >
+            {restaurant.address}
+          </Text>
+        )}
         {(sceneTags.length > 0 || generalTags.length > 0) && (
           <View style={styles.tagGroups}>
             {sceneTags.length > 0 && (
@@ -125,41 +146,38 @@ export default function RestaurantPreviewScreen() {
         {!!restaurant.lastVisitedAt && (
           <View style={styles.ratingRow}>
             <Text style={styles.label}>最終訪問</Text>
-            <Text style={styles.value}>{dateLabel(restaurant.lastVisitedAt)}</Text>
+            <Text style={styles.value}>{`${formatDate(restaurant.lastVisitedAt)}（${sinceLastVisitLabel(restaurant.lastVisitedAt)}）`}</Text>
           </View>
         )}
         <View style={styles.ratingRow}>
           <Text style={styles.label}>保存日</Text>
-          <Text style={styles.value}>{dateLabel(restaurant.createdAt)}</Text>
+          <Text style={styles.value}>{formatDate(restaurant.createdAt)}</Text>
         </View>
       </View>
 
       {[restaurant.sourceUrl, ...(restaurant.extraUrls ?? [])]
         .filter((url): url is string => !!url)
-        .map((url) => (
-          <Button
-            key={url}
-            label={`連携元を開く (${hostLabel(url)})`}
-            variant="secondary"
-            onPress={() => Linking.openURL(url)}
-          />
-        ))}
+        .map((url) => {
+          const link = describeLink(url);
+          return (
+            <Pressable
+              key={url}
+              style={styles.link}
+              onPress={() => openLink(url)}
+              onLongPress={() => void copyText("URL", url)}
+              accessibilityRole="link"
+              accessibilityHint="長押しでURLをコピーします"
+            >
+              <Ionicons name={link.icon} size={18} color={colors.primaryDark} />
+              <Text style={styles.linkText} numberOfLines={1}>
+                {[link.service, link.host].filter(Boolean).join("・")}
+              </Text>
+              <Ionicons name="open-outline" size={15} color={colors.primaryDark} />
+            </Pressable>
+          );
+        })}
     </ScrollView>
   );
-}
-
-function dateLabel(iso: string): string {
-  const date = new Date(iso);
-  return `${date.getFullYear()}/${date.getMonth() + 1}/${date.getDate()}`;
-}
-
-/** URLボタンの見分け用にホスト名だけを出す。URLとして不正なら先頭を切って出す。 */
-function hostLabel(url: string): string {
-  try {
-    return new URL(url).hostname.replace(/^www\./, "");
-  } catch {
-    return url.slice(0, 24);
-  }
 }
 
 const styles = themedStyles((c) =>
@@ -182,6 +200,18 @@ const styles = themedStyles((c) =>
     ratingRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
     label: { fontSize: 13, color: c.sub, fontWeight: "700" },
     value: { fontSize: 14, fontWeight: "700", color: c.body },
+    link: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 10,
+      minHeight: 48,
+      paddingHorizontal: 14,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: c.primaryBorder,
+      backgroundColor: c.surface,
+    },
+    linkText: { flex: 1, fontSize: 14, fontWeight: "600", color: c.primaryDark },
     valueMuted: { fontSize: 14, color: c.faint },
   }),
 );
