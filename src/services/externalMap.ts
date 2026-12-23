@@ -17,6 +17,13 @@ export function buildExternalMapUrl(
       return sourceMapUrl;
     }
   }
+  return buildMapSearchUrl(restaurant);
+}
+
+/** 店名とエリア(無ければ最寄駅)で引くGoogleマップの検索URL。 */
+export function buildMapSearchUrl(
+  restaurant: Pick<Restaurant, "name" | "areas" | "nearestStation">,
+): string {
   const query = [restaurant.name, restaurant.areas[0]?.name ?? restaurant.nearestStation]
     .filter(Boolean)
     .join(" ");
