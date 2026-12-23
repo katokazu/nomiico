@@ -1,21 +1,27 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { DECISION_PREFILTER_LIMIT } from "@/config/scoring";
 import { localSqliteRepository } from "@/data/sqlite";
 import type { Restaurant } from "@/domain/models";
+import { priceRangeLabel } from "@/domain/priceRange";
 import type { ScoredRestaurant } from "@/domain/scoring";
 import { isSameLocalDay, pickTodaysOne } from "@/domain/todayPick";
+import { useSingleMutation } from "@/state/useSingleMutation";
+import { refreshVisitQueries } from "@/state/visitQueries";
 import { Button } from "@/ui/Button";
+import { formatDate } from "@/ui/dateLabels";
 import { ActiveListEmptyNotice } from "@/ui/ListSwitcher";
+import { LoadError } from "@/ui/LoadError";
 import { RestaurantImage } from "@/ui/RestaurantImage";
 import { RestaurantRegistrationActions } from "@/ui/RestaurantRegistrationActions";
 import { StarRating } from "@/ui/StarRating";
 import { TagChip } from "@/ui/TagChip";
 import { colors, hofSurface, radii, themedStyles } from "@/ui/theme";
+import { showToast } from "@/ui/Toast";
 import { useListContext } from "@/ui/useListContext";
 
 /**
@@ -28,21 +34,13 @@ import { useListContext } from "@/ui/useListContext";
 
 const WEEKDAY_LABELS = ["日", "月", "火", "水", "木", "金", "土"];
 
-interface SkipToast {
-  restaurantId: string;
-  restaurantName: string;
-  /** 取り消しで復元する値。undefined = 未提案状態へ戻す。 */
-  prevLastSuggestedAt?: string;
-}
-
 export default function HomeScreen() {
   const queryClient = useQueryClient();
-  const [toast, setToast] = useState<SkipToast | null>(null);
   // いま選んでいるリストの店から抽選する(絞り込みは Repository 側、docs/specs/lists.md)。
   const { activeList } = useListContext();
   const listKey = activeList?.id ?? "all";
 
-  const { data: pool, isLoading } = useQuery({
+  const { data: pool, isLoading, isError, refetch } = useQuery({
     queryKey: ["restaurants", "today-pool", listKey],
     // 条件なし=訪問済みも含む未アーカイブ店舗。数千件規模でも重くならないよう、
     // DB側の概算優先順で候補プールを絞ってからJSスコアリングする。
@@ -64,38 +62,32 @@ export default function HomeScreen() {
 
   const invalidateRestaurants = () => queryClient.invalidateQueries({ queryKey: ["restaurants"] });
 
-  const skipMutation = useMutation({
-    mutationFn: async (restaurant: Restaurant) => {
+  const skipMutation = useSingleMutation<void, Restaurant>({
+    mutationFn: async (restaurant) => {
       await localSqliteRepository.restaurants.update(restaurant.id, {
         lastSuggestedAt: new Date().toISOString(),
       });
-      return restaurant;
     },
-    onSuccess: (restaurant) => {
-      setToast({
-        restaurantId: restaurant.id,
-        restaurantName: restaurant.name,
-        prevLastSuggestedAt: restaurant.lastSuggestedAt,
-      });
-      invalidateRestaurants();
+    onSuccess: (_result, restaurant) => {
+      void invalidateRestaurants();
+      showToast(`「${restaurant.name}」はまた今度。当面出にくくなります`, [
+        {
+          label: "取り消す",
+          onPress: () => {
+            // undefinedを明示的に渡すとlast_suggested_atがNULLへ戻る(restaurantRepository.update)。
+            localSqliteRepository.restaurants
+              .update(restaurant.id, { lastSuggestedAt: restaurant.lastSuggestedAt })
+              .then(invalidateRestaurants)
+              .catch(() => showToast("元に戻せませんでした"));
+          },
+        },
+      ]);
     },
+    onError: () => showToast("スキップできませんでした。もう一度お試しください"),
   });
 
-  const undoSkipMutation = useMutation({
-    mutationFn: async (skip: SkipToast) => {
-      // undefinedを明示的に渡すとlast_suggested_atがNULLへ戻る(restaurantRepository.update)。
-      await localSqliteRepository.restaurants.update(skip.restaurantId, {
-        lastSuggestedAt: skip.prevLastSuggestedAt,
-      });
-    },
-    onSuccess: () => {
-      setToast(null);
-      invalidateRestaurants();
-    },
-  });
-
-  const decideMutation = useMutation({
-    mutationFn: async (restaurant: Restaurant) => {
+  const decideMutation = useSingleMutation<string, Restaurant>({
+    mutationFn: async (restaurant) => {
       // 今日の一店の即決もDecisionSessionとして記録する
       // (docs/specs/home-and-decision-ux.md #機能要件)。抽選ロジックが同型のgachaを使う。
       const session = await localSqliteRepository.decisions.startSession("gacha", {}, {
@@ -111,15 +103,8 @@ export default function HomeScreen() {
         params: { sessionId, restaurantId: restaurant.id },
       });
     },
+    onError: () => showToast("決定を保存できませんでした。もう一度お試しください"),
   });
-
-  useEffect(() => {
-    if (!toast) {
-      return;
-    }
-    const timer = setTimeout(() => setToast(null), 6000);
-    return () => clearTimeout(timer);
-  }, [toast]);
 
   const poolCount =
     totalCandidateCount ?? (result && result.kind !== "empty" ? result.poolCount : 0);
@@ -141,6 +126,8 @@ export default function HomeScreen() {
         </View>
 
         <RecordPromptBanner />
+
+        {isError && !pool && <LoadError onRetry={() => void refetch()} />}
 
         {!isLoading && result?.kind === "empty" &&
           (activeList ? (
@@ -187,17 +174,6 @@ export default function HomeScreen() {
           </View>
         </View>
       </ScrollView>
-
-      {toast && (
-        <View style={styles.toast}>
-          <Text style={styles.toastText} numberOfLines={2}>
-            「{toast.restaurantName}」はまた今度。当面出にくくなります
-          </Text>
-          <Pressable onPress={() => undoSkipMutation.mutate(toast)} hitSlop={8}>
-            <Text style={styles.toastAction}>取り消す</Text>
-          </Pressable>
-        </View>
-      )}
     </View>
   );
 }
@@ -237,26 +213,78 @@ function ModeButton({
 }
 
 /**
- * 記録うながしバナー (docs/specs/home-and-decision-ux.md #記録うながし)。
+ * 記録うながしバナー (docs/specs/home-and-decision-ux.md #記録うながし、docs/specs/choice-and-visit.md V10)。
  * 決定済み・未記録のセッションのうち、当日決定分は出さない(後日開いたときに促す)。
+ * 「行った！」は決定日だけの記録を作り、写真や感想は後から足せる。✕は回答とみなさず、
+ * アプリを閉じるまで隠すだけにする。
  */
 function RecordPromptBanner() {
   const queryClient = useQueryClient();
+  const [hiddenId, setHiddenId] = useState<string | null>(null);
 
   const { data: session } = useQuery({
     queryKey: ["pendingRecordPrompt"],
     queryFn: () => localSqliteRepository.visits.findPendingRecordPrompt(),
   });
 
-  const dismissMutation = useMutation({
-    mutationFn: (sessionId: string) =>
-      localSqliteRepository.decisions.dismissRecordPrompt(sessionId),
+  const refresh = () => {
+    refreshVisitQueries(queryClient);
+    for (const key of ["restaurants", "pendingRecordPrompt", "stats"]) {
+      void queryClient.invalidateQueries({ queryKey: [key] });
+    }
+  };
+
+  const recordMutation = useSingleMutation<
+    { visitId: string; created: boolean; wasVisited: boolean },
+    { sessionId: string; restaurant: Restaurant }
+  >({
+    mutationFn: ({ sessionId, restaurant }) =>
+      localSqliteRepository.transaction(async () => {
+        const { visit, created } =
+          await localSqliteRepository.visits.recordDecidedVisit(sessionId);
+        return { visitId: visit.id, created, wasVisited: restaurant.visited };
+      }),
+    onSuccess: ({ visitId, created, wasVisited }, { restaurant }) => {
+      refresh();
+      const edit = {
+        label: "編集",
+        onPress: () =>
+          router.push({ pathname: "/visit-form" as never, params: { visitId } }),
+      };
+      if (!created) {
+        showToast("この決定はもう記録されています", [edit]);
+        return;
+      }
+      const undo = {
+        label: "取り消す",
+        onPress: () => {
+          localSqliteRepository
+            .transaction(async () => {
+              await localSqliteRepository.visits.deleteVisit(visitId);
+              // 記録なしで「訪問済み」にしていた店は、その印まで外さない。
+              if (wasVisited) {
+                await localSqliteRepository.restaurants.update(restaurant.id, { visited: true });
+              }
+            })
+            .then(refresh)
+            .catch(() => showToast("取り消せませんでした。記録タブから削除できます"));
+        },
+      };
+      showToast(`「${restaurant.name}」に行った記録を付けました`, [edit, undo]);
+    },
+    onError: () => showToast("記録できませんでした。もう一度お試しください"),
+  });
+
+  const dismissMutation = useSingleMutation<void, string>({
+    mutationFn: (sessionId) => localSqliteRepository.decisions.dismissRecordPrompt(sessionId),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["pendingRecordPrompt"] }),
+    onError: () => showToast("保存できませんでした。もう一度お試しください"),
   });
 
   const restaurantId = session?.decidedRestaurantId;
   const show =
     !!session &&
+    session.id !== hiddenId &&
     !!restaurantId &&
     !!session.completedAt &&
     !isSameLocalDay(session.completedAt, new Date());
@@ -271,25 +299,54 @@ function RecordPromptBanner() {
     return null;
   }
 
+  const days = localDaysAgo(session.completedAt!);
+  const busy = recordMutation.isPending || dismissMutation.isPending;
   return (
     <View style={styles.banner}>
-      <Text style={styles.bannerText} numberOfLines={1}>
-        {restaurant.name}に行った？
-      </Text>
-      <Pressable
-        hitSlop={8}
-        onPress={() =>
-          router.push({
-            pathname: "/visit-form" as never,
-            params: { restaurantId: restaurant.id, sessionId: session.id },
-          })
-        }
-      >
-        <Text style={styles.bannerAction}>記録する</Text>
-      </Pressable>
-      <Pressable hitSlop={8} onPress={() => dismissMutation.mutate(session!.id)}>
-        <Text style={styles.bannerClose}>✕</Text>
-      </Pressable>
+      <View style={styles.bannerHead}>
+        <Text style={styles.bannerText} numberOfLines={2}>
+          {days === 1 ? "昨日" : formatDate(session.completedAt!)}、{restaurant.name}に行った？
+        </Text>
+        <Pressable
+          hitSlop={12}
+          onPress={() => setHiddenId(session.id)}
+          accessibilityRole="button"
+          accessibilityLabel="あとで答える"
+        >
+          <Ionicons name="close" size={18} color={colors.goldDeep} />
+        </Pressable>
+      </View>
+      <View style={styles.bannerActions}>
+        <Pressable
+          style={[styles.bannerButton, styles.bannerButtonMain]}
+          disabled={busy}
+          onPress={() => recordMutation.mutate({ sessionId: session.id, restaurant })}
+          accessibilityRole="button"
+        >
+          <Text style={[styles.bannerLabel, styles.bannerLabelMain]}>行った！</Text>
+        </Pressable>
+        <Pressable
+          style={styles.bannerButton}
+          disabled={busy}
+          onPress={() => dismissMutation.mutate(session.id)}
+          accessibilityRole="button"
+        >
+          <Text style={styles.bannerLabel}>行かなかった</Text>
+        </Pressable>
+        <Pressable
+          style={styles.bannerButton}
+          disabled={busy}
+          onPress={() =>
+            router.push({
+              pathname: "/visit-form" as never,
+              params: { restaurantId: restaurant.id, sessionId: session.id },
+            })
+          }
+          accessibilityRole="button"
+        >
+          <Text style={styles.bannerLabel}>詳しく記録する</Text>
+        </Pressable>
+      </View>
     </View>
   );
 }
@@ -315,7 +372,7 @@ function HeroCard({
   if (restaurant.genres.length > 0)
     facts.push(["ジャンル", restaurant.genres.map((g) => g.name).join(" / ")]);
   if (areaText) facts.push(["エリア", areaText]);
-  if (restaurant.priceRange) facts.push(["予算", restaurant.priceRange]);
+  if (restaurant.priceRange) facts.push(["予算", priceRangeLabel(restaurant.priceRange)!]);
   if (restaurant.favorite) {
     facts.push([
       "お気に入り",
@@ -443,17 +500,19 @@ const styles = themedStyles((c) =>
       overflow: "hidden",
     },
     banner: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 12,
+      gap: 10,
       backgroundColor: c.goldSoft,
       borderRadius: 12,
-      paddingVertical: 10,
+      paddingVertical: 12,
       paddingHorizontal: 14,
     },
-    bannerText: { flex: 1, fontSize: 14, fontWeight: "600", color: c.goldDeep },
-    bannerAction: { fontSize: 14, fontWeight: "700", color: c.goldDeep },
-    bannerClose: { fontSize: 14, color: c.goldDeep, paddingHorizontal: 2 },
+    bannerHead: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
+    bannerText: { flex: 1, fontSize: 15, fontWeight: "700", color: c.goldDeep, lineHeight: 21 },
+    bannerActions: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+    bannerButton: { minHeight: 40, justifyContent: "center", paddingHorizontal: 12, borderRadius: 999 },
+    bannerButtonMain: { backgroundColor: c.goldDeep, paddingHorizontal: 18 },
+    bannerLabel: { fontSize: 14, fontWeight: "700", color: c.goldDeep },
+    bannerLabelMain: { color: c.goldSoft },
     hero: {
       backgroundColor: c.surface,
       borderRadius: 20,
@@ -544,20 +603,5 @@ const styles = themedStyles((c) =>
     },
     modeButtonLabel: { fontSize: 14, fontWeight: "800", color: c.ink },
     modeButtonCaption: { fontSize: 10, fontWeight: "600", color: c.faint },
-    toast: {
-      position: "absolute",
-      left: 20,
-      right: 20,
-      bottom: 16,
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 12,
-      backgroundColor: "#1F2937",
-      borderRadius: 12,
-      paddingVertical: 12,
-      paddingHorizontal: 16,
-    },
-    toastText: { flex: 1, fontSize: 13, color: "#F9FAFB" },
-    toastAction: { fontSize: 14, fontWeight: "700", color: "#FFB49E" },
   }),
 );

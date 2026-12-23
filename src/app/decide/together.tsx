@@ -14,12 +14,15 @@ import {
   uniformPick,
 } from "@/domain/decisionEngine";
 import type { CandidateFilter, Restaurant } from "@/domain/models";
+import { priceRangeLabel } from "@/domain/priceRange";
 import { scoreCandidates } from "@/domain/scoring";
+import { useSingleMutation } from "@/state/useSingleMutation";
 import { Button } from "@/ui/Button";
 import { CandidateFilterForm } from "@/ui/CandidateFilterForm";
 import { RestaurantImage } from "@/ui/RestaurantImage";
 import { RatingBadges, StatusIcons } from "@/ui/RestaurantIndicators";
 import { RouletteSpinner } from "@/ui/RouletteSpinner";
+import { showToast } from "@/ui/Toast";
 
 /**
  * みんなで(投票制/順位制) (docs/specs/decide-flow.md #モード4みんなで回し決め)。
@@ -58,7 +61,7 @@ export default function TogetherScreen() {
   const [roulettePick, setRoulettePick] = useState<Restaurant | null>(null);
   const [rouletteSpinning, setRouletteSpinning] = useState(false);
 
-  const startMutation = useMutation({
+  const startMutation = useSingleMutation({
     mutationFn: async () => {
       const session = await localSqliteRepository.decisions.startSession(variant, filter, {
         participantCount,
@@ -84,6 +87,7 @@ export default function TogetherScreen() {
       // 候補1件は回さず即確定提示 (docs/specs/decide-flow.md #edge-cases)。
       setStage(started.candidates.length === 1 ? "result" : "play");
     },
+    onError: () => showToast("始められませんでした。もう一度お試しください"),
   });
 
   // 集計は画面へ即時反映し、DB書き込みは後追い。失敗してもセッション内の進行は
@@ -95,8 +99,11 @@ export default function TogetherScreen() {
         : localSqliteRepository.decisions.castRanking(sessionId!, picked),
   });
 
-  const completeMutation = useMutation({
-    mutationFn: async (restaurantId: string) => {
+  const completeMutation = useSingleMutation<
+    { sessionId: string; restaurantId: string },
+    string
+  >({
+    mutationFn: async (restaurantId) => {
       await localSqliteRepository.decisions.complete(sessionId!, restaurantId);
       return { sessionId: sessionId!, restaurantId };
     },
@@ -109,6 +116,7 @@ export default function TogetherScreen() {
     },
     onError: () => {
       setRouletteSpinning(false);
+      showToast("決定を保存できませんでした。もう一度お試しください");
     },
   });
 
@@ -445,7 +453,7 @@ function CandidateRow({
   const meta = [
     ...restaurant.genres.map((g) => g.name),
     ...restaurant.areas.map((a) => a.name),
-    restaurant.priceRange,
+    priceRangeLabel(restaurant.priceRange),
   ]
     .filter(Boolean)
     .join(" / ");

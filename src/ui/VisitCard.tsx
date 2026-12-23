@@ -1,6 +1,7 @@
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import type { Visit } from "@/domain/models";
+import { ViewableImage } from "@/ui/ImageViewer";
 import { StarRating } from "@/ui/StarRating";
 import { cardSurface, themedStyles } from "@/ui/theme";
 
@@ -15,6 +16,7 @@ export function VisitCard({ visit, onPress }: { visit: Visit; onPress?: () => vo
         <Text style={styles.date}>{dateLabel(visit.visitedAt)}</Text>
         {visit.rating !== undefined && <StarRating value={visit.rating} size={15} />}
       </View>
+      {!!visit.photoUri && <ViewableImage uri={visit.photoUri} style={styles.photo} iconSize={24} />}
       {!!visit.companion && <Text style={styles.meta}>一緒に: {visit.companion}</Text>}
       {!!visit.memo && <Text style={styles.memo}>{visit.memo}</Text>}
       {!!visit.revisit && <Text style={styles.meta}>{revisitLabel(visit.revisit)}</Text>}
@@ -45,6 +47,7 @@ function revisitLabel(revisit: Visit["revisit"]): string {
 const styles = themedStyles((c) =>
   StyleSheet.create({
     card: { ...cardSurface(c), borderRadius: 12, padding: 14, gap: 6 },
+    photo: { width: "100%", height: 150, borderRadius: 10, backgroundColor: c.surfaceAlt },
     pressed: { backgroundColor: c.surfaceAlt },
     header: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
     date: { fontSize: 14, color: c.body, fontWeight: "800" },

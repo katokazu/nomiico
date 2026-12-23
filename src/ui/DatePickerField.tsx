@@ -2,6 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useState } from "react";
 import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
 
+import { buildMonthGrid, parseLocalDate, toLocalDate, WEEKDAY_LABELS } from "@/domain/calendar";
 import { colors, themedStyles } from "@/ui/theme";
 
 /**
@@ -9,8 +10,6 @@ import { colors, themedStyles } from "@/ui/theme";
  * 日付タップで確定する。ネイティブモジュールに依存しない自前実装
  * (docs/adr: 無料運用・依存最小の方針)。
  */
-
-const WEEKDAY_LABELS = ["日", "月", "火", "水", "木", "金", "土"];
 
 interface DatePickerFieldProps {
   value: string; // YYYY-MM-DD
@@ -54,11 +53,11 @@ function CalendarModal({
   onClose: () => void;
   onSelect: (value: string) => void;
 }) {
-  const initial = parseIsoDate(value) ?? new Date();
+  const initial = parseLocalDate(value) ?? new Date();
   const [year, setYear] = useState(initial.getFullYear());
   const [month, setMonth] = useState(initial.getMonth()); // 0-11
 
-  const today = formatIsoDate(new Date());
+  const today = toLocalDate(new Date());
   const weeks = buildMonthGrid(year, month);
 
   const movePrev = () => {
@@ -116,7 +115,7 @@ function CalendarModal({
                 if (day === null) {
                   return <View key={dayIndex} style={styles.dayCell} />;
                 }
-                const iso = formatIsoDate(new Date(year, month, day));
+                const iso = toLocalDate(new Date(year, month, day));
                 const disabled = !!maxDate && iso > maxDate;
                 const selected = iso === value;
                 const isToday = iso === today;
@@ -155,47 +154,12 @@ function CalendarModal({
   );
 }
 
-/** 月の日グリッド(週×7)。月初より前・月末より後はnull。 */
-function buildMonthGrid(year: number, month: number): (number | null)[][] {
-  const firstWeekday = new Date(year, month, 1).getDay();
-  const daysInMonth = new Date(year, month + 1, 0).getDate();
-
-  const cells: (number | null)[] = [
-    ...Array.from({ length: firstWeekday }, () => null),
-    ...Array.from({ length: daysInMonth }, (_, i) => i + 1),
-  ];
-  while (cells.length % 7 !== 0) {
-    cells.push(null);
-  }
-
-  const weeks: (number | null)[][] = [];
-  for (let i = 0; i < cells.length; i += 7) {
-    weeks.push(cells.slice(i, i + 7));
-  }
-  return weeks;
-}
-
 function firstOfMonthIso(year: number, month: number, offsetMonths: number): string {
-  return formatIsoDate(new Date(year, month + offsetMonths, 1));
-}
-
-function parseIsoDate(value: string): Date | null {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
-    return null;
-  }
-  const date = new Date(`${value}T12:00:00`);
-  return Number.isNaN(date.getTime()) ? null : date;
-}
-
-function formatIsoDate(date: Date): string {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
+  return toLocalDate(new Date(year, month + offsetMonths, 1));
 }
 
 function displayLabel(value: string): string {
-  const date = parseIsoDate(value);
+  const date = parseLocalDate(value);
   if (!date) {
     return value;
   }

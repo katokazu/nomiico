@@ -2,11 +2,10 @@ import { Ionicons } from "@expo/vector-icons";
 import {
   keepPreviousData,
   useInfiniteQuery,
-  useMutation,
   useQueryClient,
 } from "@tanstack/react-query";
 import { router, useNavigation } from "expo-router";
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -20,18 +19,21 @@ import {
 
 import { localSqliteRepository } from "@/data/sqlite";
 import type { Restaurant, Visit } from "@/domain/models";
+import { useSingleMutation } from "@/state/useSingleMutation";
 import { refreshVisitQueries } from "@/state/visitQueries";
+import { withRestaurants, type VisitWithRestaurant } from "@/state/visitTimeline";
 import { Button } from "@/ui/Button";
 import { HeaderMenuButton } from "@/ui/HeaderMenuButton";
-import { RestaurantImage } from "@/ui/RestaurantImage";
-import { StarRating } from "@/ui/StarRating";
-import { cardSurface, colors, hofSurface, themedStyles } from "@/ui/theme";
+import { RecordsCalendar } from "@/ui/RecordsCalendar";
+import { RecordsSearch } from "@/ui/RecordsSearch";
+import { colors, themedStyles } from "@/ui/theme";
+import { TimelineVisitCard } from "@/ui/TimelineVisitCard";
 
 /**
  * 記録タブ「思い出」(docs/specs/home-and-decision-ux.md #記録タブ思い出)。
  * 訪問を月別タイムラインで表示する。星評価のみの記録でも成立し、任意のメモはカード上で読む。
  * 行った日の昇順/降順を切り替えられる。ヘッダの「…」からまとめて削除の選択モードに入る。
- * 記録は「もっと見る」で1ページずつ継ぎ足す。
+ * 記録は「もっと見る」で1ページずつ継ぎ足す。カレンダー表示と、過去の全記録からの検索もここから使う。
  */
 
 /** タイムラインの1ページあたりの訪問件数。スクロール終端と「もっと見る」で継ぎ足す。 */
@@ -40,6 +42,7 @@ const TIMELINE_PAGE_SIZE = 50;
 export default function RecordsScreen() {
   const queryClient = useQueryClient();
   const navigation = useNavigation();
+  const [view, setView] = useState<"timeline" | "calendar" | "search">("timeline");
   const [direction, setDirection] = useState<"asc" | "desc">("desc");
   // まとめて削除の選択モード。ヘッダの「…」メニューから入る。
   const [bulkMode, setBulkMode] = useState(false);
@@ -96,10 +99,10 @@ export default function RecordsScreen() {
     }
   }, [canLoadMore, fetchNextPage]);
 
-  const exitBulk = () => {
+  const exitBulk = useCallback(() => {
     setBulkMode(false);
     setSelectedIds(new Set());
-  };
+  }, []);
 
   // 並び替えるとタイムラインは先頭ページから読み直しになる。
   // - スクロール位置は逆順になると意味を失う(下の方を見ていると無関係な場所に残る)ので先頭へ戻す。
@@ -109,7 +112,7 @@ export default function RecordsScreen() {
     setDirection((prev) => (prev === "desc" ? "asc" : "desc"));
     setSelectedIds(new Set());
   }, []);
-  // 行に渡すコールバックは参照を固定する(VisitCardのReact.memoを効かせるため)。
+  // 行に渡すコールバックは参照を固定する(TimelineVisitCardのReact.memoを効かせるため)。
   const toggleSelect = useCallback(
     (id: string) =>
       setSelectedIds((prev) => {
@@ -128,6 +131,17 @@ export default function RecordsScreen() {
     navigation.setOptions({
       headerRight: () => (
         <View style={styles.headerActions}>
+          <Pressable
+            onPress={() => {
+              exitBulk();
+              setView("search");
+            }}
+            hitSlop={10}
+            accessibilityRole="button"
+            accessibilityLabel="記録を検索"
+          >
+            <Ionicons name="search" size={21} color={colors.body} />
+          </Pressable>
           {/* 振り返りダッシュボードの入口 (docs/specs/stats-dashboard.md #UXフロー)。 */}
           <Pressable
             onPress={() => router.push("/stats" as never)}
@@ -144,6 +158,7 @@ export default function RecordsScreen() {
                 label: "まとめて削除",
                 color: colors.danger,
                 onPress: () => {
+                  setView("timeline");
                   setBulkMode(true);
                   setSelectedIds(new Set());
                 },
@@ -153,10 +168,10 @@ export default function RecordsScreen() {
         </View>
       ),
     });
-  }, [navigation]);
+  }, [navigation, exitBulk]);
 
-  const bulkDeleteMutation = useMutation({
-    mutationFn: async (ids: string[]) => {
+  const bulkDeleteMutation = useSingleMutation<void, string[]>({
+    mutationFn: async (ids) => {
       // deleteVisitは1件につき削除+訪問集計の再計算で複数文になる。まとめて1コミットにする。
       await localSqliteRepository.transaction(async () => {
         for (const id of ids) {
@@ -181,7 +196,7 @@ export default function RecordsScreen() {
       item.type === "month" ? (
         <Text style={styles.month}>{item.label}</Text>
       ) : (
-        <VisitCard
+        <TimelineVisitCard
           visit={item.visit}
           restaurant={item.restaurant}
           selectionMode={bulkMode}
@@ -237,6 +252,24 @@ export default function RecordsScreen() {
     );
   }
 
+  if (view === "search") {
+    return (
+      <View style={styles.container}>
+        <RecordsSearch onClose={() => setView("timeline")} />
+      </View>
+    );
+  }
+  if (view === "calendar") {
+    return (
+      <View style={styles.container}>
+        <View style={styles.toolbar}>
+          <ViewSwitch view="calendar" onChange={setView} />
+        </View>
+        <RecordsCalendar />
+      </View>
+    );
+  }
+
   return (
     <View style={styles.container}>
       <View style={styles.toolbar}>
@@ -246,7 +279,7 @@ export default function RecordsScreen() {
             <Text style={styles.bulkHintText}>削除する記録を選択</Text>
           </View>
         ) : (
-          <View />
+          <ViewSwitch view="timeline" onChange={setView} />
         )}
         <Pressable style={styles.sortButton} onPress={toggleDirection} hitSlop={4}>
           <Ionicons
@@ -299,6 +332,32 @@ export default function RecordsScreen() {
   );
 }
 
+function ViewSwitch({
+  view,
+  onChange,
+}: {
+  view: "timeline" | "calendar";
+  onChange: (view: "timeline" | "calendar") => void;
+}) {
+  return (
+    <View style={styles.views} accessibilityRole="tablist">
+      {(["timeline", "calendar"] as const).map((item) => (
+        <Pressable
+          key={item}
+          style={[styles.view, view === item && styles.viewOn]}
+          onPress={() => onChange(item)}
+          accessibilityRole="tab"
+          accessibilityState={{ selected: view === item }}
+        >
+          <Text style={[styles.viewLabel, view === item && styles.viewLabelOn]}>
+            {item === "timeline" ? "一覧" : "カレンダー"}
+          </Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
 /**
  * タイムライン末尾の継ぎ足し導線。読み込み中はスピナー、失敗したら再試行、
  * 続きがあれば「もっと見る」、すべて読み終えたら何も出さない
@@ -345,11 +404,6 @@ function TimelineFooter({
   );
 }
 
-interface VisitWithRestaurant {
-  visit: Visit;
-  restaurant: Restaurant | null;
-}
-
 /** タイムラインの1ページ。hasMoreは実際に次の記録が存在するかどうか。 */
 interface TimelinePage {
   items: VisitWithRestaurant[];
@@ -376,17 +430,7 @@ async function loadVisitsPage(
     direction,
   });
 
-  const restaurantIds = [...new Set(visits.map((visit) => visit.restaurantId))];
-  // 店舗はまとめて1回で引く。findByIdを店舗ごとに呼ぶと1件あたり4クエリ出てN+1になる。
-  const restaurants = await localSqliteRepository.restaurants.findByIds(restaurantIds);
-  const restaurantById = new Map(restaurants.map((restaurant) => [restaurant.id, restaurant]));
-  return {
-    items: visits.map((visit) => ({
-      visit,
-      restaurant: restaurantById.get(visit.restaurantId) ?? null,
-    })),
-    hasMore,
-  };
+  return { items: await withRestaurants(visits), hasMore };
 }
 
 /**
@@ -407,81 +451,9 @@ function buildTimelineRows(items: VisitWithRestaurant[]): TimelineRow[] {
   return rows;
 }
 
-/**
- * タップでその記録の編集画面(visit-form)へ。店舗詳細へは飛ばさない。選択モードでは選択切替。
- * タイムラインの1行なのでReact.memoで包み、選択の切替で全行が再レンダーされるのを防ぐ。
- */
-const VisitCard = memo(function VisitCard({
-  visit,
-  restaurant,
-  selectionMode,
-  selected,
-  onToggleSelect,
-}: {
-  visit: Visit;
-  restaurant: Restaurant | null;
-  selectionMode: boolean;
-  selected: boolean;
-  onToggleSelect: (id: string) => void;
-}) {
-  const imageUri = visit.photoUri ?? restaurant?.thumbnailUrl;
-  return (
-    <Pressable
-      style={[
-        styles.card,
-        restaurant?.hallOfFame && styles.cardHof,
-        selectionMode && selected && styles.cardSelected,
-      ]}
-      onPress={() =>
-        selectionMode
-          ? onToggleSelect(visit.id)
-          : router.push({ pathname: "/visit-form" as never, params: { visitId: visit.id } })
-      }
-    >
-      <View style={styles.cardHeader}>
-        {selectionMode && (
-          <Ionicons
-            name={selected ? "checkmark-circle" : "ellipse-outline"}
-            size={24}
-            color={selected ? colors.primary : colors.faint}
-            style={styles.checkbox}
-          />
-        )}
-        <RestaurantImage uri={imageUri} style={styles.thumbnail} iconSize={18} showLabel={false} />
-        <View style={styles.cardTitleBlock}>
-          <Text style={styles.date}>{dateLabel(visit.visitedAt)}</Text>
-          <Text style={styles.name}>{restaurant?.name ?? "削除されたお店"}</Text>
-          {!!restaurant && (
-            <Text style={styles.meta}>
-              {[...restaurant.genres.map((g) => g.name), ...restaurant.areas.map((a) => a.name)]
-                .filter(Boolean)
-                .join(" / ")}
-            </Text>
-          )}
-        </View>
-        {visit.rating !== undefined && <StarRating value={visit.rating} size={16} />}
-      </View>
-      {!!visit.companion && <Text style={styles.companion}>一緒に: {visit.companion}</Text>}
-      {!!visit.memo && <Text style={styles.memo}>{visit.memo}</Text>}
-      {!!visit.revisit && <Text style={styles.revisit}>{revisitLabel(visit.revisit)}</Text>}
-    </Pressable>
-  );
-});
-
 function monthLabel(iso: string): string {
   const date = new Date(iso);
   return `${date.getFullYear()}年${date.getMonth() + 1}月`;
-}
-
-function dateLabel(iso: string): string {
-  const date = new Date(iso);
-  return `${date.getMonth() + 1}/${date.getDate()}`;
-}
-
-function revisitLabel(revisit: Visit["revisit"]): string {
-  if (revisit === "yes") return "また行きたい";
-  if (revisit === "meh") return "うーん";
-  return "もういい";
 }
 
 const styles = themedStyles((c) =>
@@ -498,6 +470,19 @@ const styles = themedStyles((c) =>
       justifyContent: "space-between",
       paddingTop: 14,
     },
+    views: { flexDirection: "row", gap: 6 },
+    view: {
+      minHeight: 36,
+      justifyContent: "center",
+      paddingHorizontal: 14,
+      borderRadius: 999,
+      borderWidth: 1,
+      borderColor: c.border,
+      backgroundColor: c.surface,
+    },
+    viewOn: { borderColor: c.primary, backgroundColor: c.primarySoft },
+    viewLabel: { fontSize: 13, fontWeight: "700", color: c.sub },
+    viewLabelOn: { color: c.primaryDark },
     bulkHint: { flexDirection: "row", alignItems: "center", gap: 6 },
     bulkHintText: { fontSize: 13, fontWeight: "700", color: c.body },
     sortButton: {
@@ -528,29 +513,6 @@ const styles = themedStyles((c) =>
       paddingVertical: 8,
     },
     footerLabel: { fontSize: 13, fontWeight: "700", color: c.primaryDark },
-    card: { ...cardSurface(c), borderRadius: 12, padding: 14, gap: 8 },
-    cardHof: { ...hofSurface(c) },
-    cardSelected: { borderColor: c.primary, backgroundColor: c.primarySoft },
-    cardHeader: { flexDirection: "row", alignItems: "center", gap: 12 },
-    checkbox: { marginRight: -2 },
-    thumbnail: { width: 56, height: 56, borderRadius: 10, backgroundColor: c.surfaceAlt },
-    cardTitleBlock: { flex: 1, gap: 3 },
-    date: { fontSize: 12, color: c.faint, fontWeight: "700" },
-    name: { fontSize: 17, fontWeight: "800", color: c.ink },
-    meta: { fontSize: 12, color: c.sub },
-    companion: { fontSize: 13, color: c.body },
-    memo: { fontSize: 14, color: c.body, lineHeight: 20 },
-    revisit: {
-      alignSelf: "flex-start",
-      fontSize: 12,
-      color: c.goldDeep,
-      backgroundColor: c.goldSoft,
-      paddingVertical: 4,
-      paddingHorizontal: 8,
-      borderRadius: 999,
-      overflow: "hidden",
-      fontWeight: "700",
-    },
     bulkBar: {
       flexDirection: "row",
       gap: 10,

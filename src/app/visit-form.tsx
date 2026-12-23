@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import {
@@ -16,11 +16,17 @@ import {
 import { colors, themedStyles } from "@/ui/theme";
 
 import { localSqliteRepository } from "@/data/sqlite";
+import { addDays, parseLocalDate, toLocalDate } from "@/domain/calendar";
 import type { Revisit, Visit } from "@/domain/models";
+import { useSingleMutation } from "@/state/useSingleMutation";
 import { refreshVisitQueries } from "@/state/visitQueries";
 import { Button } from "@/ui/Button";
 import { DatePickerField } from "@/ui/DatePickerField";
+import { formatDate } from "@/ui/dateLabels";
+import { ImagePickerField } from "@/ui/ImagePickerField";
+import { LoadError } from "@/ui/LoadError";
 import { StarRating } from "@/ui/StarRating";
+import { useDiscardGuard } from "@/ui/useDiscardGuard";
 
 /**
  * 訪問記録フォーム (docs/specs/home-and-decision-ux.md #記録うながし, #記録タブ思い出)。
@@ -34,23 +40,44 @@ export default function VisitFormScreen() {
     visitId?: string;
   }>();
 
-  const existingQuery = useQuery({
-    queryKey: ["visits", "detail", visitId],
-    queryFn: () => localSqliteRepository.visits.findById(visitId!),
-    enabled: !!visitId,
+  // 決定から開いたときは、その決定の記録がすでにあれば編集に切り替える(二重に作らない)。
+  const initialQuery = useQuery({
+    queryKey: ["visits", "form", visitId ?? null, sessionId ?? null],
+    queryFn: async () => {
+      const { visits, decisions } = localSqliteRepository;
+      const existing = visitId
+        ? await visits.findById(visitId)
+        : sessionId
+          ? await visits.findBySession(sessionId)
+          : null;
+      const decidedAt =
+        !existing && sessionId ? (await decisions.getSession(sessionId)).completedAt : undefined;
+      return { existing, decidedAt };
+    },
+    // 入力中に取り直して、書きかけの内容を初期値へ戻さない。
+    refetchOnWindowFocus: false,
+    gcTime: 0,
   });
 
-  if (visitId && existingQuery.isLoading) {
-    return <View style={styles.flex} />;
-  }
+  if (initialQuery.isError) return <LoadError onRetry={() => void initialQuery.refetch()} />;
+  if (!initialQuery.data) return <View style={styles.flex} />;
 
-  const existing = existingQuery.data ?? null;
+  const { existing, decidedAt } = initialQuery.data;
+  if (visitId && !existing) {
+    return (
+      <View style={styles.missing}>
+        <Text style={styles.meta}>この記録はすでに削除されています。</Text>
+        <Button label="閉じる" variant="secondary" onPress={() => router.back()} />
+      </View>
+    );
+  }
   return (
     <VisitFormBody
       key={existing?.id ?? "new"}
       restaurantId={existing?.restaurantId ?? restaurantId}
       sessionId={sessionId}
       existing={existing}
+      decidedAt={decidedAt}
     />
   );
 }
@@ -59,16 +86,25 @@ function VisitFormBody({
   restaurantId,
   sessionId,
   existing,
+  decidedAt,
 }: {
   restaurantId?: string;
   sessionId?: string;
   existing: Visit | null;
+  /** 決定から開いたときの決定日時。行った日の初期値にする。 */
+  decidedAt?: string;
 }) {
   const queryClient = useQueryClient();
 
-  const [visitedDate, setVisitedDate] = useState(
-    existing ? formatLocalDate(new Date(existing.visitedAt)) : formatLocalDate(new Date()),
+  const today = toLocalDate(new Date());
+  const yesterday = toLocalDate(addDays(new Date(), -1));
+  const [initialDate] = useState(() =>
+    toLocalDate(new Date(existing?.visitedAt ?? decidedAt ?? Date.now())),
   );
+  const [visitedDate, setVisitedDate] = useState(initialDate);
+  const [photoUri, setPhotoUri] = useState(existing?.photoUri);
+  // 写真の撮影日は候補として見せるだけで、押されるまで日付を変えない。
+  const [takenOn, setTakenOn] = useState<string>();
   const [rating, setRating] = useState<number | undefined>(existing?.rating);
   const [revisit, setRevisit] = useState<Revisit | undefined>(existing?.revisit);
   const [companion, setCompanion] = useState(existing?.companion ?? "");
@@ -80,14 +116,34 @@ function VisitFormBody({
     enabled: !!restaurantId,
   });
 
-  const mutation = useMutation({
+  const { data: previousVisit } = useQuery({
+    queryKey: ["visits", restaurantId, "latest"],
+    queryFn: async () =>
+      (await localSqliteRepository.visits.listByRestaurant(restaurantId!))[0] ?? null,
+    enabled: !existing && !!restaurantId,
+  });
+
+  const dirty =
+    visitedDate !== initialDate ||
+    photoUri !== existing?.photoUri ||
+    rating !== existing?.rating ||
+    revisit !== existing?.revisit ||
+    companion !== (existing?.companion ?? "") ||
+    memo !== (existing?.memo ?? "");
+  const leave = useDiscardGuard({ dirty });
+
+  const mutation = useSingleMutation({
+    lockAfterSuccess: true,
     mutationFn: async () => {
-      const visitedAt = parseLocalDate(visitedDate).toISOString();
+      const date = parseLocalDate(visitedDate);
+      if (!date) throw new Error("invalid date");
+      const visitedAt = date.toISOString();
       const optional = {
         rating,
         revisit,
         companion: companion.trim() || undefined,
         memo: memo.trim() || undefined,
+        photoUri,
       };
       if (!existing && !restaurantId) {
         throw new Error("restaurant id is required");
@@ -121,14 +177,15 @@ function VisitFormBody({
       }
       queryClient.invalidateQueries({ queryKey: ["restaurants"] });
       queryClient.invalidateQueries({ queryKey: ["pendingRecordPrompt"] });
-      router.back();
+      leave(() => router.back());
     },
     onError: () => {
       Alert.alert("記録できませんでした", "しばらくしてからもう一度お試しください。");
     },
   });
 
-  const deleteMutation = useMutation({
+  const deleteMutation = useSingleMutation({
+    lockAfterSuccess: true,
     // 削除も残存記録からの集計再計算とセットなので1コミットにまとめる。
     mutationFn: () =>
       localSqliteRepository.transaction(() =>
@@ -139,7 +196,7 @@ function VisitFormBody({
       queryClient.invalidateQueries({ queryKey: ["restaurants"] });
       // 決定セッションに紐づく記録を消すと、ホームの記録うながしが再び対象になる。
       queryClient.invalidateQueries({ queryKey: ["pendingRecordPrompt"] });
-      router.back();
+      leave(() => router.back());
     },
     onError: () => {
       Alert.alert("削除に失敗しました", "しばらくしてからもう一度お試しください。");
@@ -157,7 +214,7 @@ function VisitFormBody({
       style={styles.flex}
       behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
-      <ScrollView contentContainerStyle={styles.container}>
+      <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
         <View style={styles.header}>
           <Text style={styles.eyebrow}>{existing ? "記録を編集" : "行った記録"}</Text>
           <Text style={styles.title}>{restaurant?.name ?? "お店"}</Text>
@@ -166,14 +223,60 @@ function VisitFormBody({
           )}
         </View>
 
+        {previousVisit && (
+          <View style={styles.previous}>
+            <Text style={styles.previousTitle}>
+              前回の訪問　{formatDate(previousVisit.visitedAt)}
+            </Text>
+            <Text style={styles.previousMemo}>{previousVisit.memo ?? "メモはありません"}</Text>
+          </View>
+        )}
+
         <View style={styles.field}>
           <Text style={styles.label}>行った日</Text>
           {/* 未来日の訪問記録は作れない(今日まで)。 */}
           <DatePickerField
             value={visitedDate}
             onChange={setVisitedDate}
-            maxDate={formatLocalDate(new Date())}
+            maxDate={today}
           />
+          <View style={styles.quickDates}>
+            <QuickDate
+              label="今日"
+              selected={visitedDate === today}
+              onPress={() => setVisitedDate(today)}
+            />
+            <QuickDate
+              label="昨日"
+              selected={visitedDate === yesterday}
+              onPress={() => setVisitedDate(yesterday)}
+            />
+          </View>
+        </View>
+
+        <View style={styles.field}>
+          <Text style={styles.label}>
+            写真 <Text style={styles.optional}>任意</Text>
+          </Text>
+          <ImagePickerField
+            value={photoUri}
+            onChange={(uri, date) => {
+              setPhotoUri(uri);
+              setTakenOn(date);
+            }}
+          />
+          {takenOn && takenOn !== visitedDate && (
+            <View style={styles.takenOn}>
+              <Text style={styles.takenOnText}>写真の撮影日は{takenOn.replaceAll("-", "/")}です</Text>
+              <Pressable
+                onPress={() => setVisitedDate(takenOn)}
+                hitSlop={10}
+                accessibilityRole="button"
+              >
+                <Text style={styles.takenOnAction}>この日に変更</Text>
+              </Pressable>
+            </View>
+          )}
         </View>
 
         <View style={styles.field}>
@@ -270,29 +373,51 @@ function RevisitButton({
   );
 }
 
-function formatLocalDate(date: Date): string {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
-
-function parseLocalDate(value: string): Date {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
-    throw new Error("invalid date");
-  }
-  const date = new Date(`${value}T12:00:00`);
-  if (Number.isNaN(date.getTime()) || formatLocalDate(date) !== value) {
-    throw new Error("invalid date");
-  }
-  return date;
+function QuickDate({
+  label,
+  selected,
+  onPress,
+}: {
+  label: string;
+  selected: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      style={[styles.quickDate, selected && styles.quickDateOn]}
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityState={{ selected }}
+    >
+      <Text style={[styles.quickDateLabel, selected && styles.quickDateLabelOn]}>{label}</Text>
+    </Pressable>
+  );
 }
 
 const styles = themedStyles((c) =>
   StyleSheet.create({
     flex: { flex: 1 },
     container: { padding: 20, gap: 18 },
+    missing: { flex: 1, justifyContent: "center", gap: 14, padding: 20 },
     header: { gap: 4 },
+    previous: { gap: 4, padding: 12, borderRadius: 10, backgroundColor: c.surfaceAlt },
+    previousTitle: { fontSize: 13, fontWeight: "700", color: c.body },
+    previousMemo: { fontSize: 13, color: c.sub, lineHeight: 19 },
+    quickDates: { flexDirection: "row", gap: 8 },
+    quickDate: {
+      minHeight: 40,
+      justifyContent: "center",
+      paddingHorizontal: 20,
+      borderRadius: 999,
+      borderWidth: 1,
+      borderColor: c.border,
+    },
+    quickDateOn: { borderColor: c.primary, backgroundColor: c.primarySoft },
+    quickDateLabel: { fontSize: 14, fontWeight: "700", color: c.sub },
+    quickDateLabelOn: { color: c.primaryDark },
+    takenOn: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 10 },
+    takenOnText: { fontSize: 13, color: c.sub },
+    takenOnAction: { fontSize: 14, fontWeight: "700", color: c.primaryDark },
     eyebrow: { fontSize: 12, color: c.sub, fontWeight: "700" },
     title: { fontSize: 24, fontWeight: "800", color: c.ink },
     meta: { fontSize: 13, color: c.sub },

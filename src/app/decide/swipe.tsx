@@ -25,7 +25,9 @@ import { SWIPE_QUEUE_LIMIT } from "@/config/scoring";
 import { localSqliteRepository } from "@/data/sqlite";
 import { buildSwipeQueue, uniformPick } from "@/domain/decisionEngine";
 import type { CandidateFilter, Restaurant, SwipeResult } from "@/domain/models";
+import { priceRangeLabel } from "@/domain/priceRange";
 import { scoreCandidates } from "@/domain/scoring";
+import { useSingleMutation } from "@/state/useSingleMutation";
 import { useDecisionSessionStore } from "@/state/decisionSessionStore";
 import { Button } from "@/ui/Button";
 import { CandidateFilterForm } from "@/ui/CandidateFilterForm";
@@ -33,6 +35,7 @@ import { RestaurantImage } from "@/ui/RestaurantImage";
 import { RatingBadges, RatingSummaryRows, StatusIcons } from "@/ui/RestaurantIndicators";
 import { RouletteSpinner } from "@/ui/RouletteSpinner";
 import { TagChip } from "@/ui/TagChip";
+import { showToast } from "@/ui/Toast";
 
 /**
  * スワイプモード (docs/specs/decide-flow.md #モード2-スワイプ)。
@@ -61,7 +64,7 @@ export default function SwipeScreen() {
   const undo = useDecisionSessionStore((state) => state.undo);
   const reset = useDecisionSessionStore((state) => state.reset);
 
-  const startMutation = useMutation({
+  const startMutation = useSingleMutation({
     mutationFn: async () => {
       // 候補スナップショットの永続化はRepository側。キュー構築は画面でドメイン純関数を使う。
       const session = await localSqliteRepository.decisions.startSession("swipe", filter, {
@@ -78,6 +81,7 @@ export default function SwipeScreen() {
       setEnded(false);
       start(started.sessionId, "swipe", filter, started.queue);
     },
+    onError: () => showToast("始められませんでした。もう一度お試しください"),
   });
 
   // 振り分けはストアへ即時反映し、DB書き込み(recordSwipe)は後追い。失敗しても
@@ -87,8 +91,11 @@ export default function SwipeScreen() {
       localSqliteRepository.decisions.recordSwipe(sessionId!, input.restaurantId, input.result),
   });
 
-  const completeMutation = useMutation({
-    mutationFn: async (restaurantId: string) => {
+  const completeMutation = useSingleMutation<
+    { sessionId: string; restaurantId: string },
+    string
+  >({
+    mutationFn: async (restaurantId) => {
       await localSqliteRepository.decisions.complete(sessionId!, restaurantId);
       return { sessionId: sessionId!, restaurantId };
     },
@@ -102,6 +109,7 @@ export default function SwipeScreen() {
     },
     onError: () => {
       setRouletteSpinning(false);
+      showToast("決定を保存できませんでした。もう一度お試しください");
     },
   });
 
@@ -296,7 +304,7 @@ function FinalistsView({
         const meta = [
           ...restaurant.genres.map((g) => g.name),
           ...restaurant.areas.map((a) => a.name),
-          restaurant.priceRange,
+          priceRangeLabel(restaurant.priceRange),
         ]
           .filter(Boolean)
           .join(" / ");
@@ -436,7 +444,7 @@ function SwipeCardContent({ restaurant }: { restaurant: Restaurant }) {
     ...restaurant.genres.map((g) => g.name),
     ...restaurant.areas.map((a) => a.name),
     restaurant.nearestStation,
-    restaurant.priceRange,
+    priceRangeLabel(restaurant.priceRange),
   ]
     .filter(Boolean)
     .join(" / ");
@@ -469,7 +477,7 @@ function RestaurantCard({ restaurant }: { restaurant: Restaurant }) {
     ...restaurant.genres.map((g) => g.name),
     ...restaurant.areas.map((a) => a.name),
     restaurant.nearestStation,
-    restaurant.priceRange,
+    priceRangeLabel(restaurant.priceRange),
   ]
     .filter(Boolean)
     .join(" / ");

@@ -193,13 +193,19 @@ export class SqliteVisitRepository implements VisitRepository {
     await this.syncVisitAggregates(ownerId, target.restaurantId);
   }
 
-  async recordDecidedVisit(sessionId: string): Promise<{ visit: Visit; created: boolean }> {
+  async findBySession(sessionId: string): Promise<Visit | null> {
     const ownerId = await this.ownerId();
-    const [existing] = await this.db
+    const [row] = await this.db
       .select()
       .from(visits)
       .where(and(eq(visits.ownerId, ownerId), eq(visits.decisionSessionId, sessionId)));
-    if (existing) return { visit: toVisit(existing), created: false };
+    return row ? toVisit(row) : null;
+  }
+
+  async recordDecidedVisit(sessionId: string): Promise<{ visit: Visit; created: boolean }> {
+    const ownerId = await this.ownerId();
+    const existing = await this.findBySession(sessionId);
+    if (existing) return { visit: existing, created: false };
 
     const [session] = await this.db
       .select()

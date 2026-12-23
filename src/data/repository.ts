@@ -241,6 +241,8 @@ export interface VisitRepository {
   updateVisit(id: string, patch: Partial<Visit>): Promise<Visit>;
   /** 記録を削除し、restaurants.visited/visit_count/last_visited_atを残存記録から再計算する。 */
   deleteVisit(id: string): Promise<void>;
+  /** その決定から付けた記録。二重に作らず編集へ進むために使う。 */
+  findBySession(sessionId: string): Promise<Visit | null>;
   /**
    * 「行った！」のワンタップ記録 (V10)。決定した店・決定 ID・決定した日だけの記録を作る。
    * 同じ決定の記録がすでにあれば作らず、それを返す。複数文になるので transaction に包む。
