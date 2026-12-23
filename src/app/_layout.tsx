@@ -107,7 +107,12 @@ function AppStack() {
         <Stack.Screen name="stats" options={{ headerShown: true, title: "振り返り" }} />
         <Stack.Screen
           name="annual-review"
-          options={{ headerShown: true, title: "年間振り返り" }}
+          // 全画面のストーリーズ。左右のスワイプと「戻る」の操作がぶつからないようにする。
+          options={{ gestureEnabled: false }}
+        />
+        <Stack.Screen
+          name="annual-review-detail"
+          options={{ headerShown: true, title: "年間振り返りの一覧" }}
         />
         <Stack.Screen
           name="data-io"

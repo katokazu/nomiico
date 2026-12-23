@@ -16,6 +16,7 @@
 | 共有受け口 | expo-share-intent | OS 共有シートからの URL / テキスト受信。 |
 | 通知 | expo-notifications | 端末ローカルスケジュール通知。 |
 | 秘匿ストレージ | expo-secure-store | owner_id 等の保管。 |
+| 年間振り返りの描画 | Expo DOM コンポーネント＋ECharts / Cal-Heatmap / Motion / Embla / NumberFlow / canvas-confetti | Web ライブラリはこの画面の中だけで使う（[ADR 0013](../adr/0013-annual-review-dom-components.md)）。 |
 | 外部メタデータ解析 | なし | 外部サイトの HTML / OGP / メタタグ / 画像は自動取得しない（[ADR 0010](../adr/0010-no-embedded-web-search-or-remote-metadata.md)）。 |
 
 ## Tooling
@@ -24,6 +25,7 @@
 |---|---|
 | Lint / Format | ESLint + Prettier（Expo 既定の eslint-config-expo を基点） |
 | テスト（単体/結合） | Jest + React Native Testing Library |
+| テスト（年間振り返りの操作） | Playwright（`npm run test:e2e`。DOM コンポーネントだけを固定データで表示する） |
 | テスト（E2E、後続） | Maestro（RN 向けで軽量） |
 | ビルド / 配布 | EAS Build（Share Extension のため開発ビルド必須） |
 | CI | GitHub Actions（lint → typecheck → test） |

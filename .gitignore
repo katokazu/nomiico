@@ -40,3 +40,8 @@ yarn-error.*
 # local sqlite db files used during development
 *.db
 *.db-journal
+
+# Playwright
+/e2e/.build/
+/test-results/
+/playwright-report/
