@@ -17,9 +17,6 @@ export const AGE_SATURATION_DAYS = 180;
 /** 直近提案からの経過日数がこの値で頭打ちになり f_unseen が最大化する。 */
 export const UNSEEN_SATURATION_DAYS = 30;
 
-/** 「もう一回」直後に直前候補の抽選重みへ掛ける減衰係数 (docs/specs/decide-flow.md)。 */
-export const REROLL_DECAY_FACTOR = 0.2;
-
 /** swipeで一度にさばく既定枚数。母集合がこれ未満なら全件 (docs/specs/decide-flow.md #モード2)。 */
 export const SWIPE_QUEUE_LIMIT = 10;
 

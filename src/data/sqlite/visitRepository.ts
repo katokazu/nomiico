@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, isNotNull, isNull, notInArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, isNotNull, isNull, lt, notInArray, sql } from "drizzle-orm";
 
 import type { VisitRepository } from "@/data/repository";
 import type {
@@ -8,6 +8,7 @@ import type {
   Visit,
   VisitPage,
 } from "@/domain/models";
+import { normalizeSearchText } from "@/domain/searchText";
 
 import type { db as Database } from "./client";
 import { loadDecisionSession, toVisit } from "./mappers";
@@ -190,6 +191,70 @@ export class SqliteVisitRepository implements VisitRepository {
 
     // 削除後の残存記録からrestaurantsの訪問集計を再計算する(addVisitと対になる規約)。
     await this.syncVisitAggregates(ownerId, target.restaurantId);
+  }
+
+  async recordDecidedVisit(sessionId: string): Promise<{ visit: Visit; created: boolean }> {
+    const ownerId = await this.ownerId();
+    const [existing] = await this.db
+      .select()
+      .from(visits)
+      .where(and(eq(visits.ownerId, ownerId), eq(visits.decisionSessionId, sessionId)));
+    if (existing) return { visit: toVisit(existing), created: false };
+
+    const [session] = await this.db
+      .select()
+      .from(decisionSessions)
+      .where(and(eq(decisionSessions.id, sessionId), eq(decisionSessions.ownerId, ownerId)));
+    if (!session?.decidedRestaurantId || !session.completedAt) {
+      throw new Error(`decided session not found: ${sessionId}`);
+    }
+    // フォームからの記録と同じく、端末の現地日の正午で持つ(日付のみの記録)。
+    const decided = new Date(session.completedAt);
+    const visitedAt = new Date(
+      decided.getFullYear(),
+      decided.getMonth(),
+      decided.getDate(),
+      12,
+    ).toISOString();
+    const visit = await this.addVisit({
+      restaurantId: session.decidedRestaurantId,
+      decisionSessionId: sessionId,
+      visitedAt,
+    });
+    return { visit, created: true };
+  }
+
+  async searchVisits(query: string): Promise<Visit[]> {
+    const key = normalizeSearchText(query);
+    if (!key) return [];
+    const ownerId = await this.ownerId();
+    const rows = await this.db
+      .select({ visit: visits, name: restaurants.searchName })
+      .from(visits)
+      .leftJoin(restaurants, eq(visits.restaurantId, restaurants.id))
+      .where(eq(visits.ownerId, ownerId))
+      .orderBy(desc(visits.visitedAt), desc(visits.id));
+    // メモと同行者は検索用の列を持たないので、かな・全角半角の違いは読み出してから吸収する。
+    return rows
+      .filter(
+        ({ visit, name }) =>
+          (name ?? "").includes(key) ||
+          normalizeSearchText(visit.memo).includes(key) ||
+          normalizeSearchText(visit.companion).includes(key),
+      )
+      .map(({ visit }) => toVisit(visit));
+  }
+
+  async listBetween(from: string, to: string): Promise<Visit[]> {
+    const ownerId = await this.ownerId();
+    const rows = await this.db
+      .select()
+      .from(visits)
+      .where(
+        and(eq(visits.ownerId, ownerId), gte(visits.visitedAt, from), lt(visits.visitedAt, to)),
+      )
+      .orderBy(desc(visits.visitedAt), desc(visits.id));
+    return rows.map(toVisit);
   }
 
   async findPendingRecordPrompt(): Promise<DecisionSession | null> {

@@ -7,7 +7,7 @@ import type { RatingRangeCriteria } from "@/domain/models";
  */
 
 /** 正準化・表示で使う順序。criteriaKeyはキーの挿入順に依存するため変えないこと。 */
-const RATING_RANGE_ENTRIES = [
+export const RATING_RANGE_ENTRIES = [
   { label: "行きたい度", minKey: "desireLevelMin", maxKey: "desireLevelMax" },
   { label: "個人的評価", minKey: "personalRatingMin", maxKey: "personalRatingMax" },
 ] as const;

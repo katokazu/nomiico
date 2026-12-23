@@ -41,9 +41,13 @@ export class SqliteDecisionRepository implements DecisionRepository {
 
     const candidates = await this.restaurantRepository.pickCandidates(
       filter,
-      opts?.candidateLimit !== undefined
-        ? { limit: opts.candidateLimit, orderBy: "decisionPrefilter" }
-        : undefined,
+      {
+        restaurantIds: opts?.restaurantIds,
+        excludeIds: opts?.excludeIds,
+        ...(opts?.candidateLimit !== undefined
+          ? { limit: opts.candidateLimit, orderBy: "decisionPrefilter" as const }
+          : {}),
+      },
     );
     const scored = scoreCandidates(candidates, { now: new Date(), selectedTagIds: filter.tagIds });
     const sessionScored =
@@ -184,6 +188,34 @@ export class SqliteDecisionRepository implements DecisionRepository {
       .update(restaurants)
       .set({ lastSuggestedAt: now, updatedAt: now })
       .where(and(eq(restaurants.id, decidedRestaurantId), eq(restaurants.ownerId, ownerId)));
+  }
+
+  async decideAlternative(sessionId: string, restaurantId: string): Promise<string> {
+    const previous = await this.getSession(sessionId);
+    const now = nowIso();
+    const id = newId();
+    const ownerId = await this.ownerId();
+    await this.db.insert(decisionSessions).values({
+      id,
+      ownerId,
+      mode: previous.mode,
+      status: "completed",
+      filters: previous.filters ? JSON.stringify(previous.filters) : null,
+      participantCount: previous.participantCount,
+      createdAt: now,
+    });
+    // 満席だった店を外した候補を引き継ぐ。決め直した店も満席だったとき、同じ集計から続けて選べる。
+    const rest = previous.candidates.filter(
+      (candidate) => candidate.restaurantId !== previous.decidedRestaurantId,
+    );
+    if (rest.length > 0) {
+      await this.db.insert(decisionCandidates).values(
+        rest.map((candidate) => ({ ...candidate, id: newId(), sessionId: id })),
+      );
+    }
+    await this.dismissRecordPrompt(sessionId);
+    await this.complete(id, restaurantId);
+    return id;
   }
 
   async cancel(sessionId: string): Promise<void> {

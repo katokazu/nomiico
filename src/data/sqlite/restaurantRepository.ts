@@ -44,6 +44,7 @@ import {
   tags,
 } from "./schema";
 import { toRestaurant, toRestaurantsWithTags, toRestaurantWithTags } from "./mappers";
+import { withTransaction } from "./transaction";
 import { newId, nowIso } from "./util";
 import { toStoredImagePath } from "./imagePath";
 
@@ -314,6 +315,39 @@ export class SqliteRestaurantRepository implements RestaurantRepository {
     return Number(row?.count ?? 0);
   }
 
+  async addLabels(
+    ids: string[],
+    { tagIds, areaIds }: { tagIds: string[]; areaIds: string[] },
+  ): Promise<void> {
+    const owned = await this.findOwnedIds(ids);
+    await withTransaction(this.db, async () => {
+      // 1文あたりの変数の数を抑えるため、店ごとに書き込む。
+      for (const restaurantId of owned) {
+        if (tagIds.length > 0) {
+          await this.db
+            .insert(restaurantTags)
+            .values(tagIds.map((tagId) => ({ restaurantId, tagId })))
+            .onConflictDoNothing();
+        }
+        if (areaIds.length > 0) {
+          await this.db
+            .insert(restaurantAreas)
+            .values(areaIds.map((areaId) => ({ restaurantId, areaId })))
+            .onConflictDoNothing();
+        }
+      }
+    });
+  }
+
+  private async findOwnedIds(ids: string[]): Promise<string[]> {
+    if (ids.length === 0) return [];
+    const rows = await this.db
+      .select({ id: restaurants.id })
+      .from(restaurants)
+      .where(and(eq(restaurants.ownerId, await this.ownerId()), inArray(restaurants.id, ids)));
+    return rows.map((row) => row.id);
+  }
+
   async setArchived(id: string, archived: boolean): Promise<void> {
     const ownerId = await this.ownerId();
     await this.db
@@ -388,10 +422,11 @@ export class SqliteRestaurantRepository implements RestaurantRepository {
   async search(
     criteria: RestaurantSearchCriteria,
     sort?: RestaurantSearchSort,
+    options: { ignoreActiveList?: boolean } = {},
   ): Promise<Restaurant[]> {
     const ownerId = await this.ownerId();
     const conditions = [eq(restaurants.ownerId, ownerId), eq(restaurants.archived, 0)];
-    const listCondition = await this.activeListCondition();
+    const listCondition = options.ignoreActiveList ? undefined : await this.activeListCondition();
     if (listCondition) conditions.push(listCondition);
     const nameQuery = normalizeSearchText(criteria.nameQuery);
     if (nameQuery) {

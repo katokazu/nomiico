@@ -12,14 +12,21 @@ import { copyRatingRanges, describeRatingRanges } from "@/domain/ratingRange";
 export function normalizeCriteria(criteria: RestaurantSearchCriteria): RestaurantSearchCriteria {
   const normalized: RestaurantSearchCriteria = {};
   const nameQuery = criteria.nameQuery?.trim();
-  if (nameQuery) normalized.nameQuery = nameQuery;
+  if (nameQuery) {
+    normalized.nameQuery = nameQuery;
+    // 範囲はキーワードがあるときだけ意味を持つ。未指定(過去の条件)は店名のみ。
+    if (criteria.searchScope === "all") normalized.searchScope = "all";
+  }
   if (criteria.areaIds && criteria.areaIds.length > 0) {
     normalized.areaIds = [...new Set(criteria.areaIds)].sort();
   }
   if (criteria.genreIds && criteria.genreIds.length > 0) {
     normalized.genreIds = [...new Set(criteria.genreIds)].sort();
   }
-  if (criteria.budgetMax !== undefined) normalized.budgetMax = criteria.budgetMax;
+  if (criteria.budgetMax !== undefined) {
+    normalized.budgetMax = criteria.budgetMax;
+    if (criteria.excludeUnknownBudget) normalized.excludeUnknownBudget = true;
+  }
   if (criteria.tagIds && criteria.tagIds.length > 0) {
     normalized.tagIds = [...new Set(criteria.tagIds)].sort();
   }
@@ -51,7 +58,13 @@ export function describeCriteria(
   const normalized = normalizeCriteria(criteria);
   const { tags, genres, areas } = lookups;
   const parts: string[] = [];
-  if (normalized.nameQuery) parts.push(`「${normalized.nameQuery}」`);
+  if (normalized.nameQuery) {
+    parts.push(
+      normalized.searchScope === "all"
+        ? `すべての項目「${normalized.nameQuery}」`
+        : `「${normalized.nameQuery}」`,
+    );
+  }
   if (normalized.genreIds) {
     parts.push(
       ...normalized.genreIds
@@ -75,6 +88,7 @@ export function describeCriteria(
   if (normalized.budgetMax !== undefined) {
     const option = BUDGET_FILTER_OPTIONS.find((o) => o.max === normalized.budgetMax);
     parts.push(option?.label ?? `〜${normalized.budgetMax}円`);
+    if (normalized.excludeUnknownBudget) parts.push("予算未設定を除く");
   }
   if (normalized.excludeVisited) parts.push("訪問済みを除く");
   if (normalized.visitedOnly) parts.push("訪問済みのみ");

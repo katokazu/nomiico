@@ -65,6 +65,8 @@ export interface RestaurantRepository {
   findByName(name: string): Promise<Restaurant[]>;
   list(query: ListQuery): Promise<Restaurant[]>;
   update(id: string, patch: Partial<Restaurant>): Promise<Restaurant>;
+  /** 複数の店へタグ・エリアを足す。いまの関連は残し、付いているものは重ねない。1コミットで行う。 */
+  addLabels(ids: string[], labels: { tagIds: string[]; areaIds: string[] }): Promise<void>;
   setArchived(id: string, archived: boolean): Promise<void>;
   /** 全リストのアーカイブ済みの店を、更新の新しい順に。 */
   listArchived(): Promise<Restaurant[]>;
@@ -87,7 +89,12 @@ export interface RestaurantRepository {
    * 探すタブの検索。未アーカイブ全店舗(訪問済み含む)からAND条件で絞る。
    * sort省略時は更新日時の降順。予算/最終訪問日の未設定行は昇降順に関わらず末尾。
    */
-  search(criteria: RestaurantSearchCriteria, sort?: RestaurantSearchSort): Promise<Restaurant[]>;
+  search(
+    criteria: RestaurantSearchCriteria,
+    sort?: RestaurantSearchSort,
+    /** ignoreActiveList: いま選んでいるリストで絞らず、全リストから探す(追記先・統合先の選択用)。 */
+    options?: { ignoreActiveList?: boolean },
+  ): Promise<Restaurant[]>;
 }
 
 /**
@@ -234,6 +241,15 @@ export interface VisitRepository {
   updateVisit(id: string, patch: Partial<Visit>): Promise<Visit>;
   /** 記録を削除し、restaurants.visited/visit_count/last_visited_atを残存記録から再計算する。 */
   deleteVisit(id: string): Promise<void>;
+  /**
+   * 「行った！」のワンタップ記録 (V10)。決定した店・決定 ID・決定した日だけの記録を作る。
+   * 同じ決定の記録がすでにあれば作らず、それを返す。複数文になるので transaction に包む。
+   */
+  recordDecidedVisit(sessionId: string): Promise<{ visit: Visit; created: boolean }>;
+  /** 店名・メモ・同行者から記録を探す。まだ画面に出していない過去の記録も含む (V7)。 */
+  searchVisits(query: string): Promise<Visit[]>;
+  /** 期間内(from以上to未満のUTC ISO)の記録。新しい順 (V8)。 */
+  listBetween(from: string, to: string): Promise<Visit[]>;
   /** 決定済みで未記録のセッション(記録うながしバナー用)。 */
   findPendingRecordPrompt(): Promise<DecisionSession | null>;
 }
@@ -324,5 +340,11 @@ export interface DecisionRepository {
   castRanking(sessionId: string, ranked: string[]): Promise<void>;
   dismissRecordPrompt(sessionId: string): Promise<void>;
   complete(sessionId: string, decidedRestaurantId: string): Promise<void>;
+  /**
+   * 決めた店に行けなかったとき、残りの候補から決め直す (docs/specs/choice-and-visit.md G8)。
+   * 元の決定は履歴に残して記録うながしだけを止め、新しい決定を作ってその ID を返す。
+   * 複数文になるので、呼び出し側で transaction に包む。
+   */
+  decideAlternative(sessionId: string, restaurantId: string): Promise<string>;
   cancel(sessionId: string): Promise<void>;
 }

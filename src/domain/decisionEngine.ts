@@ -1,4 +1,3 @@
-import { REROLL_DECAY_FACTOR } from "@/config/scoring";
 import type { Restaurant } from "./models";
 import type { ScoredRestaurant } from "./scoring";
 
@@ -29,23 +28,6 @@ export function weightedRandomPick(
   return scored[scored.length - 1];
 }
 
-/**
- * 「もう一回」用の再抽選。直前候補の重みを一時的に減衰させ連続同一を避ける
- * (docs/specs/decide-flow.md #モード1)。
- */
-export function rerollPick(
-  scored: ScoredRestaurant[],
-  previousRestaurantId: string,
-  rng: () => number = Math.random,
-): ScoredRestaurant {
-  const decayed = scored.map((item) =>
-    item.restaurant.id === previousRestaurantId
-      ? { ...item, score: item.score * REROLL_DECAY_FACTOR }
-      : item,
-  );
-  return weightedRandomPick(decayed, rng);
-}
-
 /** ガチャ3連用の候補数。最後の1件はユーザーが選ぶ (docs/specs/decide-flow.md #モード1)。 */
 export const GACHA_MULTI_PICK_COUNT = 3;
 
@@ -69,22 +51,6 @@ export function weightedRandomPickMany(
     );
   }
   return picks;
-}
-
-/** 3連ガチャの「もう一回」。直前に出た候補すべての重みを減衰させて引き直す。 */
-export function rerollPickMany(
-  scored: ScoredRestaurant[],
-  previousRestaurantIds: string[],
-  count: number,
-  rng: () => number = Math.random,
-): ScoredRestaurant[] {
-  const previous = new Set(previousRestaurantIds);
-  const decayed = scored.map((item) =>
-    previous.has(item.restaurant.id)
-      ? { ...item, score: item.score * REROLL_DECAY_FACTOR }
-      : item,
-  );
-  return weightedRandomPickMany(decayed, count, rng);
 }
 
 /**

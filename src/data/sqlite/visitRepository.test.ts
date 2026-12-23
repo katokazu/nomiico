@@ -234,4 +234,68 @@ describe("SqliteVisitRepository", () => {
     await visits.addVisit({ restaurantId: restaurant.id, decisionSessionId: session.id, rating: 5 });
     await expect(visits.findPendingRecordPrompt()).resolves.toBeNull();
   });
+
+  it("「行った！」は決定した日で1件だけ記録し、取り消すと元の集計に戻る (V10)", async () => {
+    const { restaurants, decisions, visits } = await makeRepos();
+    const restaurant = await restaurants.create({ name: "決めた店", sourceType: "manual" });
+    const session = await decisions.startSession("gacha", {});
+    await decisions.complete(session.id, restaurant.id);
+    const completedAt = new Date((await decisions.getSession(session.id)).completedAt!);
+
+    const first = await visits.recordDecidedVisit(session.id);
+    const second = await visits.recordDecidedVisit(session.id);
+    expect(first.created).toBe(true);
+    expect(second).toEqual({ visit: first.visit, created: false });
+    expect(new Date(first.visit.visitedAt).toDateString()).toBe(completedAt.toDateString());
+    expect((await restaurants.findById(restaurant.id))?.visitCount).toBe(1);
+    expect(await visits.findPendingRecordPrompt()).toBeNull();
+
+    await visits.deleteVisit(first.visit.id);
+    const restored = await restaurants.findById(restaurant.id);
+    expect(restored).toMatchObject({ visited: false, visitCount: 0 });
+    expect(restored?.lastVisitedAt).toBeUndefined();
+    expect((await visits.findPendingRecordPrompt())?.id).toBe(session.id);
+  });
+
+  it("店名・メモ・同行者から、かなや全角の違いを吸収して探す (V7)", async () => {
+    const { restaurants, visits } = await makeRepos();
+    const bird = await restaurants.create({ name: "トリ吉", sourceType: "manual" });
+    const other = await restaurants.create({ name: "別の店", sourceType: "manual" });
+    const byName = await visits.addVisit({
+      restaurantId: bird.id,
+      visitedAt: "2026-01-01T03:00:00.000Z",
+    });
+    const byMemo = await visits.addVisit({
+      restaurantId: other.id,
+      visitedAt: "2026-01-03T03:00:00.000Z",
+      memo: "とり吉より好き",
+    });
+    const byCompanion = await visits.addVisit({
+      restaurantId: other.id,
+      visitedAt: "2026-01-02T03:00:00.000Z",
+      companion: "ﾀﾅｶさん",
+    });
+
+    expect((await visits.searchVisits("とり 吉")).map((visit) => visit.id)).toEqual([
+      byMemo.id,
+      byName.id,
+    ]);
+    expect((await visits.searchVisits("たなか")).map((visit) => visit.id)).toEqual([
+      byCompanion.id,
+    ]);
+    expect(await visits.searchVisits("  ")).toEqual([]);
+  });
+
+  it("期間の始まりを含み、終わりを含まない (V8)", async () => {
+    const { restaurants, visits } = await makeRepos();
+    const restaurant = await restaurants.create({ name: "店", sourceType: "manual" });
+    const start = await visits.addVisit({
+      restaurantId: restaurant.id,
+      visitedAt: "2026-01-01T00:00:00.000Z",
+    });
+    await visits.addVisit({ restaurantId: restaurant.id, visitedAt: "2026-01-02T00:00:00.000Z" });
+
+    const found = await visits.listBetween("2026-01-01T00:00:00.000Z", "2026-01-02T00:00:00.000Z");
+    expect(found.map((visit) => visit.id)).toEqual([start.id]);
+  });
 });

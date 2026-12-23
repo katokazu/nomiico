@@ -1,3 +1,5 @@
+import { listAlternatives } from "@/domain/alternatives";
+
 import { SqliteDecisionRepository } from "./decisionRepository";
 import { SqliteRestaurantRepository } from "./restaurantRepository";
 import { createTestDb, seedTestOwner, TEST_OWNER_ID } from "./testDb";
@@ -120,5 +122,46 @@ describe("SqliteDecisionRepository", () => {
 
     const updatedRestaurant = await restaurants.findById(a.id);
     expect(updatedRestaurant?.lastSuggestedAt).toBeTruthy();
+  });
+
+  it("渡した集合の中だけから、今回外す店を除いて候補にする (B10・G8)", async () => {
+    const { restaurants, decisions } = await makeRepos();
+    const a = await restaurants.create({ name: "A", sourceType: "manual" });
+    const b = await restaurants.create({ name: "B", sourceType: "manual" });
+    await restaurants.create({ name: "集合の外", sourceType: "manual" });
+
+    const session = await decisions.startSession("gacha", {}, {
+      restaurantIds: [a.id, b.id],
+      excludeIds: [a.id],
+    });
+    expect(session.candidates.map((candidate) => candidate.restaurantId)).toEqual([b.id]);
+    expect((await decisions.startSession("gacha", {}, { restaurantIds: [] })).candidates).toEqual(
+      [],
+    );
+  });
+
+  it("満席で決め直すと、元の決定は残して記録うながしだけを止め、残りの集計を引き継ぐ (G8)", async () => {
+    const { restaurants, decisions } = await makeRepos();
+    const a = await restaurants.create({ name: "A", sourceType: "manual" });
+    const b = await restaurants.create({ name: "B", sourceType: "manual" });
+    const c = await restaurants.create({ name: "C", sourceType: "manual" });
+    const session = await decisions.startSession("vote", {}, { participantCount: 3 });
+    await decisions.castVote(session.id, a.id);
+    await decisions.castVote(session.id, a.id);
+    await decisions.castVote(session.id, b.id);
+    await decisions.complete(session.id, a.id);
+
+    const first = listAlternatives(await decisions.getSession(session.id));
+    expect(first).toEqual({ ids: [b.id, c.id], leaders: [b.id] });
+
+    const nextId = await decisions.decideAlternative(session.id, b.id);
+    const previous = await decisions.getSession(session.id);
+    expect(previous).toMatchObject({ status: "completed", decidedRestaurantId: a.id });
+    expect(previous.recordPromptDismissedAt).toBeDefined();
+
+    const next = await decisions.getSession(nextId);
+    expect(next).toMatchObject({ mode: "vote", status: "completed", decidedRestaurantId: b.id });
+    expect(next.candidates).toHaveLength(2);
+    expect(listAlternatives(next).ids).toEqual([c.id]);
   });
 });

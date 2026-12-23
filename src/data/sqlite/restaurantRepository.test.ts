@@ -1,7 +1,7 @@
 import { SqliteDecisionRepository } from "./decisionRepository";
 import { SqliteRestaurantRepository } from "./restaurantRepository";
 import { areas, genres, restaurantAreas, restaurantGenres, restaurants } from "./schema";
-import { createTestDb, seedTestOwner, TEST_OWNER_ID } from "./testDb";
+import { createTestDb, expectConstraintError, seedTestOwner, TEST_OWNER_ID } from "./testDb";
 import type { db as Database } from "./client";
 
 /**
@@ -514,5 +514,32 @@ describe("SqliteRestaurantRepository", () => {
     // セッションは決定履歴として残り、参照だけ外れている。
     const after = await decisions.getSession(session.id);
     expect(after.decidedRestaurantId).toBeUndefined();
+  });
+
+  it("まとめてラベルを付けても、いまの関連を残し、重ねず、失敗したら1件も付けない (B9)", async () => {
+    const db: typeof Database = createTestDb();
+    await seedTestOwner(db);
+    const repo = new SqliteRestaurantRepository(db, async () => TEST_OWNER_ID);
+    const a = await repo.create({ name: "A", sourceType: "manual" });
+    const b = await repo.create({ name: "B", sourceType: "manual" });
+    const now = new Date().toISOString();
+    await db.insert(areas).values([
+      { id: "shibuya", ownerId: TEST_OWNER_ID, name: "渋谷", createdAt: now },
+      { id: "ebisu", ownerId: TEST_OWNER_ID, name: "恵比寿", createdAt: now },
+    ]);
+    await db.insert(restaurantAreas).values({ restaurantId: a.id, areaId: "ebisu" });
+
+    await repo.addLabels([a.id, b.id], { tagIds: [], areaIds: ["shibuya", "ebisu"] });
+    await repo.addLabels([a.id], { tagIds: [], areaIds: ["shibuya"] });
+    const areaNames = async (id: string) =>
+      (await repo.findById(id))?.areas.map((area) => area.id).sort();
+    expect(await areaNames(a.id)).toEqual(["ebisu", "shibuya"]);
+    expect(await areaNames(b.id)).toEqual(["ebisu", "shibuya"]);
+
+    const c = await repo.create({ name: "C", sourceType: "manual" });
+    await expectConstraintError(
+      repo.addLabels([c.id], { tagIds: [], areaIds: ["shibuya", "存在しないエリア"] }),
+    );
+    expect(await areaNames(c.id)).toEqual([]);
   });
 });

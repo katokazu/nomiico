@@ -80,4 +80,18 @@ describe("searchCriteria", () => {
       describeCriteria({ areaIds: ["a1", "gone"] }, { tags: [], genres: [], areas }),
     ).toBe("渋谷");
   });
+
+  it("検索範囲はキーワードがあるときだけ残し、過去の条件は店名のみのまま扱う (B1)", () => {
+    expect(normalizeCriteria({ searchScope: "all" })).toEqual({});
+    expect(normalizeCriteria({ nameQuery: "田中" })).toEqual({ nameQuery: "田中" });
+    expect(criteriaKey({ nameQuery: "田中", searchScope: "all" })).not.toBe(
+      criteriaKey({ nameQuery: "田中" }),
+    );
+    expect(
+      describeCriteria(
+        { nameQuery: "田中", searchScope: "all" },
+        { tags: [], genres: [], areas: [] },
+      ),
+    ).toBe("すべての項目「田中」");
+  });
 });

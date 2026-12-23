@@ -64,4 +64,23 @@ describe("candidateFilterCriteria", () => {
     ).toBe("訪問済みのみ");
     expect(describeCandidateFilter({}, { tags: [], genres: [], areas: [] })).toBe("条件なし");
   });
+
+  it("予算未設定を除く・最近行った店を除くは、意味のある組み合わせだけ残す (G9・G10)", () => {
+    expect(normalizeCandidateFilter({ excludeUnknownBudget: true })).toEqual({});
+    expect(normalizeCandidateFilter({ budgetMax: 3000, excludeUnknownBudget: true })).toEqual({
+      budgetMax: 3000,
+      excludeUnknownBudget: true,
+    });
+    expect(normalizeCandidateFilter({ recentVisitDays: 30 })).toEqual({ recentVisitDays: 30 });
+    expect(normalizeCandidateFilter({ recentVisitDays: 5 })).toEqual({});
+    expect(normalizeCandidateFilter({ recentVisitDays: 30, excludeVisited: true })).toEqual({
+      excludeVisited: true,
+    });
+    expect(
+      describeCandidateFilter(
+        { budgetMax: 3000, excludeUnknownBudget: true, recentVisitDays: 7 },
+        { tags: [], genres: [], areas: [] },
+      ),
+    ).toBe("〜3,000円 / 予算未設定を除く / 7日以内に行った店を除く");
+  });
 });

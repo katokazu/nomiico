@@ -2,6 +2,13 @@ import type { Area, CandidateFilter, Genre, Tag } from "@/domain/models";
 import { BUDGET_FILTER_OPTIONS } from "@/domain/priceRange";
 import { copyRatingRanges, describeRatingRanges } from "@/domain/ratingRange";
 
+/** 最近行った店の除外で選べる日数 (docs/specs/choice-and-visit.md G9)。 */
+export const RECENT_VISIT_DAY_OPTIONS = [7, 30, 90] as const;
+
+function isRecentVisitDays(days: number | undefined): boolean {
+  return RECENT_VISIT_DAY_OPTIONS.some((option) => option === days);
+}
+
 /** 決定モードの候補条件を履歴/お気に入り保存用に正準化する。 */
 export function normalizeCandidateFilter(filter: CandidateFilter): CandidateFilter {
   const normalized: CandidateFilter = {};
@@ -13,7 +20,11 @@ export function normalizeCandidateFilter(filter: CandidateFilter): CandidateFilt
   }
   if (filter.people !== undefined) normalized.people = filter.people;
   if (filter.scene) normalized.scene = filter.scene;
-  if (filter.budgetMax !== undefined) normalized.budgetMax = filter.budgetMax;
+  if (filter.budgetMax !== undefined) {
+    normalized.budgetMax = filter.budgetMax;
+    // 上限が無ければ意味を持たない。残すと条件が無いのに「条件あり」に見える。
+    if (filter.excludeUnknownBudget) normalized.excludeUnknownBudget = true;
+  }
   if (filter.tagIds && filter.tagIds.length > 0) {
     normalized.tagIds = [...new Set(filter.tagIds)].sort();
   }
@@ -21,6 +32,10 @@ export function normalizeCandidateFilter(filter: CandidateFilter): CandidateFilt
     normalized.visitedOnly = true;
   } else if (filter.excludeVisited) {
     normalized.excludeVisited = true;
+  }
+  // 「訪問済みを除く」は最近行った店の除外を含むので重ねて持たない。
+  if (!normalized.excludeVisited && isRecentVisitDays(filter.recentVisitDays)) {
+    normalized.recentVisitDays = filter.recentVisitDays;
   }
   if (filter.hallOfFame) normalized.hallOfFame = true;
   if (filter.favoriteOnly) normalized.favoriteOnly = true;
@@ -88,9 +103,13 @@ export function describeCandidateFilter(
   if (normalized.budgetMax !== undefined) {
     const option = BUDGET_FILTER_OPTIONS.find((o) => o.max === normalized.budgetMax);
     parts.push(option?.label ?? `〜${normalized.budgetMax}円`);
+    if (normalized.excludeUnknownBudget) parts.push("予算未設定を除く");
   }
   if (normalized.excludeVisited) parts.push("訪問済みを除く");
   if (normalized.visitedOnly) parts.push("訪問済みのみ");
+  if (normalized.recentVisitDays !== undefined) {
+    parts.push(`${normalized.recentVisitDays}日以内に行った店を除く`);
+  }
   if (normalized.hallOfFame) parts.push("殿堂入り");
   if (normalized.favoriteOnly) parts.push("お気に入り");
   describeRatingRanges(normalized, parts);
