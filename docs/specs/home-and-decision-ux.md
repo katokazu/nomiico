@@ -1,5 +1,7 @@
 # ホーム画面と決定UX
 
+> 次期案は [とりあえず保存](drafts.md)、[店舗詳細の操作](save-and-browse.md)、[抽選・翌日の簡易記録・訪問写真](choice-and-visit.md) を参照。
+
 このドキュメントは、ホーム画面と「決める」体験のUX方針を定める。
 2026-06-30にデザイン検討を行い、本仕様の方向で進めることを決定した。
 画面イメージのモックは [mockups/home-flow.html](../../mockups/home-flow.html)（全体フロー）と [mockups/home-B-refined.html](../../mockups/home-B-refined.html)（ホーム単体）にある。

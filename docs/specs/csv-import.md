@@ -1,5 +1,7 @@
 # CSV インポート (CSV Import)
 
+> [あとで整理 D4](drafts.md) は次期の書き出し・復元拡張案。店名なしの下書き行と画像だけの下書きの扱いを定める。現行の CSV・バンドル形式は以下のとおり。
+
 関連: [save-flow](save-flow.md) / [ADR 0004](../adr/0004-metadata-extraction-strategy.md) / [repository-contract](../api/api-design.md) / [database/schema.md](../database/schema.md)。
 
 ## 実装状況
@@ -22,7 +24,7 @@
    Google Takeout から書き出した本人の保存リストを、端末内の個人用データとして取り込む。取り込み時に Google Maps へアクセスしたり、店舗情報を自動取得・補完したりはしない。
 
 **書き出し**は2種類（`src/app/data-io.tsx`）。データの持ち出し（所有権）は無料で担保し、
-画像込みの完全復元のみ Pro とする（[pro-features](pro-features.md) 原則5）:
+画像込みの書き出しのみ Pro とし、どちらの形式からの復元も無料とする（[pro-features](pro-features.md) 原則5）。
 - 軽量CSV（`exportRestaurantsToCsv`、**無料**）: テキスト情報のみ。画像は含まない。
 - フルバックアップ（`exportFullBackup`、**Pro**）: 画像も base64 で同梱（ファイルは大きくなる）。
 

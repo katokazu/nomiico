@@ -9,6 +9,11 @@
 ### プロダクト、UX、機能計画
 
 - [domain/product-overview.md](domain/product-overview.md)
+- [specs/feature-plan.md](specs/feature-plan.md)（次期仕様の入口・着手順・受け入れ条件）
+- [specs/drafts.md](specs/drafts.md)（店名なしで「とりあえず保存」「あとで整理」）
+- [specs/restaurant-sharing.md](specs/restaurant-sharing.md)（LINE などへの候補共有）
+- [specs/screenshot-ocr.md](specs/screenshot-ocr.md)（スクショからの店名・住所入力）
+- [specs/pinned-restaurants.md](specs/pinned-restaurants.md)（店舗のピン留め・ピン留めした店だけの一覧）
 - [specs/mvp.md](specs/mvp.md)
 - [specs/user-flows.md](specs/user-flows.md)
 - [specs/save-flow.md](specs/save-flow.md)

@@ -1,5 +1,7 @@
 # 探すタブ（保存済み店舗の検索）
 
+> 次期の [検索改善](save-and-browse.md) には横断検索と検索結果からのガチャを含む。以下の入口制限は現行仕様で、B10 実装時に [ADR 0016](../adr/0016-search-to-decision.md) に従いガチャのみを追加する。
+
 関連: [ADR 0007](../adr/0007-search-tab.md) / [schema](../database/schema.md) `saved_searches` / [decide-flow](decide-flow.md)（属性フィルタの由来）。
 
 ## 目的

@@ -1,5 +1,7 @@
 # 決定フロー (Decide Flow)
 
+> 次期案は [キープ・再抽選・満席時の決め直し](choice-and-visit.md) と [候補の共有](restaurant-sharing.md) を参照。共有だけでセッションを完了しない。
+
 関連: [ADR 0005](../adr/0005-decision-engine-scope.md) / [scoring](scoring.md) / [decision-session model](../domain-models/decision-session.md)。
 
 ## Goal

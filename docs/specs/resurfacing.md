@@ -1,5 +1,7 @@
 # 思い出す / リサーフェシング (Resurfacing)
 
+> [あとで整理](drafts.md) の下書きは自動提案の対象外。[ピン留め](pinned-restaurants.md) は通知の候補や優先度を変えない。
+
 関連: [product-overview](../domain/product-overview.md) §4「思い出す」/ [ADR 0002](../adr/0002-local-first-with-sync-seam.md) / [scoring](scoring.md)。
 
 ## Goal

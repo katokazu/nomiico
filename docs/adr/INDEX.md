@@ -18,6 +18,13 @@ ADR（アーキテクチャ判断記録）は、繰り返し再検討すべき�
 - [0012-home-widget-android-first.md](0012-home-widget-android-first.md): ホーム画面ウィジェットは Android から react-native-android-widget で作る
 - [0013-annual-review-dom-components.md](0013-annual-review-dom-components.md): 年間振り返りのストーリーズは Expo DOM コンポーネントと Web ライブラリで描く（不採用）
 
+## 次期機能の設計案
+
+- [0014-drafts.md](0014-drafts.md) — 下書きと店舗の永続化を分ける
+- [0015-local-ocr.md](0015-local-ocr.md) — 端末内の文字認識と候補抽出を分離する
+- [0016-search-to-decision.md](0016-search-to-decision.md) — 検索結果をガチャへ渡す（0007 の一部変更）
+- [0017-pinned-restaurants.md](0017-pinned-restaurants.md) — ピン留めを店舗ごとに保持する
+
 ## テンプレート
 
 新しい記録には [template.md](template.md) を使ってください。

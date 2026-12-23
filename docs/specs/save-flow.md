@@ -1,5 +1,7 @@
 # 保存フロー (Save Flow)
 
+> 以下は現行の保存経路。次期案では [あとで整理](drafts.md) の D1〜D4 で店名なしの保存先を設け、D5 で外部共有時の仮名登録を切り替える。[保存と修正](save-and-browse.md) も参照。
+
 関連: [ADR 0004](../adr/0004-metadata-extraction-strategy.md) / [ADR 0010](../adr/0010-no-embedded-web-search-or-remote-metadata.md) / [user-flows](user-flows.md) / [repository-contract](../api/api-design.md)。
 
 ## Goal
@@ -141,5 +143,5 @@ tabelog.com の店    ← 必要なら後から店名を編集
 
 ## Open Questions
 
-- 画像（スクショ）共有時の OCR は将来。MVP はサムネイル保存と手動名入力のみ。
+- 画像からの入力補助は [スクショ OCR の次期仕様](screenshot-ocr.md) と [方式案](../adr/0015-local-ocr.md) を参照。現行はサムネイル保存と手動名入力のみ。
 - 共有テキスト内に複数 URL がある場合、将来複数候補として扱うか。
