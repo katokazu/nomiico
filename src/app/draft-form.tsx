@@ -206,11 +206,16 @@ function DraftFormBody({ draft }: { draft?: Draft }) {
       <Stack.Screen
         options={{
           title: draft ? "あとで整理" : "とりあえず保存",
-          headerLeft: () => (
-            <Pressable onPress={() => router.back()} hitSlop={10} accessibilityRole="button">
-              <Text style={styles.headerClose}>閉じる</Text>
-            </Pressable>
-          ),
+          // Android はタイトルが左寄せで「閉じる」と詰まるため、ほかの画面と同じ標準の戻る矢印を使う。
+          // iOS のモーダルには戻る矢印が出ないので、文字のボタンを置く（タイトルは中央）。
+          headerLeft:
+            Platform.OS === "ios"
+              ? () => (
+                  <Pressable onPress={() => router.back()} hitSlop={10} accessibilityRole="button">
+                    <Text style={styles.headerClose}>閉じる</Text>
+                  </Pressable>
+                )
+              : undefined,
           headerRight: () => (
             <Pressable
               onPress={() => save()}
