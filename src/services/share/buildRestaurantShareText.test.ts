@@ -93,6 +93,13 @@ describe("buildRestaurantShareText", () => {
       "https://maps.app.goo.gl/AbC?g_st=il",
       "https://google.com.evil.example/maps/place/x",
       "javascript:alert(1)",
+      "https://www.google.com/maps/place/x#token=abc",
+      "https://maps.app.goo.gl/AbC#x",
+      "https://www.google.com/maps/place/35.68,139.76",
+      "https://www.google.com/maps/search/?api=1&query=35.68%2C139.76",
+      "https://maps.google.com/?q=loc:35.68+139.76",
+      "https://www.google.com/maps/place/35%C2%B041'22.2%22N+139%C2%B041'30.1%22E/@35.6,139.6,17z",
+      "https://maps.google.com/?q=",
     ];
     for (const sourceUrl of unsafe) {
       expect(isShareableMapUrl(sourceUrl)).toBe(false);

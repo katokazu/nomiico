@@ -132,14 +132,14 @@ export function toCsv(
 }
 
 /**
- * 表計算ソフトで開いたときに数式として実行されうる値(= + - @ タブ CR で始まるもの)を無害化する。
+ * 表計算ソフトで開いたときに数式として実行されうる値(= + - @ とその全角、タブ・改行で始まるもの)を無害化する。
  * メモには外部アプリから共有された文章も入るため、書き出しでは必ず通す。
  * 先頭に ' を足し、復元では unescapeFormula で1つだけ外す(元から ' で始まる値も往復する)。
  */
 export function escapeFormula(value: string): string {
-  return /^'*[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+  return /^'*[=+\-@\t\r\n＝＋－＠]/.test(value) ? `'${value}` : value;
 }
 
 export function unescapeFormula(value: string): string {
-  return /^'+[=+\-@\t\r]/.test(value) ? value.slice(1) : value;
+  return /^'+[=+\-@\t\r\n＝＋－＠]/.test(value) ? value.slice(1) : value;
 }

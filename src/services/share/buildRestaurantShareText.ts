@@ -86,7 +86,9 @@ export function isShareableMapUrl(input: string): boolean {
   } catch {
     return false;
   }
-  if (url.protocol !== "https:" || url.username || url.password || url.port) return false;
+  if (url.protocol !== "https:" || url.username || url.password || url.port || url.hash) {
+    return false;
+  }
   const host = url.hostname.toLowerCase();
   const path = decodeURIComponentSafe(url.pathname).toLowerCase();
 
@@ -105,13 +107,23 @@ export function isShareableMapUrl(input: string): boolean {
   if ([...url.searchParams.keys()].some((key) => !ALLOWED_MAP_PARAMS.has(key.toLowerCase()))) {
     return false;
   }
-  // 店舗か検索語を指すものだけ。/@緯度,経度 だけの URL は見ていた場所=現在地の可能性がある。
+  // 店舗か検索語を指すものだけ。座標だけの URL は自宅や現在地の可能性があるため渡さない。
+  const terms = [
+    /\/(?:place|search)\/([^/]*)/.exec(path)?.[1],
+    url.searchParams.get("query"),
+    url.searchParams.get("q"),
+  ].filter((term): term is string => !!term?.trim());
+  if (terms.some(isCoordinates)) return false;
+  return terms.length > 0 || /^\d+$/.test(url.searchParams.get("cid") ?? "");
+}
+
+/** 「35.68,139.76」「loc:35.68 139.76」「35°41'22"N 139°…」のような、場所の名前ではない値。 */
+function isCoordinates(term: string): boolean {
+  const value = term.normalize("NFKC").replace(/\+/g, " ").trim();
   return (
-    path.includes("/place/") ||
-    path.includes("/search/") ||
-    url.searchParams.has("query") ||
-    url.searchParams.has("q") ||
-    url.searchParams.has("cid")
+    /[°º]/.test(value) ||
+    /^(loc:|geo:)?\s*[(]?\s*[-+]?\d{1,3}(\.\d+)?\s*[, ]\s*[-+]?\d{1,3}(\.\d+)?/i.test(value) ||
+    /^[2-9cfghjmpqrvwx]{4,8}\+?[2-9cfghjmpqrvwx]{0,3}$/i.test(term.trim()) && term.includes("+")
   );
 }
 

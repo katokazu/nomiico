@@ -1,0 +1,57 @@
+diff --git a/node_modules/expo-share-intent/android/src/main/java/expo/modules/shareintent/ExpoShareIntentModule.kt b/node_modules/expo-share-intent/android/src/main/java/expo/modules/shareintent/ExpoShareIntentModule.kt
+index 0153c89..8b9d08a 100644
+--- a/node_modules/expo-share-intent/android/src/main/java/expo/modules/shareintent/ExpoShareIntentModule.kt
++++ b/node_modules/expo-share-intent/android/src/main/java/expo/modules/shareintent/ExpoShareIntentModule.kt
+@@ -31,7 +31,7 @@ import expo.modules.kotlin.modules.Module
+ import expo.modules.kotlin.modules.ModuleDefinition
+ import java.io.File
+ import java.io.FileOutputStream
+-import java.util.Date
++import java.util.UUID
+ 
+ 
+ class ExpoShareIntentModule : Module() {
+@@ -291,34 +291,15 @@ class ExpoShareIntentModule : Module() {
+             return null
+         }
+         if (uri.authority != null) {
+-            var cursor: Cursor? = null
+-            val column = "_display_name"
+-            val projection = arrayOf(column)
+-            var targetFile: File? = null
+-            try {
+-                cursor = resolver.query(uri, projection, selection, selectionArgs, null)
+-                if (cursor != null && cursor.moveToFirst()) {
+-                    val columnIndex = cursor.getColumnIndexOrThrow(column)
+-                    val fileName = cursor.getString(columnIndex)
+-                    Log.i("FileDirectory", "File name: $fileName")
+-                    targetFile = File(context.cacheDir, fileName)
+-                }
+-            } finally {
+-                cursor?.close()
+-            }
+-
+-            if (targetFile == null) {
+-                val mimeType = resolver.getType(uri)
+-                val prefix = with(mimeType ?: "") {
+-                    when {
+-                        startsWith("image") -> "IMG"
+-                        startsWith("video") -> "VID"
+-                        else -> "FILE"
+-                    }
+-                }
+-                val type = MimeTypeMap.getSingleton().getExtensionFromMimeType(mimeType)
+-                targetFile = File(context.cacheDir, "${prefix}_${Date().time}.$type")
+-            }
++            // The display name comes from another app and may contain "../", so it is never used as a
++            // path. Write to a generated name inside a dedicated cache directory instead.
++            val mimeType = resolver.getType(uri)
++            val extension = MimeTypeMap.getSingleton().getExtensionFromMimeType(mimeType)
++                    ?.filter { it.isLetterOrDigit() }
++                    ?.takeIf { it.isNotEmpty() }
++                    ?: "bin"
++            val directory = File(context.cacheDir, "share-intent").apply { mkdirs() }
++            val targetFile = File(directory, "${UUID.randomUUID()}.$extension")
+ 
+             resolver.openInputStream(uri)?.use { input ->
+                 FileOutputStream(targetFile).use { fileOut ->

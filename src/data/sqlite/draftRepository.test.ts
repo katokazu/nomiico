@@ -123,7 +123,7 @@ describe("下書きのバックアップ往復", () => {
 
   it("CSV: 数式に見える値は無害化して書き出し、復元で元に戻す", async () => {
     const source = await setup();
-    const memos = ['=HYPERLINK("https://evil.example","x")', "@SUM(A1)", "+81-3-1234", "-1", "'=元から引用符", "'ただの引用符"];
+    const memos = ['=HYPERLINK("https://evil.example","x")', "@SUM(A1)", "+81-3-1234", "-1", "'=元から引用符", "'ただの引用符", "＝SUM(A1)", "＠x"];
     for (const value of memos) await source.drafts.create({ memo: value });
     const shop = await source.restaurants.create({ name: "=1+1", sourceType: "manual" });
     await source.restaurants.update(shop.id, { memo: "=cmd" });
@@ -131,7 +131,7 @@ describe("下書きのバックアップ往復", () => {
     const target = await setup();
     const rows = await target.imports.parseCsv(csv);
     for (const { raw } of rows) {
-      for (const cell of Object.values(raw)) expect(cell).not.toMatch(/^[=+\-@\t\r]/);
+      for (const cell of Object.values(raw)) expect(cell).not.toMatch(/^[=+\-@\t\r\n＝＋－＠]/);
     }
     await target.imports.importBackup(rows);
     expect((await target.drafts.list()).map((draft) => draft.memo).sort()).toEqual([...memos].sort());
