@@ -21,6 +21,6 @@ module.exports = function (api) {
   api.cache(true);
   return {
     presets: ["babel-preset-expo"],
-    plugins: [["inline-import", { extensions: [".sql"] }], rejectDynamicImports],
+    plugins: [["inline-import", { extensions: [".sql", ".b64"] }], rejectDynamicImports],
   };
 };

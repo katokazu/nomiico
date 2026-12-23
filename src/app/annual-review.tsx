@@ -6,20 +6,10 @@ import { useMemo, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import {
-  ANNUAL_PHOTO_LIMIT,
-  ANNUAL_TOP_LABELS_LIMIT,
-  DORMANT_DAYS,
-  DORMANT_VISITED_LIMIT,
-  WRAPPED_ACHIEVEMENT_TIERS,
-  WRAPPED_DECIDING_MAX_MS,
-  WRAPPED_LIGHT_MIN_VISITS,
-  WRAPPED_STREAK_MIN_WEEKS,
-} from "@/config/annualReview";
 import { localSqliteRepository } from "@/data/sqlite";
 import { defaultReviewYear } from "@/domain/annualReview";
-import { buildWrappedSnapshot, deviceTimeZone, type WrappedSnapshot } from "@/domain/wrapped";
 import { buildWrappedStories, lockedStories, toStorySnapshot } from "@/domain/wrappedStories";
+import { loadWrappedSnapshot } from "@/services/annualReview/loadSnapshot";
 import { showProUpsell } from "@/services/entitlement/upsell";
 import { lightColors } from "@/ui/theme";
 import WrappedStory from "@/ui/wrapped/WrappedStory";
@@ -29,27 +19,6 @@ import WrappedStory from "@/ui/wrapped/WrappedStory";
  * 集計はここ(ネイティブ側)で済ませ、描画だけを DOM コンポーネントに任せる。
  * 閉じる・年の切り替え・一覧は、WebView が表示できないときも使えるようネイティブで置く。
  */
-async function loadSnapshot(year: number): Promise<WrappedSnapshot> {
-  const [review, decisionSessions] = await Promise.all([
-    localSqliteRepository.stats.getAnnualReviewSource(year, ANNUAL_TOP_LABELS_LIMIT),
-    localSqliteRepository.stats.listAnnualDecisionSessions(year),
-  ]);
-  return buildWrappedSnapshot(
-    { review, decisionSessions },
-    {
-      now: new Date(),
-      timeZone: deviceTimeZone(),
-      dormantDays: DORMANT_DAYS,
-      dormantLimit: DORMANT_VISITED_LIMIT,
-      photoLimit: ANNUAL_PHOTO_LIMIT,
-      lightMinVisits: WRAPPED_LIGHT_MIN_VISITS,
-      decidingMaxMs: WRAPPED_DECIDING_MAX_MS,
-      streakMinWeeks: WRAPPED_STREAK_MIN_WEEKS,
-      achievementTiers: WRAPPED_ACHIEVEMENT_TIERS,
-    },
-  );
-}
-
 export default function AnnualReviewScreen() {
   const insets = useSafeAreaInsets();
   const isFocused = useIsFocused();
@@ -68,7 +37,7 @@ export default function AnnualReviewScreen() {
 
   const snapshotQuery = useQuery({
     queryKey: ["annualReview", "wrapped", year],
-    queryFn: () => loadSnapshot(year as number),
+    queryFn: () => loadWrappedSnapshot(year as number),
     enabled: year !== null,
   });
 
@@ -142,7 +111,12 @@ export default function AnnualReviewScreen() {
             onOpenRestaurant={async (id) => {
               router.push({ pathname: "/restaurant-preview" as never, params: { id } });
             }}
-            onOpenDetail={async () => openDetail()}
+            onShare={async () => {
+              router.push({
+                pathname: "/annual-review-share" as never,
+                params: { year: String(story.snapshot.year) },
+              });
+            }}
             onUpsell={async () => showProUpsell("annual_review")}
             onGoHome={async () => router.navigate("/" as never)}
             dom={{

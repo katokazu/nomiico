@@ -29,7 +29,7 @@
 - **Repository（結合）**: インメモリ or テスト用 SQLite に対して CRUD・重複判定・CASCADE を検証。
 - **services**: URL 正規化、重複判定、手動登録、共有入力の分岐を検証。外部 URL の自動 fetch は行わないことを前提にする。
 - **UI**: 主要決定画面（gacha 結果 / swipe）の表示と操作を RTL で検証。
-- **年間振り返りのストーリーズ**: ネイティブアプリは Playwright で動かせないため、DOM コンポーネントだけを固定データで表示する
+- **年間振り返りのストーリーズとシェア画像**: ネイティブアプリは Playwright で動かせないため、DOM コンポーネントだけを固定データで表示する
   検証ページ（`e2e/harness`）を Playwright で操作する（`npm run test:e2e`。端末の Chrome を使う。別のブラウザは `PW_CHANNEL`）。
 - **E2E（後続）**: コアフロー（保存→決定→記録）を Maestro。
 

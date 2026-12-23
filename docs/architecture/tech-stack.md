@@ -25,6 +25,7 @@
 |---|---|
 | Lint / Format | ESLint + Prettier（Expo 既定の eslint-config-expo を基点） |
 | テスト（単体/結合） | Jest + React Native Testing Library |
+| シェア画像（年間振り返り） | Satori ＋ canvas（DOM コンポーネント内。フォントは同梱、通信なし） |
 | テスト（年間振り返りの操作） | Playwright（`npm run test:e2e`。DOM コンポーネントだけを固定データで表示する） |
 | テスト（E2E、後続） | Maestro（RN 向けで軽量） |
 | ビルド / 配布 | EAS Build（Share Extension のため開発ビルド必須） |

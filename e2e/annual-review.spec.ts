@@ -20,7 +20,9 @@ async function overflowing(page: Page) {
     const slide = document.querySelector(".wr-slide:not([inert])") as HTMLElement;
     const top = document.querySelector(".wr-progress")!.getBoundingClientRect().bottom;
     const bottom = document.querySelector(".wr-nav")!.getBoundingClientRect().top;
-    return [...slide.querySelectorAll("h1,h2,h3,p,button,svg,.wr-strip,.wr-tag,.wr-legend,.wr-rows > *")]
+    return [
+      ...slide.querySelectorAll("h1,h2,h3,p,button,svg,.wr-strip,.wr-tag,.wr-legend,.wr-rows > *"),
+    ]
       .filter((element) => !element.closest(".wr-noren"))
       .filter((element) => {
         const box = element.getBoundingClientRect();
@@ -139,8 +141,8 @@ test("記録が少ない年は短いストーリーになる", async ({ page }) 
   await page.goto("/?data=light&paused=1");
   await expect(page.locator(".wr-slide")).toHaveCount(4);
   await goTo(page, "ending");
-  await page.getByRole("button", { name: "写真とシェア画像を見る" }).click();
-  expect(await calls(page)).toContain("detail");
+  await page.getByRole("button", { name: "画像にしてシェア" }).click();
+  expect(await calls(page)).toContain("share");
 });
 
 test("記録がない年は、実績を作らずに今日の一店へ案内する", async ({ page }) => {

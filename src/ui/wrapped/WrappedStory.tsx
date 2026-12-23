@@ -28,7 +28,7 @@ interface Props {
   paused: boolean;
   onReady: () => Promise<void>;
   onOpenRestaurant: (id: string) => Promise<void>;
-  onOpenDetail: () => Promise<void>;
+  onShare: () => Promise<void>;
   onUpsell: () => Promise<void>;
   onGoHome: () => Promise<void>;
   dom?: import("expo/dom").DOMProps;
@@ -167,7 +167,7 @@ export default function WrappedStory(props: Props) {
                     shown={seen.has(i)}
                     lockedStories={lockedStories}
                     onOpenRestaurant={(restaurantId) => void props.onOpenRestaurant(restaurantId)}
-                    onOpenDetail={() => void props.onOpenDetail()}
+                    onShare={() => void props.onShare()}
                     onUpsell={() => void props.onUpsell()}
                     onGoHome={() => void props.onGoHome()}
                   />

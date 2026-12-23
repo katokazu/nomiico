@@ -94,9 +94,9 @@ DB には相対パス `images/<file>` で持つ。OS バックアップ（Androi
 入口は記録タブヘッダーのグラフアイコンと設定「振り返り（統計）」）は実装済み。
 年間振り返り（ストーリーズ＝`src/app/annual-review.tsx`＋DOM コンポーネント`src/ui/wrapped/`、集計`buildWrappedSnapshot`＝
 `src/domain/wrapped.ts`、カードの順番`src/domain/wrappedStories.ts`、操作テストは`npm run test:e2e`、docs/adr/0013。
-写真・シェア画像の一覧＝`src/app/annual-review-detail.tsx`＋純粋関数`buildAnnualReview`＝`src/domain/annualReview.ts`。
+写真の一覧＝`src/app/annual-review-detail.tsx`＋純粋関数`buildAnnualReview`＝`src/domain/annualReview.ts`。
 年の切り替え、まとめは無料・眠っていたのに行けたお店/一番通ったお店/あゆみ/ジャンル・エリア/写真と
-シェア画像＝`react-native-view-shot`は Pro。入口は振り返り画面の最上部、docs/specs/annual-review.md）は実装済み。
+シェア画像＝`src/app/annual-review-share.tsx`＋`src/ui/share/`（Satori、店名は既定で載せない）は Pro。入口は振り返り画面の最上部、docs/specs/annual-review.md）は実装済み。
 リスト分け（`lists`/`restaurant_lists`＋`user_settings.active_list_id`、`SqliteListRepository`。
 アクティブなリストは `SqliteRestaurantRepository` の一覧/候補抽出/検索の1か所で絞り、書き出しは
 `ignoreActiveList`。ホーム・保存・探すのヘッダーにチップ＝`src/ui/ListSwitcher.tsx`、切り替えは

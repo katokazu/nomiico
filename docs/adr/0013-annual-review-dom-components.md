@@ -48,7 +48,7 @@ React Native の画面からは直接使えない。
 - 数値アニメーションは非推奨になった react-countup ではなく **NumberFlow**（`@number-flow/react`）を使う。
 - **外部への通信をしない。** DOM バンドルには CSP（`default-src 'self'`、`connect-src 'none'` 相当）を設定し、
   文字は端末の日本語フォントで描く
-  （Satori はフォントのデータが必要なので、共有画像を作る段階で日本語のサブセットを同梱する）。データの URL 取得機能（Cal-Heatmap の remote source など）は使わない。
+  （Satori はフォントのデータが必要なので、共有画像の DOM バンドルにだけ日本語のサブセット（Noto Serif JP、OFL-1.1、約 2MB）を埋め込む）。データの URL 取得機能（Cal-Heatmap の remote source など）は使わない。
 - 動画は Remotion を使わず、**canvas に描画 → WebCodecs → Mediabunny で MP4** を端末内で作る。エンコードできない端末では
   画像の連番の共有に切り替える。生成は端末内のジョブキューで 1 件ずつ処理する（詳細は動画生成の仕様で決める）。
 - ライブラリは必要な部品だけ読み込み、`prefers-reduced-motion` のときは演出を止めるか弱める。
@@ -69,6 +69,8 @@ React Native の画面からは直接使えない。
 - Cal-Heatmap の `ghDay` は年末年始の数日が表示から落ちるため、`day` を使う。
 - ECharts が使う `tslib` は、Metro では読み込み時に落ちる。`metro.config.js` で参照先を変える。
 - NumberFlow は Chrome 125 より前の WebView で桁の位置がずれるため、`useCanAnimate` で確かめ、使えなければ数字だけを出す。
+- 共有画像は `react-native-view-shot` をやめ、Satori で SVG にして canvas で PNG にする（resvg-wasm は使わない）。
+  フォントは `connect-src 'none'` では fetch で読めないため、base64 を `inline-import` で文字列として埋め込む。
 - Metro と古い WebView の問題は検証ページ（esbuild と新しい Chrome）では再現しない。Web ライブラリを足したり更新したりしたら、
   `npx expo export` と実機で確かめる。
 

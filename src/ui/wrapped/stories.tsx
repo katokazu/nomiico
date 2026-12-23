@@ -17,7 +17,7 @@ export interface StoryProps {
   shown: boolean;
   lockedStories: WrappedStoryId[];
   onOpenRestaurant: (id: string) => void;
-  onOpenDetail: () => void;
+  onShare: () => void;
   onUpsell: () => void;
   onGoHome: () => void;
 }
@@ -451,7 +451,7 @@ function Locked({ lockedStories, shown, onUpsell }: StoryProps) {
   );
 }
 
-function Ending({ snapshot, shown, onOpenDetail, onGoHome }: StoryProps) {
+function Ending({ snapshot, shown, onShare, onGoHome }: StoryProps) {
   return (
     <>
       <Noren year={snapshot.year} shown={shown} />
@@ -467,8 +467,8 @@ function Ending({ snapshot, shown, onOpenDetail, onGoHome }: StoryProps) {
           <button className="wr-button" onClick={onGoHome}>
             今日の一店を見る
           </button>
-          <button className="wr-button wr-button-quiet" onClick={onOpenDetail}>
-            写真とシェア画像を見る
+          <button className="wr-button wr-button-quiet" onClick={onShare}>
+            画像にしてシェア
           </button>
         </Rise>
       </div>

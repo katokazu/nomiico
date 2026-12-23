@@ -15,6 +15,7 @@ await build({
   bundle: true,
   format: "iife",
   jsx: "automatic",
+  loader: { ".b64": "text" },
   alias: { "@": join(root, "src") },
   define: { "process.env.NODE_ENV": '"production"' },
   logLevel: "warning",

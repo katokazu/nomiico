@@ -1,8 +1,8 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { router, useLocalSearchParams } from "expo-router";
-import { useRef, useState } from "react";
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useState } from "react";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import {
   ANNUAL_PHOTO_LIMIT,
@@ -13,7 +13,6 @@ import {
 import { localSqliteRepository } from "@/data/sqlite";
 import { buildAnnualReview, defaultReviewYear, type AnnualReview } from "@/domain/annualReview";
 import type { LabelVisitCount } from "@/domain/models";
-import { shareAnnualReviewImage } from "@/services/annualReview/shareImage";
 import { showProUpsell } from "@/services/entitlement/upsell";
 import { Button } from "@/ui/Button";
 import { ProSection } from "@/ui/ProSection";
@@ -22,7 +21,7 @@ import { cardSurface, colors, themedStyles } from "@/ui/theme";
 
 /**
  * 年間振り返りの一覧 (docs/specs/annual-review.md)。Pro 機能。
- * 主役のストーリーズ(annual-review.tsx)から開き、写真・店への導線・シェア画像を受け持つ。
+ * 主役のストーリーズ(annual-review.tsx)から開き、写真・店への導線・シェア画像への入口を受け持つ。
  * まとめ(行った回数・行ったお店・新しく保存)は無料、以降のセクションとシェア画像は Pro。
  * 「眠っていた行きたいを実際に決めて行けた」ことを主役にする。
  */
@@ -67,13 +66,13 @@ export default function AnnualReviewDetailScreen() {
     enabled: year !== null,
   });
 
-  const cardRef = useRef<View>(null);
-  const share = useMutation({
-    mutationFn: () => shareAnnualReviewImage(cardRef, year as number),
-    onError: () => {
-      Alert.alert("画像を作れませんでした", "もう一度お試しください。");
-    },
-  });
+  const openShare = () => {
+    if (!isPro) return showProUpsell("annual_review");
+    router.push({
+      pathname: "/annual-review-share" as never,
+      params: { year: String(year) },
+    });
+  };
 
   const review = reviewQuery.data;
   if (year === null || !review) {
@@ -106,8 +105,7 @@ export default function AnnualReviewDetailScreen() {
         </ScrollView>
       )}
 
-      {/* シェア画像にもなるまとめカード。collapsable=false は Android の画像化に必要。 */}
-      <View ref={cardRef} collapsable={false} style={styles.card}>
+      <View style={styles.card}>
         <Text style={styles.cardYear}>{review.year}年の振り返り</Text>
         <Text style={styles.cardAsOf}>{asOfLabel(review.year)}</Text>
         <View style={styles.bigRow}>
@@ -145,17 +143,11 @@ export default function AnnualReviewDetailScreen() {
         </View>
       ) : (
         <>
-          <View style={styles.shareBox}>
-            <Button
-              label={share.isPending ? "画像を作っています…" : "画像にしてシェア"}
-              icon={isPro ? "share-outline" : "lock-closed-outline"}
-              onPress={() => (isPro ? share.mutate() : showProUpsell("annual_review"))}
-              disabled={share.isPending}
-            />
-            {isPro && (
-              <Text style={styles.shareNote}>上のカードが画像になります。店名も載ります。</Text>
-            )}
-          </View>
+          <Button
+            label="画像にしてシェア"
+            icon={isPro ? "share-outline" : "lock-closed-outline"}
+            onPress={openShare}
+          />
 
           {review.dormantVisited.count > 0 && (
             <ProSection
@@ -375,9 +367,6 @@ const styles = themedStyles((c) =>
 
     empty: { gap: 12, alignItems: "stretch" },
     emptyText: { fontSize: 14, color: c.sub, textAlign: "center" },
-
-    shareBox: { gap: 6 },
-    shareNote: { fontSize: 12, color: c.sub, textAlign: "center" },
 
     lead: { fontSize: 13, lineHeight: 20, color: c.body },
     rows: { gap: 8 },

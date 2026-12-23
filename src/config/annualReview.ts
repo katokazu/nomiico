@@ -15,6 +15,9 @@ export const ANNUAL_TOP_LABELS_LIMIT = 3;
 /** 「写真で振り返る」に並べる枚数。 */
 export const ANNUAL_PHOTO_LIMIT = 9;
 
+/** シェア画像の生成をこの時間で打ち切り、やり直しを出す(古い端末の WebView の起動も含めた余裕)。 */
+export const SHARE_IMAGE_TIMEOUT_MS = 30_000;
+
 /** 訪問がこの件数未満の年は、短いストーリー(まとめ＋カレンダー)にする。 */
 export const WRAPPED_LIGHT_MIN_VISITS = 5;
 
