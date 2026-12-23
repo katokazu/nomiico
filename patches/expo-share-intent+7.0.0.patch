@@ -1,5 +1,5 @@
 diff --git a/node_modules/expo-share-intent/android/src/main/java/expo/modules/shareintent/ExpoShareIntentModule.kt b/node_modules/expo-share-intent/android/src/main/java/expo/modules/shareintent/ExpoShareIntentModule.kt
-index 0153c89..8b9d08a 100644
+index 0153c89..adbc7a4 100644
 --- a/node_modules/expo-share-intent/android/src/main/java/expo/modules/shareintent/ExpoShareIntentModule.kt
 +++ b/node_modules/expo-share-intent/android/src/main/java/expo/modules/shareintent/ExpoShareIntentModule.kt
 @@ -31,7 +31,7 @@ import expo.modules.kotlin.modules.Module
@@ -11,7 +11,60 @@ index 0153c89..8b9d08a 100644
  
  
  class ExpoShareIntentModule : Module() {
-@@ -291,34 +291,15 @@ class ExpoShareIntentModule : Module() {
+@@ -66,13 +66,19 @@ class ExpoShareIntentModule : Module() {
+                     "filePath" to instance?.getAbsolutePath(uri),
+                 )
+             }
+-            val queryResult: Cursor = resolver.query(uri, null, null, null, null)!!
+-            queryResult.moveToFirst()
+-            val fileName = queryResult.getString(queryResult.getColumnIndex(OpenableColumns.DISPLAY_NAME))
+-            val fileSize = queryResult.getString(queryResult.getColumnIndex(OpenableColumns.SIZE))
+-            queryResult.close()
++            // The provider belongs to another app: it may return no cursor, no row, or omit columns.
++            var fileName: String? = null
++            var fileSize: String? = null
++            resolver.query(uri, null, null, null, null)?.use { cursor ->
++                if (cursor.moveToFirst()) {
++                    val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
++                    val sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE)
++                    if (nameIndex >= 0) fileName = cursor.getString(nameIndex)
++                    if (sizeIndex >= 0) fileSize = cursor.getString(sizeIndex)
++                }
++            }
+ 
+-            val mimeType = resolver.getType(uri)!!
++            val mimeType = resolver.getType(uri) ?: "application/octet-stream"
+ 
+             var mediaWidth: String? = null;
+             var mediaHeight: String? = null;
+@@ -81,7 +87,7 @@ class ExpoShareIntentModule : Module() {
+                 val options = BitmapFactory.Options().apply {
+                     inJustDecodeBounds = true
+                 }
+-                BitmapFactory.decodeStream(resolver.openInputStream(uri), null, options)
++                resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+                 mediaHeight = options.outHeight.toString()
+                 mediaWidth = options.outWidth.toString()
+             }
+@@ -111,7 +117,17 @@ class ExpoShareIntentModule : Module() {
+             )
+         }
+ 
++        // A file that cannot be read (expired permission, deleted, ...) must not crash the app.
+         fun handleShareIntent(intent: Intent) {
++            try {
++                dispatchShareIntent(intent)
++            } catch (e: Exception) {
++                Log.w("ExpoShareIntent", "Cannot read the shared content", e)
++                notifyError("Cannot read the shared content")
++            }
++        }
++
++        private fun dispatchShareIntent(intent: Intent) {
+             val activity = instance?.currentActivity
+             if (activity != null && !activity.isTaskRoot) {
+                 val newIntent = Intent(intent).apply {
+@@ -291,34 +307,15 @@ class ExpoShareIntentModule : Module() {
              return null
          }
          if (uri.authority != null) {

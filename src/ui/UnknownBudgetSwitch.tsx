@@ -16,7 +16,8 @@ export function UnknownBudgetSwitch({
       <Switch
         value={!excluded}
         onValueChange={(include) => onChange(include ? undefined : true)}
-        trackColor={{ true: colors.primary }}
+        trackColor={{ false: colors.border, true: colors.primary }}
+        thumbColor={colors.surface}
         accessibilityLabel="予算未設定も含める"
       />
     </View>

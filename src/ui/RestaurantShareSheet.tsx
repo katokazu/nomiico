@@ -121,7 +121,8 @@ export function RestaurantShareSheet({
             <Switch
               value={signature}
               onValueChange={setSignature}
-              trackColor={{ true: colors.primary, false: colors.border }}
+              trackColor={{ false: colors.border, true: colors.primary }}
+              thumbColor={colors.surface}
               accessibilityLabel={`「${SHARE_SIGNATURE}」を付ける`}
             />
           </View>

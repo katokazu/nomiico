@@ -13,7 +13,7 @@ import { useReduceMotion } from "@/state/useReduceMotion";
 import { NotificationPermissionSheet } from "@/ui/NotificationPermissionSheet";
 import { loadPersistedThemeMode, ThemeProvider } from "@/ui/ThemeContext";
 import { colors } from "@/ui/theme";
-import { ToastHost } from "@/ui/Toast";
+import { showToast, ToastHost } from "@/ui/Toast";
 import { useTodayWidgetSync } from "@/widgets/useTodayWidgetSync";
 
 const queryClient = new QueryClient();
@@ -41,7 +41,7 @@ export default function RootLayout() {
 
 function RootLayoutNav() {
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
-  const { hasShareIntent } = useShareIntentContext();
+  const { hasShareIntent, error: shareError, resetShareIntent } = useShareIntentContext();
   useResurfacingRuntime(state === "ready", queryClient);
   usePurchasesRuntime(state === "ready", queryClient);
   useTodayWidgetSync(state === "ready", queryClient);
@@ -57,6 +57,14 @@ function RootLayoutNav() {
       router.push("/save");
     }
   }, [state, hasShareIntent]);
+
+  // 共有元の画像を読めなかったとき（権限切れ・削除済みなど）。黙って何も起きない状態にしない。
+  useEffect(() => {
+    if (state !== "ready" || !shareError) return;
+    showToast("共有された内容を読み取れませんでした。もう一度共有してください");
+    resetShareIntent();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state, shareError]);
 
   if (state !== "ready") {
     return (

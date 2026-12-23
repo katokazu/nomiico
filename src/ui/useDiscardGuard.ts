@@ -40,6 +40,12 @@ export function useDiscardGuard({
     );
   });
 
+  // 確認の有無で react-navigation がこの設定(iOS の戻るボタン長押しメニュー)を切り替えるため、常に切っておく。
+  // 閉じる瞬間に切り替わると、Android では取り除いた画面のヘッダーが更新されてアプリが落ちる。
+  useEffect(() => {
+    navigation.setOptions({ headerBackButtonMenuEnabled: false });
+  }, [navigation]);
+
   useEffect(() => {
     leaving?.action();
   }, [leaving]);
