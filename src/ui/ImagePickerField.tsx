@@ -1,28 +1,30 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useState } from "react";
-import { Image, Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 
-import { pickImageFromCamera, pickImageFromLibrary } from "@/ui/imagePicker";
+import { pickImage } from "@/ui/imagePicker";
+import { ViewableImage } from "@/ui/ImageViewer";
 import { colors, themedStyles } from "@/ui/theme";
 
 interface ImagePickerFieldProps {
   value?: string;
-  onChange: (uri: string | undefined) => void;
+  /** takenOn は写真に記録された撮影日(YYYY-MM-DD)。 */
+  onChange: (uri: string | undefined, takenOn?: string) => void;
 }
 
 /**
- * 店舗の代表画像の編集フィールド (docs/specs/home-and-decision-ux.md #手動登録編集フォーム)。
- * 撮影/ギャラリーから追加・差し替え、削除ができる。
+ * 店舗・訪問・下書きの画像の編集フィールド (docs/specs/home-and-decision-ux.md #手動登録編集フォーム)。
+ * 撮影/ギャラリーから追加・差し替え、削除ができる。タップで全画面に広げて文字を確かめられる。
  */
 export function ImagePickerField({ value, onChange }: ImagePickerFieldProps) {
   const [picking, setPicking] = useState(false);
 
-  const pick = async (picker: () => Promise<string | null>) => {
+  const pick = async (source: "camera" | "library") => {
     setPicking(true);
     try {
-      const uri = await picker();
-      if (uri) {
-        onChange(uri);
+      const picked = await pickImage(source);
+      if (picked) {
+        onChange(picked.uri, picked.takenOn);
       }
     } finally {
       setPicking(false);
@@ -32,7 +34,7 @@ export function ImagePickerField({ value, onChange }: ImagePickerFieldProps) {
   return (
     <View style={styles.container}>
       {value ? (
-        <Image source={{ uri: value }} style={styles.preview} resizeMode="cover" />
+        <ViewableImage uri={value} style={styles.preview} iconSize={28} />
       ) : (
         <View style={[styles.preview, styles.placeholder]}>
           <Ionicons name="image-outline" size={28} color={colors.faint} />
@@ -44,13 +46,13 @@ export function ImagePickerField({ value, onChange }: ImagePickerFieldProps) {
           icon="camera"
           label="撮影"
           disabled={picking}
-          onPress={() => pick(pickImageFromCamera)}
+          onPress={() => pick("camera")}
         />
         <ActionButton
           icon="images"
           label="ギャラリー"
           disabled={picking}
-          onPress={() => pick(pickImageFromLibrary)}
+          onPress={() => pick("library")}
         />
         {!!value && (
           <ActionButton

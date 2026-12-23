@@ -1,11 +1,13 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import * as Clipboard from "expo-clipboard";
 import { Stack, router, useLocalSearchParams } from "expo-router";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
   KeyboardAvoidingView,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -14,36 +16,76 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { localSqliteRepository } from "@/data/sqlite";
-import type { Restaurant, SourceType, Tag } from "@/domain/models";
+import { DraftConflictError, hasDraftContent } from "@/domain/draft";
+import type { Draft, Restaurant, SourceType } from "@/domain/models";
+import {
+  autoFillFromOcr,
+  clearOcrFilled,
+  type OcrField,
+  type OcrFieldValues,
+} from "@/domain/ocrAssist";
 import { PRICE_RANGE_OPTIONS } from "@/domain/priceRange";
+import {
+  draftInputFromForm,
+  emptyFormValues,
+  formValuesFromDraft,
+  formValuesFromRestaurant,
+  isFormDirty,
+  type RestaurantFormValues,
+} from "@/domain/restaurantForm";
+import { parseSharedText } from "@/domain/sharedTextParse";
+import { extractUrls, tryNormalizeUrl } from "@/domain/urlNormalize";
 import { promptNotificationPermissionAfterSave } from "@/services/notifications/runtime";
-import { ValidationError, saveManual, updateManual } from "@/services/saveService";
+import { useImageOcr } from "@/services/ocr/useImageOcr";
+import {
+  findDuplicateCandidates,
+  saveRestaurantForm,
+  type DuplicateCandidate,
+} from "@/services/registration/registration";
+import { ValidationError } from "@/services/saveService";
+import { refreshRestaurantQueries } from "@/state/restaurantQueries";
+import { useFormLabels } from "@/state/useFormLabels";
+import { usePreferences } from "@/state/usePreferences";
+import { useSingleMutation } from "@/state/useSingleMutation";
 import { refreshVisitQueries } from "@/state/visitQueries";
+import { AppendConfirm } from "@/ui/AppendConfirm";
 import { Button } from "@/ui/Button";
+import { DuplicateSheet } from "@/ui/DuplicateSheet";
 import { ImagePickerField } from "@/ui/ImagePickerField";
 import { ListMembershipChips } from "@/ui/ListMembershipChips";
+import { OcrPanel } from "@/ui/OcrPanel";
+import { showDraftSavedToast, showRegisteredToast } from "@/ui/registrationActions";
 import { StarRating } from "@/ui/StarRating";
 import { TagChip } from "@/ui/TagChip";
 import { TagSelector, type CreateTagDraft } from "@/ui/TagSelector";
+import { showToast } from "@/ui/Toast";
 import { RestaurantStatusToggles } from "@/ui/RestaurantStatusToggles";
 import { colors, radii, themedStyles } from "@/ui/theme";
+import { UrlFields } from "@/ui/UrlFields";
+import { useDiscardGuard } from "@/ui/useDiscardGuard";
 import { useListContext } from "@/ui/useListContext";
 
 /**
  * 手動登録/編集の共通フォーム (docs/specs/home-and-decision-ux.md #手動登録編集フォーム)。
- * 保存タブの「＋」、保存完了画面の「詳細を追加する」、店舗詳細の「編集」から共通で開く。
- * 店名のみ必須、他は任意(docs/specs/save-flow.md)。idクエリがあれば編集、無ければ新規登録。
+ * 店名のみ必須、他は任意(docs/specs/save-flow.md)。
+ *
+ * - id: 編集。無ければ新規登録
+ * - draftId: 「あとで整理」からの登録。確定すると店舗の作成と同時に下書きが消える
+ * - ocr=1: 開いたときに画像の文字を読み取る。撮影・画像選択からの新規でも読み取る
  */
 
 const SCENE_TAG_ORDER = ["商談", "デート", "友人", "家族", "記念日", "宴会", "一人で"];
 
 export default function RestaurantFormScreen() {
-  const { id, thumbnailUrl, sourceType } = useLocalSearchParams<{
+  const { id, draftId, thumbnailUrl, sourceType, ocr } = useLocalSearchParams<{
     id?: string;
+    draftId?: string;
     thumbnailUrl?: string;
     sourceType?: string;
+    ocr?: string;
   }>();
 
   // 店舗詳細・プレビューと同じキーで持つ(詳細でのワンタップ変更が同じキャッシュに入る)。
@@ -55,223 +97,359 @@ export default function RestaurantFormScreen() {
     enabled: !!id,
     refetchOnMount: "always",
   });
+  const draftQuery = useQuery({
+    queryKey: ["drafts", draftId],
+    queryFn: () => localSqliteRepository.drafts.findById(draftId as string),
+    enabled: !!draftId,
+    refetchOnMount: "always",
+  });
+  const labels = useFormLabels();
+  const { activeList, isLoading: listsLoading } = useListContext();
 
-  if (id && !existingQuery.isFetchedAfterMount) {
+  // 初期値は開いたときの1回だけ作る。開いている間の再取得で入力を巻き戻さない。
+  const [initial, setInitial] = useState<FormInitial | null>(null);
+  const failed = existingQuery.isError || draftQuery.isError;
+  const ready =
+    !failed &&
+    (!id || existingQuery.isFetchedAfterMount) &&
+    (!draftId || (draftQuery.isFetchedAfterMount && labels.isReady && !listsLoading));
+  if (!initial && ready && !(id && !existingQuery.data) && !(draftId && !draftQuery.data)) {
+    if (existingQuery.data) {
+      setInitial({ values: formValuesFromRestaurant(existingQuery.data), missingLabels: [] });
+    } else if (draftQuery.data) {
+      setInitial({
+        ...formValuesFromDraft(draftQuery.data, labels, activeList?.id ?? null),
+        draft: draftQuery.data,
+      });
+    } else {
+      setInitial({ values: emptyFormValues({ imageUri: thumbnailUrl }), missingLabels: [] });
+    }
+  }
+
+  if (initial) {
+    return (
+      <RestaurantFormBody
+        id={id}
+        initial={initial}
+        sourceType={sourceType === "screenshot" ? "screenshot" : undefined}
+        autoOcr={ocr === "1" || (!id && !draftId && !!thumbnailUrl)}
+      />
+    );
+  }
+  if (failed) {
     return (
       <View style={styles.loading}>
-        <ActivityIndicator />
+        <Text style={styles.hint}>読み込めませんでした。</Text>
+        <Button
+          label="再試行"
+          variant="secondary"
+          onPress={() => {
+            if (id) void existingQuery.refetch();
+            if (draftId) void draftQuery.refetch();
+          }}
+        />
       </View>
     );
   }
-
-  // idありでexistingが見つからない(削除済み等)場合も新規入力として続行する。
+  if (ready) {
+    return (
+      <View style={styles.loading}>
+        <Text style={styles.hint}>
+          {draftId
+            ? "この下書きはすでに登録または削除されています。"
+            : "お店が見つかりませんでした。"}
+        </Text>
+        <Button label="閉じる" variant="secondary" onPress={() => router.back()} />
+      </View>
+    );
+  }
   return (
-    <RestaurantFormBody
-      id={id}
-      initial={existingQuery.data ?? null}
-      draftThumbnailUrl={thumbnailUrl}
-      draftSourceType={sourceType === "screenshot" ? "screenshot" : undefined}
-    />
+    <View style={styles.loading}>
+      <ActivityIndicator />
+    </View>
   );
+}
+
+interface FormInitial {
+  values: RestaurantFormValues;
+  draft?: Draft;
+  missingLabels: string[];
 }
 
 function RestaurantFormBody({
   id,
   initial,
-  draftThumbnailUrl,
-  draftSourceType,
+  sourceType,
+  autoOcr,
 }: {
   id?: string;
-  initial: Restaurant | null;
-  draftThumbnailUrl?: string;
-  draftSourceType?: SourceType;
+  initial: FormInitial;
+  sourceType?: SourceType;
+  autoOcr: boolean;
 }) {
   const queryClient = useQueryClient();
+  const insets = useSafeAreaInsets();
+  const scrollRef = useRef<ScrollView>(null);
+  const nameRef = useRef<TextInput>(null);
+  const addressRef = useRef<TextInput>(null);
+  const urlRef = useRef<TextInput>(null);
 
-  const [name, setName] = useState(initial?.name ?? "");
-  const [address, setAddress] = useState(initial?.address ?? "");
-  // URL欄(複数可)。表示上は1つのリストで、保存時に空欄を除いて先頭がsourceUrlになる。
-  const [urls, setUrls] = useState<string[]>(() => {
-    const existing = [initial?.sourceUrl, ...(initial?.extraUrls ?? [])].filter(
-      (url): url is string => !!url,
-    );
-    return existing.length > 0 ? existing : [""];
-  });
-  const [thumbnailUrl, setThumbnailUrl] = useState<string | undefined>(
-    initial?.thumbnailUrl ?? draftThumbnailUrl,
+  const [values, setValues] = useState(initial.values);
+  // 比較の基準。画像を選んで開いた新規では、その画像も「入力済み」として扱う。
+  const [baseline, setBaseline] = useState(() =>
+    id || initial.draft ? initial.values : emptyFormValues(),
   );
-  const [desireLevel, setDesireLevel] = useState(initial?.desireLevel ?? 3);
-  const [personalRating, setPersonalRating] = useState(initial?.personalRating ?? 0);
-  const [hallOfFame, setHallOfFame] = useState(initial?.hallOfFame ?? false);
-  const [visited, setVisited] = useState(initial?.visited ?? false);
-  const [favorite, setFavorite] = useState(initial?.favorite ?? false);
-  const [memo, setMemo] = useState(initial?.memo ?? "");
-  const [selectedGenreIds, setSelectedGenreIds] = useState(
-    () => initial?.genres.map((g) => g.id) ?? [],
-  );
-  const [selectedAreaIds, setSelectedAreaIds] = useState(
-    () => initial?.areas.map((a) => a.id) ?? [],
-  );
-  const [priceRange, setPriceRange] = useState(initial?.priceRange ?? "");
-  const [selectedSceneTagIds, setSelectedSceneTagIds] = useState(
-    () => initial?.tags.filter((tag) => tag.category === "situation").map((tag) => tag.id) ?? [],
-  );
-  const [selectedTagIds, setSelectedTagIds] = useState(
-    () => initial?.tags.filter((tag) => tag.category !== "situation").map((tag) => tag.id) ?? [],
-  );
+  const draft = initial.draft;
+  // 「保存して次を登録」で入力欄を作り直すための番号。
+  const [round, setRound] = useState(0);
+  const set = (patch: Partial<RestaurantFormValues>) =>
+    setValues((current) => ({ ...current, ...patch }));
+  const toggle = (key: "genreIds" | "areaIds" | "tagIds", labelId: string) =>
+    setValues((current) => ({
+      ...current,
+      [key]: current[key].includes(labelId)
+        ? current[key].filter((item) => item !== labelId)
+        : [...current[key], labelId],
+    }));
 
+  const labels = useFormLabels();
+  const recentTagIds = usePreferences()?.recentTagIds;
   // 所属リスト(docs/specs/lists.md #新規保存時)。null = まだ触っていない。新規は、いま選んでいる
   // リストを初期チェックにする(読み込みが後から来ても反映されるよう、触るまでは導出値で持つ)。
   const { lists, activeList, isPro } = useListContext();
-  const [touchedListIds, setTouchedListIds] = useState<string[] | null>(
-    initial ? initial.lists.map((list) => list.id) : null,
-  );
-  const selectedListIds = touchedListIds ?? (activeList ? [activeList.id] : []);
+  const selectedListIds = values.listIds ?? (activeList ? [activeList.id] : []);
 
-  const { data: tags } = useQuery({
-    queryKey: ["tags"],
-    queryFn: () => localSqliteRepository.tags.listTags(),
-  });
-  const sceneTags = (tags ?? [])
+  const sceneTags = labels.tags
     .filter((tag) => tag.category === "situation")
     .sort((a, b) => sceneOrder(a.name) - sceneOrder(b.name));
-  const generalTags = (tags ?? [])
-    .filter((tag) => tag.category !== "situation")
-    .sort((a, b) => a.name.localeCompare(b.name, "ja"));
+  const generalTags = labels.tags.filter((tag) => tag.category !== "situation").sort(byName);
 
-  const { data: genres } = useQuery({
-    queryKey: ["genres"],
-    queryFn: () => localSqliteRepository.genres.listGenres(),
-  });
-  const { data: areas } = useQuery({
-    queryKey: ["areas"],
-    queryFn: () => localSqliteRepository.areas.listAreas(),
-  });
-  const genreList = (genres ?? []).slice().sort((a, b) => a.name.localeCompare(b.name, "ja"));
-  const areaList = (areas ?? []).slice().sort((a, b) => a.name.localeCompare(b.name, "ja"));
-
-  const createGenreMutation = useMutation({
-    mutationFn: (draft: CreateTagDraft) =>
-      localSqliteRepository.genres.createGenre(draft.name, draft.icon, draft.color),
-    onSuccess: (genre) => {
-      setSelectedGenreIds((current) => uniqueIds([...current, genre.id]));
-      queryClient.invalidateQueries({ queryKey: ["genres"] });
+  // --- 画像の文字認識 (docs/specs/screenshot-ocr.md) ---
+  const [ocrFilled, setOcrFilled] = useState<Partial<OcrFieldValues>>({});
+  const touchedRef = useRef<Set<OcrField>>(new Set());
+  const ocr = useImageOcr(values.imageUri, {
+    auto: autoOcr,
+    onResult: (candidates) => {
+      const result = autoFillFromOcr(values, touchedRef.current, candidates);
+      setOcrFilled((current) => ({ ...current, ...result.filled }));
+      set(result.values);
     },
   });
-
-  const createGenre = async (draft: CreateTagDraft) => {
-    try {
-      return await createGenreMutation.mutateAsync(draft);
-    } catch {
-      Alert.alert("ジャンルを追加できませんでした", "同じ名前のジャンルがないか確認してください。");
-      return null;
-    }
+  const typeOcrField = (field: OcrField, value: string) => {
+    touchedRef.current.add(field);
+    set({ [field]: value });
+  };
+  const changeImage = (imageUri: string | undefined) => {
+    set({ imageUri, ...clearOcrFilled(values, ocrFilled) });
+    setOcrFilled({});
   };
 
-  const createAreaMutation = useMutation({
-    mutationFn: (draft: CreateTagDraft) =>
-      localSqliteRepository.areas.createArea(draft.name, draft.icon, draft.color),
-    onSuccess: (area) => {
-      setSelectedAreaIds((current) => uniqueIds([...current, area.id]));
-      queryClient.invalidateQueries({ queryKey: ["areas"] });
-    },
-  });
+  // --- 保存 ---
+  const draftInput = () =>
+    draftInputFromForm(
+      {
+        ...values,
+        // 触っていないリストは「保存時に選んでいたリスト」としてだけ残す。
+        listIds: values.listIds === baseline.listIds && !draft?.form?.lists ? null : values.listIds,
+      },
+      labels,
+      { sourceType: draft?.sourceType ?? sourceType, listId: draft ? draft.listId : activeList?.id },
+    );
 
-  const createArea = async (draft: CreateTagDraft) => {
-    try {
-      return await createAreaMutation.mutateAsync(draft);
-    } catch {
-      Alert.alert("エリアを追加できませんでした", "同じ名前のエリアがないか確認してください。");
-      return null;
-    }
-  };
-
-  const createTagMutation = useMutation({
-    mutationFn: (draft: CreateTagDraft) =>
-      localSqliteRepository.tags.createTag(draft.name, "custom", draft.icon, draft.color),
-    onSuccess: (tag) => {
-      setSelectedTagIds((current) => uniqueIds([...current, tag.id]));
-      queryClient.invalidateQueries({ queryKey: ["tags"] });
-    },
-  });
-
-  const createTag = async (draft: CreateTagDraft): Promise<Tag | null> => {
-    try {
-      return await createTagMutation.mutateAsync(draft);
-    } catch {
-      Alert.alert("タグを追加できませんでした", "同じ名前のタグがないか確認してください。");
-      return null;
-    }
-  };
-
-  const mutation = useMutation({
-    mutationFn: async () => {
-      const input = {
-        name,
-        sourceUrls: urls,
-        sourceType: draftSourceType,
-        thumbnailUrl,
-        desireLevel,
-        favorite,
-        personalRating,
-        hallOfFame,
-        visited,
-        address,
-        priceRange,
-        memo,
-      };
-      // 本体・タグ・ジャンル・エリアの書き込みは十数ステートメントに分かれる。
-      // ユーザーから見て1回の「保存」なので1コミットにまとめる(途中失敗時も半端に残さない)。
-      return localSqliteRepository.transaction(async () => {
-        const saved = id
-          ? await updateManual(localSqliteRepository.restaurants, id, input)
-          : await saveManual(localSqliteRepository.restaurants, input);
-        await localSqliteRepository.tags.setRestaurantTags(
-          saved.id,
-          uniqueIds([...selectedSceneTagIds, ...selectedTagIds]),
-        );
-        await localSqliteRepository.genres.setRestaurantGenres(saved.id, selectedGenreIds);
-        await localSqliteRepository.areas.setRestaurantAreas(saved.id, selectedAreaIds);
-        // 新規はいま選んでいるリストへ自動で入れる(外していれば入れない)。
-        // 編集で所属を書き換えるのは Pro のときだけ(Pro でなくなっても既存の所属は保つ)。
-        if (!id || isPro) {
-          await localSqliteRepository.lists.setRestaurantLists(saved.id, selectedListIds);
-        }
-        return localSqliteRepository.restaurants.findById(saved.id);
+  const saveDraftMutation = useSingleMutation<Draft>({
+    lockAfterSuccess: true,
+    mutationFn: () =>
+      draft
+        ? localSqliteRepository.drafts.update(draft.id, draftInput(), draft.updatedAt)
+        : localSqliteRepository.drafts.create(draftInput()),
+    onSuccess: (saved) => {
+      ocr.cancel();
+      refreshRestaurantQueries(queryClient);
+      leave(() => {
+        router.back();
+        showDraftSavedToast(queryClient, saved, { created: !draft });
       });
     },
-    onSuccess: (restaurant) => {
-      queryClient.invalidateQueries({ queryKey: ["restaurants"] });
-      queryClient.invalidateQueries({ queryKey: ["tags"] });
-      queryClient.invalidateQueries({ queryKey: ["genres"] });
-      queryClient.invalidateQueries({ queryKey: ["areas"] });
-      queryClient.invalidateQueries({ queryKey: ["lists"] });
-      // 閲覧履歴の行も店名・状態を表示するため取り直す。
-      queryClient.invalidateQueries({ queryKey: ["viewHistory"] });
-      router.back();
-      if (!id) {
-        // 新規保存できた後にだけ、文脈付きで通知許可を尋ねる(docs/specs/resurfacing.md)。
-        void promptNotificationPermissionAfterSave();
-      }
-    },
-    onError: (error) => {
-      if (error instanceof ValidationError) {
-        Alert.alert("入力エラー", error.message);
-        return;
-      }
-      Alert.alert("保存に失敗しました", "しばらくしてからもう一度お試しください。");
-    },
+    onError: (error) => showSaveError(error),
   });
 
-  const deleteMutation = useMutation({
+  const dirty = isFormDirty(values, baseline);
+  const leave = useDiscardGuard({
+    dirty,
+    onSaveDraft:
+      !id && hasDraftContent(draftInput()) ? () => saveDraftMutation.mutate() : undefined,
+  });
+
+  const [duplicates, setDuplicates] = useState<{
+    candidates: DuplicateCandidate[];
+    next: boolean;
+  } | null>(null);
+  const [appendTarget, setAppendTarget] = useState<Restaurant | null>(null);
+
+  type SaveResult = { duplicates: DuplicateCandidate[] } | { restaurant: Restaurant };
+  const saveMutation = useSingleMutation<SaveResult, { next: boolean; skipCheck?: boolean }>({
+    lockAfterSuccess: true,
+    mutationFn: async ({ skipCheck }) => {
+      if (!id && !skipCheck && values.name.trim()) {
+        const found = await findDuplicateCandidates(localSqliteRepository, values);
+        if (found.length > 0) return { duplicates: found };
+      }
+      // 編集で所属を書き換えるのは Pro のときだけ(Pro でなくなっても既存の所属は保つ)。
+      // 新規で Pro でないときは、いま選んでいるリストへの自動追加だけを行う。
+      const listIds = isPro
+        ? selectedListIds
+        : id
+          ? undefined
+          : selectedListIds.filter((listId) => listId === activeList?.id);
+      return {
+        restaurant: await saveRestaurantForm(localSqliteRepository, {
+          id,
+          values,
+          listIds,
+          sourceType: draft?.sourceType ?? sourceType,
+          draft,
+        }),
+      };
+    },
+    onSuccess: (result, { next }) => {
+      if ("duplicates" in result) {
+        saveMutation.unlock();
+        setDuplicates({ candidates: result.duplicates, next });
+        return;
+      }
+      ocr.cancel();
+      refreshRestaurantQueries(queryClient);
+      const receipt = { restaurant: result.restaurant, draft };
+      if (next) {
+        startNext();
+        showRegisteredToast(queryClient, receipt, "保存しました。続けて登録できます");
+        return;
+      }
+      leave(() => {
+        router.back();
+        if (id) {
+          showToast("変更を保存しました");
+          return;
+        }
+        showRegisteredToast(queryClient, receipt);
+        // 新規保存できた後にだけ、文脈付きで通知許可を尋ねる(docs/specs/resurfacing.md)。
+        void promptNotificationPermissionAfterSave();
+      });
+    },
+    onError: (error) => showSaveError(error),
+  });
+
+  const showSaveError = (error: Error) => {
+    if (error instanceof ValidationError) {
+      Alert.alert("入力エラー", error.message);
+      return;
+    }
+    Alert.alert(
+      "保存に失敗しました",
+      error instanceof DraftConflictError
+        ? error.message
+        : "入力した内容は残っています。しばらくしてからもう一度お試しください。",
+    );
+  };
+
+  /** 続けて登録する(A6)。いまのリスト以外は既定値に戻す。 */
+  const startNext = () => {
+    const empty = emptyFormValues();
+    setValues(empty);
+    setBaseline(empty);
+    setOcrFilled({});
+    touchedRef.current = new Set();
+    setRound((current) => current + 1);
+    saveMutation.unlock();
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
+    nameRef.current?.focus();
+  };
+
+  const submit = (next = false) => {
+    // 店名が分からないまま行き止まりにせず、あとで整理に残せることを伝える。
+    if (!id && !values.name.trim() && hasDraftContent(draftInput())) {
+      Alert.alert(
+        "店名がまだ入力されていません",
+        "店名が分からないときは、あとで整理に保存できます。",
+        [
+          { text: "入力に戻る", style: "cancel", onPress: () => nameRef.current?.focus() },
+          { text: "あとで整理に保存", onPress: () => saveDraftMutation.mutate() },
+        ],
+      );
+      return;
+    }
+    saveMutation.mutate({ next });
+  };
+
+  const paste = async () => {
+    const text = (await Clipboard.getStringAsync().catch(() => "")).trim();
+    if (!text) {
+      Alert.alert("貼り付けられる文字がありません", "お店の情報をコピーしてからお試しください。");
+      return;
+    }
+    const parsed = parseSharedText(text);
+    // 長い1行目は投稿文のことが多い。店名にはせず、メモに残す。
+    const name = parsed.name && parsed.name.length <= 40 ? parsed.name : undefined;
+    setValues((current) => {
+      const known = new Set(current.urls.map((url) => tryNormalizeUrl(url)));
+      const added = extractUrls(text).filter((url) => !known.has(tryNormalizeUrl(url)));
+      const urls = [...current.urls.filter((url) => url.trim()), ...added];
+      return {
+        ...current,
+        name: current.name || (name ?? ""),
+        address: current.address || (parsed.address ?? ""),
+        phone: current.phone || (parsed.phone ?? ""),
+        urls: urls.length > 0 ? urls : [""],
+        memo: current.memo || (name ? "" : (parsed.name ?? "")),
+      };
+    });
+    touchedRef.current = new Set(["name", "address"]);
+  };
+
+  // --- ラベルの作成 ---
+  const createLabel = <T extends { id: string }>(
+    key: "genreIds" | "areaIds" | "tagIds",
+    label: string,
+    create: (draftLabel: CreateTagDraft) => Promise<T>,
+  ) =>
+    async (draftLabel: CreateTagDraft): Promise<T | null> => {
+      setCreating(true);
+      try {
+        const created = await create(draftLabel);
+        setValues((current) => ({
+          ...current,
+          [key]: [...new Set([...current[key], created.id])],
+        }));
+        refreshRestaurantQueries(queryClient);
+        return created;
+      } catch {
+        Alert.alert(`${label}を追加できませんでした`, `同じ名前の${label}がないか確認してください。`);
+        return null;
+      } finally {
+        setCreating(false);
+      }
+    };
+  const [creating, setCreating] = useState(false);
+  const createGenre = createLabel("genreIds", "ジャンル", (item) =>
+    localSqliteRepository.genres.createGenre(item.name, item.icon, item.color),
+  );
+  const createArea = createLabel("areaIds", "エリア", (item) =>
+    localSqliteRepository.areas.createArea(item.name, item.icon, item.color),
+  );
+  const createTag = createLabel("tagIds", "タグ", (item) =>
+    localSqliteRepository.tags.createTag(item.name, "custom", item.icon, item.color),
+  );
+
+  const deleteMutation = useSingleMutation({
+    lockAfterSuccess: true,
     mutationFn: () => localSqliteRepository.restaurants.delete(id!),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["restaurants"] });
+      refreshRestaurantQueries(queryClient);
       // 店舗削除は訪問記録もカスケードで消えるため、記録タブのページングを取り直す。
       refreshVisitQueries(queryClient);
       queryClient.invalidateQueries({ queryKey: ["pendingRecordPrompt"] });
       // フォーム(モーダル)と背後の店舗詳細をまとめて畳み、一覧まで戻る。
-      router.dismissAll();
+      leave(() => router.dismissAll());
     },
     onError: () => {
       Alert.alert("削除に失敗しました", "しばらくしてからもう一度お試しください。");
@@ -281,7 +459,7 @@ function RestaurantFormBody({
   const confirmDelete = () =>
     Alert.alert(
       "お店を削除",
-      `「${initial?.name ?? name}」を削除しますか？\n訪問記録も一緒に削除され、元に戻せません。`,
+      `「${initial.values.name}」を削除しますか？\n訪問記録も一緒に削除され、元に戻せません。`,
       [
         { text: "キャンセル", style: "cancel" },
         { text: "削除", style: "destructive", onPress: () => deleteMutation.mutate() },
@@ -289,51 +467,87 @@ function RestaurantFormBody({
     );
 
   const saving =
-    mutation.isPending ||
-    createTagMutation.isPending ||
-    createGenreMutation.isPending ||
-    createAreaMutation.isPending;
+    saveMutation.isPending || saveDraftMutation.isPending || deleteMutation.isPending || creating;
 
   return (
     <KeyboardAvoidingView
       style={styles.flex}
       behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
-      {/* フォームが長くなったため、スクロール位置に関わらず保存できるヘッダボタンを置く。 */}
+      {/* フォームが長いため、スクロール位置に関わらず保存できるヘッダボタンを置く。 */}
       <Stack.Screen
         options={{
           title: id ? "お店を編集" : "お店を登録",
           headerRight: () => (
             <Pressable
-              onPress={() => mutation.mutate()}
+              onPress={() => submit()}
               disabled={saving}
               hitSlop={8}
               style={[styles.headerSave, saving && styles.headerSaveDisabled]}
+              accessibilityRole="button"
             >
               <Text style={styles.headerSaveLabel}>保存</Text>
             </Pressable>
           ),
         }}
       />
-      <ScrollView contentContainerStyle={styles.container}>
-        <Text style={styles.title}>{id ? "お店を編集" : "お店を登録"}</Text>
+      <ScrollView
+        key={round}
+        ref={scrollRef}
+        contentContainerStyle={[styles.container, { paddingBottom: insets.bottom + 24 }]}
+        keyboardShouldPersistTaps="handled"
+      >
+        {draft && (
+          <Text style={styles.hint}>
+            保存すると「あとで整理」から消え、お店として登録されます。
+            {draft.listName && !values.listIds?.length
+              ? `\n「${draft.listName}」は選択中のリストではないため、自動では追加しません。`
+              : ""}
+          </Text>
+        )}
+        {initial.missingLabels.length > 0 && round === 0 && (
+          <Text style={styles.notice}>
+            削除された項目を外しました：{initial.missingLabels.join("、")}
+          </Text>
+        )}
+        {!id && !draft && (
+          <Pressable style={styles.paste} onPress={paste} accessibilityRole="button">
+            <Ionicons name="clipboard-outline" size={18} color={colors.primary} />
+            <Text style={styles.pasteLabel}>コピーしたお店の情報を貼り付け</Text>
+          </Pressable>
+        )}
 
         <View style={styles.field}>
           <Text style={styles.label}>
             写真 <Text style={styles.optional}>任意</Text>
           </Text>
-          <ImagePickerField value={thumbnailUrl} onChange={setThumbnailUrl} />
+          <ImagePickerField value={values.imageUri} onChange={changeImage} />
+          {!!values.imageUri && (
+            <OcrPanel
+              state={ocr.state}
+              filled={ocrFilled}
+              current={values}
+              onStart={ocr.start}
+              onPick={typeOcrField}
+            />
+          )}
         </View>
 
         <View style={styles.field}>
           <Text style={styles.label}>店名</Text>
           <TextInput
+            ref={nameRef}
             style={styles.input}
-            value={name}
-            onChangeText={setName}
+            value={values.name}
+            onChangeText={(name) => typeOcrField("name", name)}
             placeholder="例: 大衆酒場 ことぶき"
             placeholderTextColor={colors.faint}
-            autoFocus={!id}
+            accessibilityLabel="店名"
+            // 画像を見ながら始める登録では、キーボードで画像と候補を隠さない。
+            autoFocus={!id && !draft && !values.imageUri}
+            returnKeyType="next"
+            submitBehavior="submit"
+            onSubmitEditing={() => addressRef.current?.focus()}
           />
         </View>
 
@@ -342,11 +556,16 @@ function RestaurantFormBody({
             住所 <Text style={styles.optional}>任意</Text>
           </Text>
           <TextInput
+            ref={addressRef}
             style={styles.input}
-            value={address}
-            onChangeText={setAddress}
+            value={values.address}
+            onChangeText={(address) => typeOcrField("address", address)}
             placeholder="例: 東京都新宿区西新宿1-2-3"
             placeholderTextColor={colors.faint}
+            accessibilityLabel="住所"
+            returnKeyType="next"
+            submitBehavior="submit"
+            onSubmitEditing={() => urlRef.current?.focus()}
           />
         </View>
 
@@ -354,61 +573,48 @@ function RestaurantFormBody({
           <Text style={styles.label}>
             URL <Text style={styles.optional}>任意・複数登録可。空欄は保存時に除きます</Text>
           </Text>
-          {urls.map((url, index) => (
-            <View key={index} style={styles.urlRow}>
-              <TextInput
-                style={[styles.input, styles.urlInput]}
-                value={url}
-                onChangeText={(text) =>
-                  setUrls((current) => current.map((item, i) => (i === index ? text : item)))
-                }
-                placeholder="https://… 共有元のリンク"
-                placeholderTextColor={colors.faint}
-                autoCapitalize="none"
-                autoCorrect={false}
-                keyboardType="url"
-              />
-              {urls.length > 1 && (
-                <Pressable
-                  onPress={() => setUrls((current) => current.filter((_, i) => i !== index))}
-                  hitSlop={8}
-                  style={styles.urlRemove}
-                >
-                  <Ionicons name="close-circle-outline" size={22} color={colors.faint} />
-                </Pressable>
-              )}
-            </View>
-          ))}
-          <Pressable
-            onPress={() => setUrls((current) => [...current, ""])}
-            hitSlop={8}
-            style={styles.urlAdd}
-          >
-            <Ionicons name="add-circle-outline" size={18} color={colors.primary} />
-            <Text style={styles.urlAddLabel}>URLを追加</Text>
-          </Pressable>
+          <UrlFields ref={urlRef} urls={values.urls} onChange={(urls) => set({ urls })} />
+        </View>
+
+        <View style={styles.field}>
+          <Text style={styles.label}>
+            電話番号 <Text style={styles.optional}>任意</Text>
+          </Text>
+          <TextInput
+            style={styles.input}
+            value={values.phone}
+            onChangeText={(phone) => set({ phone })}
+            placeholder="例: 03-1234-5678"
+            placeholderTextColor={colors.faint}
+            accessibilityLabel="電話番号"
+            keyboardType="phone-pad"
+          />
         </View>
 
         <View style={styles.field}>
           <Text style={styles.label}>行きたい度</Text>
-          <StarRating value={desireLevel} onChange={setDesireLevel} symbol="walk" />
+          <StarRating
+            value={values.desireLevel}
+            onChange={(desireLevel) => set({ desireLevel })}
+            symbol="walk"
+          />
         </View>
 
         <View style={styles.field}>
           <Text style={styles.label}>
             個人的評価 <Text style={styles.optional}>自分にとっての総合点。同じ星をタップで解除</Text>
           </Text>
-          <StarRating value={personalRating} onChange={setPersonalRating} allowClear />
+          <StarRating
+            value={values.personalRating}
+            onChange={(personalRating) => set({ personalRating })}
+            allowClear
+          />
         </View>
 
         <View style={styles.field}>
           <RestaurantStatusToggles
-            value={{ hallOfFame, favorite, visited }}
-            onToggle={(key) => {
-              if (key === "hallOfFame") setHallOfFame((current) => !current);
-              if (key === "favorite") setFavorite((current) => !current);
-              if (key === "visited") setVisited((current) => !current);
-            }}
+            value={values}
+            onToggle={(key) => setValues((current) => ({ ...current, [key]: !current[key] }))}
           />
         </View>
 
@@ -417,15 +623,12 @@ function RestaurantFormBody({
             ジャンル <Text style={styles.optional}>任意・複数選択可</Text>
           </Text>
           <TagSelector
-            tags={genreList}
-            selectedIds={selectedGenreIds}
-            onToggle={(id) =>
-              setSelectedGenreIds((current) =>
-                current.includes(id) ? current.filter((x) => x !== id) : [...current, id],
-              )
-            }
+            tags={labels.genres.slice().sort(byName)}
+            selectedIds={values.genreIds}
+            onToggle={(labelId) => toggle("genreIds", labelId)}
             onCreate={createGenre}
-            creating={createGenreMutation.isPending}
+            creating={creating}
+            placeholder="ジャンルを検索、なければ新規作成"
           />
         </View>
 
@@ -434,15 +637,12 @@ function RestaurantFormBody({
             エリア <Text style={styles.optional}>任意・複数選択可</Text>
           </Text>
           <TagSelector
-            tags={areaList}
-            selectedIds={selectedAreaIds}
-            onToggle={(id) =>
-              setSelectedAreaIds((current) =>
-                current.includes(id) ? current.filter((x) => x !== id) : [...current, id],
-              )
-            }
+            tags={labels.areas.slice().sort(byName)}
+            selectedIds={values.areaIds}
+            onToggle={(labelId) => toggle("areaIds", labelId)}
             onCreate={createArea}
-            creating={createAreaMutation.isPending}
+            creating={creating}
+            placeholder="エリアを検索、なければ新規作成"
           />
         </View>
 
@@ -452,11 +652,11 @@ function RestaurantFormBody({
           </Text>
           <View style={styles.chips}>
             {PRICE_RANGE_OPTIONS.map((option) => {
-              const selected = priceRange === option.value;
+              const selected = values.priceRange === option.value;
               return (
                 <Pressable
                   key={option.value}
-                  onPress={() => setPriceRange(selected ? "" : option.value)}
+                  onPress={() => set({ priceRange: selected ? "" : option.value })}
                   style={[styles.chip, selected && styles.chipOn]}
                 >
                   <Text style={[styles.chipLabel, selected && styles.chipLabelOn]}>
@@ -478,14 +678,8 @@ function RestaurantFormBody({
                 <TagChip
                   key={tag.id}
                   tag={tag}
-                  selected={selectedSceneTagIds.includes(tag.id)}
-                  onPress={() =>
-                    setSelectedSceneTagIds((current) =>
-                      current.includes(tag.id)
-                        ? current.filter((tagId) => tagId !== tag.id)
-                        : [...current, tag.id],
-                    )
-                  }
+                  selected={values.tagIds.includes(tag.id)}
+                  onPress={() => toggle("tagIds", tag.id)}
                 />
               ))}
             </View>
@@ -498,10 +692,11 @@ function RestaurantFormBody({
           </Text>
           <TextInput
             style={[styles.input, styles.memo]}
-            value={memo}
-            onChangeText={setMemo}
+            value={values.memo}
+            onChangeText={(memo) => set({ memo })}
             placeholder="おすすめメニュー、誰に教えてもらったかなど"
             placeholderTextColor={colors.faint}
+            accessibilityLabel="メモ"
             multiline
           />
         </View>
@@ -512,16 +707,11 @@ function RestaurantFormBody({
           </Text>
           <TagSelector
             tags={generalTags}
-            selectedIds={selectedTagIds}
-            onToggle={(tagId) =>
-              setSelectedTagIds((current) =>
-                current.includes(tagId)
-                  ? current.filter((existing) => existing !== tagId)
-                  : [...current, tagId],
-              )
-            }
+            selectedIds={values.tagIds}
+            onToggle={(labelId) => toggle("tagIds", labelId)}
             onCreate={createTag}
-            creating={createTagMutation.isPending}
+            creating={creating}
+            recentIds={recentTagIds}
           />
         </View>
 
@@ -535,11 +725,11 @@ function RestaurantFormBody({
               selectedIds={selectedListIds}
               editable={isPro}
               onToggle={(listId) =>
-                setTouchedListIds(
-                  selectedListIds.includes(listId)
+                set({
+                  listIds: selectedListIds.includes(listId)
                     ? selectedListIds.filter((existing) => existing !== listId)
                     : [...selectedListIds, listId],
-                )
+                })
               }
             />
           </View>
@@ -555,15 +745,39 @@ function RestaurantFormBody({
         <Button
           label={id ? "変更を保存" : "このお店を保存"}
           icon="checkmark"
-          onPress={() => mutation.mutate()}
+          onPress={() => submit()}
           disabled={saving}
         />
+        {!id && (
+          <View style={styles.subActions}>
+            {!draft && (
+              <SubAction
+                icon="add-circle-outline"
+                label="保存して次を登録"
+                onPress={() => submit(true)}
+                disabled={saving}
+              />
+            )}
+            <SubAction
+              icon="file-tray-outline"
+              label="あとで整理に保存"
+              onPress={() => {
+                if (!hasDraftContent(draftInput())) {
+                  Alert.alert("まだ何も入力されていません", "メモ・画像・URL・店名のどれかを入れてください。");
+                  return;
+                }
+                saveDraftMutation.mutate();
+              }}
+              disabled={saving}
+            />
+          </View>
+        )}
 
-        {!!id && !!initial && (
+        {!!id && (
           <Pressable
             style={styles.deleteLink}
             onPress={confirmDelete}
-            disabled={deleteMutation.isPending}
+            disabled={saving}
             hitSlop={8}
           >
             <Ionicons name="trash-outline" size={16} color={colors.danger} />
@@ -571,16 +785,91 @@ function RestaurantFormBody({
           </Pressable>
         )}
       </ScrollView>
+
+      {duplicates && (
+        <DuplicateSheet
+          candidates={duplicates.candidates}
+          onAppend={(restaurant) => {
+            setDuplicates(null);
+            setAppendTarget(restaurant);
+          }}
+          onSaveAnyway={() => {
+            const { next } = duplicates;
+            setDuplicates(null);
+            saveMutation.mutate({ next, skipCheck: true });
+          }}
+          onClose={() => setDuplicates(null)}
+        />
+      )}
+      <Modal
+        visible={appendTarget !== null}
+        animationType="slide"
+        onRequestClose={() => setAppendTarget(null)}
+      >
+        <View style={[styles.appendScreen, { paddingTop: insets.top }]}>
+          <View style={styles.appendHeader}>
+            <Text style={styles.appendTitle}>登録済みのお店に追加</Text>
+            <Pressable onPress={() => setAppendTarget(null)} hitSlop={10} accessibilityRole="button">
+              <Text style={styles.pasteLabel}>戻る</Text>
+            </Pressable>
+          </View>
+          {appendTarget && (
+            <AppendConfirm
+              target={appendTarget}
+              source={values}
+              labels={labels}
+              draft={draft}
+              onDone={(restaurant) => {
+                ocr.cancel();
+                setAppendTarget(null);
+                leave(() => {
+                  router.back();
+                  showToast(`「${restaurant.name}」に追加しました`, [
+                    {
+                      label: "開く",
+                      onPress: () =>
+                        router.push({ pathname: "/restaurant/[id]", params: { id: restaurant.id } }),
+                    },
+                  ]);
+                });
+              }}
+            />
+          )}
+        </View>
+      </Modal>
     </KeyboardAvoidingView>
+  );
+}
+
+function SubAction({
+  icon,
+  label,
+  onPress,
+  disabled,
+}: {
+  icon: React.ComponentProps<typeof Ionicons>["name"];
+  label: string;
+  onPress: () => void;
+  disabled: boolean;
+}) {
+  return (
+    <Pressable
+      style={[styles.subAction, disabled && styles.headerSaveDisabled]}
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="button"
+    >
+      <Ionicons name={icon} size={17} color={colors.primary} />
+      <Text style={styles.subActionLabel}>{label}</Text>
+    </Pressable>
   );
 }
 
 const styles = themedStyles((c) =>
   StyleSheet.create({
-    loading: { flex: 1, alignItems: "center", justifyContent: "center" },
+    loading: { flex: 1, alignItems: "center", justifyContent: "center", gap: 16, padding: 20 },
     flex: { flex: 1 },
     container: { padding: 20, gap: 18 },
-    title: { fontSize: 20, fontWeight: "700", color: c.ink },
     field: { gap: 8 },
     label: { fontSize: 14, fontWeight: "600", color: c.body },
     optional: { fontSize: 12, color: c.faint, fontWeight: "400" },
@@ -595,11 +884,6 @@ const styles = themedStyles((c) =>
       backgroundColor: c.surface,
     },
     memo: { minHeight: 88, textAlignVertical: "top" },
-    urlRow: { flexDirection: "row", alignItems: "center", gap: 8 },
-    urlInput: { flex: 1 },
-    urlRemove: { padding: 2 },
-    urlAdd: { flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start" },
-    urlAddLabel: { fontSize: 14, fontWeight: "600", color: c.primary },
     chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
     chip: {
       borderWidth: 1,
@@ -613,6 +897,35 @@ const styles = themedStyles((c) =>
     chipLabel: { fontSize: 13, color: c.body },
     chipLabelOn: { color: c.onPrimary, fontWeight: "600" },
     hint: { fontSize: 12, color: c.faint, lineHeight: 18 },
+    notice: { fontSize: 13, color: c.goldDeep, lineHeight: 19 },
+    paste: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 8,
+      minHeight: 44,
+      borderRadius: radii.sm,
+      backgroundColor: c.primarySoft,
+    },
+    pasteLabel: { fontSize: 14, fontWeight: "700", color: c.primary },
+    subActions: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: 8 },
+    subAction: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      minHeight: 44,
+      paddingHorizontal: 12,
+    },
+    subActionLabel: { fontSize: 14, fontWeight: "700", color: c.primary },
+    appendScreen: { flex: 1, backgroundColor: c.background },
+    appendHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      paddingHorizontal: 20,
+      paddingVertical: 14,
+    },
+    appendTitle: { fontSize: 17, fontWeight: "800", color: c.ink },
     deleteLink: {
       flexDirection: "row",
       alignItems: "center",
@@ -637,6 +950,6 @@ function sceneOrder(name: string): number {
   return index === -1 ? SCENE_TAG_ORDER.length : index;
 }
 
-function uniqueIds(ids: string[]): string[] {
-  return [...new Set(ids)];
+function byName(a: { name: string }, b: { name: string }): number {
+  return a.name.localeCompare(b.name, "ja");
 }

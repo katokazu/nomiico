@@ -29,6 +29,9 @@ interface TagSelectorProps {
   /** 作成に成功したらTagを返す(呼出側で選択に加える)。失敗時はnull。 */
   onCreate: (draft: CreateTagDraft) => Promise<LabelOption | null>;
   creating: boolean;
+  /** 最近使った順のID。未選択の候補をこの順で先に出す (docs/specs/save-and-browse.md A7)。 */
+  recentIds?: string[];
+  placeholder?: string;
 }
 
 /** 未選択タグの同時表示上限。タグが増えても画面を占有しないよう、残りは検索で辿り着く。 */
@@ -39,7 +42,15 @@ const MAX_UNSELECTED_VISIBLE = 10;
  * タグが増えても検索で辿り着ける。検索に一致するタグが無ければその場で
  * アイコン(Ioniconsプリセット)と色を選んで作成できる。選択中のタグは常に表示する。
  */
-export function TagSelector({ tags, selectedIds, onToggle, onCreate, creating }: TagSelectorProps) {
+export function TagSelector({
+  tags,
+  selectedIds,
+  onToggle,
+  onCreate,
+  creating,
+  recentIds,
+  placeholder = "タグを検索、なければ新規作成",
+}: TagSelectorProps) {
   const [query, setQuery] = useState("");
   const [creatorOpen, setCreatorOpen] = useState(false);
   const [icon, setIcon] = useState<TagIconName | undefined>(undefined);
@@ -52,15 +63,19 @@ export function TagSelector({ tags, selectedIds, onToggle, onCreate, creating }:
   // 未選択は最大MAX_UNSELECTED_VISIBLE件まで表示し、あふれた分は件数だけ知らせる。
   const { visibleTags, hiddenCount } = useMemo(() => {
     const selected = tags.filter((tag) => selectedIds.includes(tag.id));
-    const unselectedMatched = tags.filter(
-      (tag) => !selectedIds.includes(tag.id) && (!trimmedQuery || tag.name.includes(trimmedQuery)),
+    const unselectedMatched = sortByRecent(
+      tags.filter(
+        (tag) =>
+          !selectedIds.includes(tag.id) && (!trimmedQuery || tag.name.includes(trimmedQuery)),
+      ),
+      recentIds,
     );
     const limited = unselectedMatched.slice(0, MAX_UNSELECTED_VISIBLE);
     return {
       visibleTags: [...selected, ...limited],
       hiddenCount: unselectedMatched.length - limited.length,
     };
-  }, [tags, selectedIds, trimmedQuery]);
+  }, [tags, selectedIds, trimmedQuery, recentIds]);
 
   const resetCreator = () => {
     setQuery("");
@@ -85,7 +100,7 @@ export function TagSelector({ tags, selectedIds, onToggle, onCreate, creating }:
           setQuery(text);
           setCreatorOpen(false);
         }}
-        placeholder="タグを検索、なければ新規作成"
+        placeholder={placeholder}
         placeholderTextColor={colors.faint}
       />
 
@@ -165,6 +180,15 @@ export function TagSelector({ tags, selectedIds, onToggle, onCreate, creating }:
         </View>
       )}
     </View>
+  );
+}
+
+/** 最近使ったものを先頭へ。それ以外は元の順を保つ。消えたタグのIDは自然に無視される。 */
+export function sortByRecent<T extends { id: string }>(items: T[], recentIds: string[] = []): T[] {
+  const rank = new Map(recentIds.map((id, index) => [id, index]));
+  return [...items].sort(
+    // Infinity 同士の引き算は NaN になるため、件数を「順位なし」の値として使う。
+    (a, b) => (rank.get(a.id) ?? recentIds.length) - (rank.get(b.id) ?? recentIds.length),
   );
 }
 

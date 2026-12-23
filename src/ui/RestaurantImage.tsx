@@ -1,4 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
+import { useState } from "react";
 import { Image, StyleSheet, Text, View, type StyleProp, type ImageStyle } from "react-native";
 
 import { colors, themedStyles } from "@/ui/theme";
@@ -8,22 +9,44 @@ interface RestaurantImageProps {
   style: StyleProp<ImageStyle>;
   iconSize?: number;
   showLabel?: boolean;
+  onError?: () => void;
 }
 
-/** 店舗画像。未保存の場合は同じ枠でNo Imageを表示する。 */
+/**
+ * 店舗・訪問・下書きの画像。未保存なら同じ枠で No Image を、保存したのに読めない
+ * (ファイルが失われた)ときは、それと分かる表示を出す (docs/specs/choice-and-visit.md U5)。
+ */
 export function RestaurantImage({
   uri,
   style,
   iconSize = 24,
   showLabel = true,
+  onError,
 }: RestaurantImageProps) {
-  if (uri) {
-    return <Image source={{ uri }} style={style} />;
+  const [brokenUri, setBrokenUri] = useState<string>();
+  const broken = !!uri && brokenUri === uri;
+  if (uri && !broken) {
+    return (
+      <Image
+        source={{ uri }}
+        style={style}
+        onError={() => {
+          setBrokenUri(uri);
+          onError?.();
+        }}
+      />
+    );
   }
   return (
     <View style={[style, styles.placeholder]}>
-      <Ionicons name="image-outline" size={iconSize} color={colors.faint} />
-      {showLabel && <Text style={styles.label}>No Image</Text>}
+      <Ionicons
+        name={broken ? "alert-circle-outline" : "image-outline"}
+        size={iconSize}
+        color={colors.faint}
+      />
+      {showLabel && (
+        <Text style={styles.label}>{broken ? "画像を表示できません" : "No Image"}</Text>
+      )}
     </View>
   );
 }

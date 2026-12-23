@@ -11,6 +11,7 @@ import { useResurfacingRuntime } from "@/services/notifications/runtime";
 import { NotificationPermissionSheet } from "@/ui/NotificationPermissionSheet";
 import { loadPersistedThemeMode, ThemeProvider } from "@/ui/ThemeContext";
 import { colors } from "@/ui/theme";
+import { ToastHost } from "@/ui/Toast";
 import { useTodayWidgetSync } from "@/widgets/useTodayWidgetSync";
 
 const queryClient = new QueryClient();
@@ -68,6 +69,7 @@ function RootLayoutNav() {
       <ThemeProvider>
         <AppStack />
         <NotificationPermissionSheet />
+        <ToastHost />
       </ThemeProvider>
     </QueryClientProvider>
   );
@@ -92,7 +94,32 @@ function AppStack() {
         <Stack.Screen name="(tabs)" />
         <Stack.Screen
           name="save"
-          options={{ headerShown: true, title: "保存しました", presentation: "modal" }}
+          options={{ headerShown: true, title: "共有から保存", presentation: "modal" }}
+        />
+        <Stack.Screen
+          name="draft-form"
+          options={{ headerShown: true, title: "とりあえず保存", presentation: "modal" }}
+        />
+        <Stack.Screen name="drafts" options={{ headerShown: true, title: "あとで整理" }} />
+        <Stack.Screen
+          name="drafts-organize"
+          options={{ headerShown: true, title: "まとめて整理" }}
+        />
+        <Stack.Screen
+          name="append-to-restaurant"
+          options={{ headerShown: true, title: "登録済みのお店に追加", presentation: "modal" }}
+        />
+        <Stack.Screen
+          name="unorganized"
+          options={{ headerShown: true, title: "未整理のお店" }}
+        />
+        <Stack.Screen
+          name="archived"
+          options={{ headerShown: true, title: "アーカイブしたお店" }}
+        />
+        <Stack.Screen
+          name="merge-restaurant"
+          options={{ headerShown: true, title: "ほかのお店とまとめる" }}
         />
         <Stack.Screen name="settings" options={{ headerShown: true, title: "設定" }} />
         <Stack.Screen name="app-info" options={{ headerShown: true, title: "アプリ情報" }} />
@@ -133,6 +160,10 @@ function AppStack() {
         <Stack.Screen name="decide/gacha" options={{ headerShown: true, title: "ガチャ" }} />
         <Stack.Screen name="decide/swipe" options={{ headerShown: true, title: "スワイプ" }} />
         <Stack.Screen name="decide/together" options={{ headerShown: true, title: "みんなで" }} />
+        <Stack.Screen
+          name="decide/alternatives"
+          options={{ headerShown: true, title: "ほかの候補" }}
+        />
         <Stack.Screen name="decide/result" options={{ headerShown: true, title: "決定" }} />
       </Stack>
   );
