@@ -18,4 +18,7 @@ export function refreshVisitQueries(queryClient: QueryClient): void {
     queryKey: ["visits"],
     predicate: (query) => query.queryKey[1] !== "timeline",
   });
+  // 振り返りと年間振り返りも訪問から集計している。
+  void queryClient.invalidateQueries({ queryKey: ["stats"] });
+  void queryClient.invalidateQueries({ queryKey: ["annualReview"] });
 }

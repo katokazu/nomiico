@@ -6,6 +6,7 @@ import { SqliteGenreRepository } from "./genreRepository";
 import { SqliteImportRepository } from "./importRepository";
 import { SqliteListRepository } from "./listRepository";
 import { getOwnerId, type OwnerIdProvider } from "./ownerId";
+import { SqliteRestaurantMergeRepository } from "./restaurantMergeRepository";
 import { SqliteRestaurantRepository } from "./restaurantRepository";
 import { SqliteSavedSearchRepository } from "./savedSearchRepository";
 import { SqliteSettingsRepository } from "./settingsRepository";
@@ -31,6 +32,7 @@ export function createLocalSqliteRepository(
 
   return {
     restaurants,
+    merges: new SqliteRestaurantMergeRepository(db, ownerId),
     drafts: new SqliteDraftRepository(db, ownerId),
     tags: new SqliteTagRepository(db, ownerId),
     genres: new SqliteGenreRepository(db, ownerId),

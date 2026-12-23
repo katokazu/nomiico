@@ -15,6 +15,7 @@ export function refreshRestaurantQueries(queryClient: QueryClient): void {
     "areas",
     "viewHistory",
     "stats",
+    "annualReview",
     "preferences",
   ]) {
     void queryClient.invalidateQueries({ queryKey: [key] });

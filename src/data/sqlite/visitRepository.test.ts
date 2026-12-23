@@ -299,3 +299,27 @@ describe("SqliteVisitRepository", () => {
     expect(found.map((visit) => visit.id)).toEqual([start.id]);
   });
 });
+
+describe("undoRecordedVisit (V10)", () => {
+  it("CSV から復元した履歴のない回数・最終日・訪問済みを、記録前に戻す", async () => {
+    const db = createTestDb();
+    await seedTestOwner(db);
+    const owner = async () => TEST_OWNER_ID;
+    const restaurants = new SqliteRestaurantRepository(db, owner);
+    const visits = new SqliteVisitRepository(db, owner);
+    const saved = await restaurants.create({ name: "とり吉", sourceType: "manual" });
+    const before = await restaurants.update(saved.id, {
+      visited: true,
+      visitCount: 4,
+      lastVisitedAt: "2024-01-01T03:00:00.000Z",
+    });
+    const visit = await visits.addVisit({ restaurantId: saved.id });
+    await visits.undoRecordedVisit(visit.id, before);
+    expect(await visits.findById(visit.id)).toBeNull();
+    expect(await restaurants.findById(saved.id)).toMatchObject({
+      visited: true,
+      visitCount: 4,
+      lastVisitedAt: "2024-01-01T03:00:00.000Z",
+    });
+  });
+});

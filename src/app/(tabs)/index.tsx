@@ -229,22 +229,23 @@ function RecordPromptBanner() {
 
   const refresh = () => {
     refreshVisitQueries(queryClient);
-    for (const key of ["restaurants", "pendingRecordPrompt", "stats"]) {
+    for (const key of ["restaurants", "pendingRecordPrompt"]) {
       void queryClient.invalidateQueries({ queryKey: [key] });
     }
   };
 
   const recordMutation = useSingleMutation<
-    { visitId: string; created: boolean; wasVisited: boolean },
+    { visitId: string; created: boolean; before: Restaurant },
     { sessionId: string; restaurant: Restaurant }
   >({
     mutationFn: ({ sessionId, restaurant }) =>
       localSqliteRepository.transaction(async () => {
+        const before = await localSqliteRepository.restaurants.findById(restaurant.id);
         const { visit, created } =
           await localSqliteRepository.visits.recordDecidedVisit(sessionId);
-        return { visitId: visit.id, created, wasVisited: restaurant.visited };
+        return { visitId: visit.id, created, before: before ?? restaurant };
       }),
-    onSuccess: ({ visitId, created, wasVisited }, { restaurant }) => {
+    onSuccess: ({ visitId, created, before }, { restaurant }) => {
       refresh();
       const edit = {
         label: "編集",
@@ -259,13 +260,7 @@ function RecordPromptBanner() {
         label: "取り消す",
         onPress: () => {
           localSqliteRepository
-            .transaction(async () => {
-              await localSqliteRepository.visits.deleteVisit(visitId);
-              // 記録なしで「訪問済み」にしていた店は、その印まで外さない。
-              if (wasVisited) {
-                await localSqliteRepository.restaurants.update(restaurant.id, { visited: true });
-              }
-            })
+            .transaction(() => localSqliteRepository.visits.undoRecordedVisit(visitId, before))
             .then(refresh)
             .catch(() => showToast("取り消せませんでした。記録タブから削除できます"));
         },

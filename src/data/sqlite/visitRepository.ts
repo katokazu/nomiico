@@ -5,6 +5,7 @@ import type {
   AddVisitInput,
   DecisionSession,
   RecentVisitsQuery,
+  Restaurant,
   Visit,
   VisitPage,
 } from "@/domain/models";
@@ -191,6 +192,31 @@ export class SqliteVisitRepository implements VisitRepository {
 
     // 削除後の残存記録からrestaurantsの訪問集計を再計算する(addVisitと対になる規約)。
     await this.syncVisitAggregates(ownerId, target.restaurantId);
+  }
+
+  async undoRecordedVisit(
+    id: string,
+    before: Pick<Restaurant, "visited" | "visitCount" | "lastVisitedAt">,
+  ): Promise<void> {
+    const target = await this.findById(id);
+    if (!target) return;
+    await this.deleteVisit(id);
+    // 取り消すまでの間に別の記録が増えていれば、その分は残す。
+    const ownerId = await this.ownerId();
+    const recorded = await this.listByRestaurant(target.restaurantId);
+    const lastVisitedAt = [recorded[0]?.visitedAt, before.lastVisitedAt]
+      .filter((at): at is string => !!at)
+      .sort()
+      .at(-1);
+    await this.db
+      .update(restaurants)
+      .set({
+        visited: before.visited || recorded.length > 0 ? 1 : 0,
+        visitCount: Math.max(before.visitCount, recorded.length),
+        lastVisitedAt: lastVisitedAt ?? null,
+        updatedAt: nowIso(),
+      })
+      .where(and(eq(restaurants.id, target.restaurantId), eq(restaurants.ownerId, ownerId)));
   }
 
   async findBySession(sessionId: string): Promise<Visit | null> {

@@ -241,6 +241,14 @@ export interface VisitRepository {
   updateVisit(id: string, patch: Partial<Visit>): Promise<Visit>;
   /** 記録を削除し、restaurants.visited/visit_count/last_visited_atを残存記録から再計算する。 */
   deleteVisit(id: string): Promise<void>;
+  /**
+   * ワンタップ記録の取り消し。記録を消し、店の訪問回数・最終訪問日・訪問済みを記録前に戻す。
+   * CSV から復元した店は履歴より回数が多いことがあり、deleteVisit の再集計ではその分を失う。
+   */
+  undoRecordedVisit(
+    id: string,
+    before: Pick<Restaurant, "visited" | "visitCount" | "lastVisitedAt">,
+  ): Promise<void>;
   /** その決定から付けた記録。二重に作らず編集へ進むために使う。 */
   findBySession(sessionId: string): Promise<Visit | null>;
   /**
@@ -349,4 +357,22 @@ export interface DecisionRepository {
    */
   decideAlternative(sessionId: string, restaurantId: string): Promise<string>;
   cancel(sessionId: string): Promise<void>;
+}
+
+/** ある店を参照している記録の件数。 */
+export interface MergeReferences {
+  visits: number;
+  decisions: number;
+}
+
+/** 店舗同士の統合で動かす参照 (docs/specs/save-and-browse.md A3)。 */
+export interface RestaurantMergeRepository {
+  getReferences(restaurantId: string): Promise<MergeReferences>;
+  /** どちらかの店が候補に入っている、途中の抽選。 */
+  findActiveSessionIds(restaurantIds: string[]): Promise<string[]>;
+  /**
+   * dropId を参照するすべての記録を keepId へ付け替え、dropId の行だけを消す。
+   * 付け替えられない参照が残れば例外にする。必ず transaction の中で呼ぶこと。
+   */
+  absorb(keepId: string, dropId: string, unrecordedVisits: number): Promise<void>;
 }
