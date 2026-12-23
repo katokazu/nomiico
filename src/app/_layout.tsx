@@ -4,10 +4,12 @@ import { ShareIntentProvider, useShareIntentContext } from "expo-share-intent";
 import { useEffect, useState } from "react";
 import { Text, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { ReducedMotionConfig, ReduceMotion } from "react-native-reanimated";
 
 import { bootstrapDatabase } from "@/data/sqlite/bootstrap";
 import { usePurchasesRuntime } from "@/services/purchases/runtime";
 import { useResurfacingRuntime } from "@/services/notifications/runtime";
+import { useReduceMotion } from "@/state/useReduceMotion";
 import { NotificationPermissionSheet } from "@/ui/NotificationPermissionSheet";
 import { loadPersistedThemeMode, ThemeProvider } from "@/ui/ThemeContext";
 import { colors } from "@/ui/theme";
@@ -80,10 +82,15 @@ function RootLayoutNav() {
  * ThemeProviderのremount配下に置く独立コンポーネントにする。
  */
 function AppStack() {
+  const reduceMotion = useReduceMotion();
   return (
+    <>
+      {/* バッジ・スワイプ・画像の拡大など、Reanimated の動きをまとめて省く。 */}
+      {reduceMotion && <ReducedMotionConfig mode={ReduceMotion.Always} />}
       <Stack
         screenOptions={{
           headerShown: false,
+          animation: reduceMotion ? "fade" : "default",
           headerStyle: { backgroundColor: colors.background },
           headerTintColor: colors.ink,
           headerTitleStyle: { fontWeight: "800", color: colors.ink },
@@ -166,5 +173,6 @@ function AppStack() {
         />
         <Stack.Screen name="decide/result" options={{ headerShown: true, title: "決定" }} />
       </Stack>
+    </>
   );
 }

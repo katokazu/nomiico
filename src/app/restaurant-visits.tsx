@@ -3,6 +3,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { localSqliteRepository } from "@/data/sqlite";
+import { LoadError } from "@/ui/LoadError";
 import { VisitCard } from "@/ui/VisitCard";
 import { themedStyles } from "@/ui/theme";
 
@@ -19,11 +20,13 @@ export default function RestaurantVisitsScreen() {
     enabled: !!restaurantId,
   });
 
-  const { data: visits } = useQuery({
+  const { data: visits, isError, refetch } = useQuery({
     queryKey: ["visits", restaurantId],
     queryFn: () => localSqliteRepository.visits.listByRestaurant(restaurantId),
     enabled: !!restaurantId,
   });
+
+  if (isError && !visits) return <LoadError onRetry={() => void refetch()} />;
 
   return (
     <ScrollView contentContainerStyle={styles.container}>

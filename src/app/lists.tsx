@@ -7,6 +7,7 @@ import { showProUpsell } from "@/services/entitlement/upsell";
 import { switchActiveList } from "@/services/lists/activeList";
 import { Button } from "@/ui/Button";
 import { LabelManager, type LabelItem } from "@/ui/LabelManager";
+import { LoadError } from "@/ui/LoadError";
 import type { TagIconName } from "@/ui/tagIcons";
 import { themedStyles } from "@/ui/theme";
 import { useListContext } from "@/ui/useListContext";
@@ -19,7 +20,7 @@ import { useListContext } from "@/ui/useListContext";
 export default function ListsScreen() {
   const queryClient = useQueryClient();
   const { isPro, activeList } = useListContext();
-  const { data } = useQuery({
+  const { data, isError, refetch } = useQuery({
     queryKey: ["lists", "withCounts"],
     queryFn: () => localSqliteRepository.lists.listListsWithCounts(),
   });
@@ -73,6 +74,8 @@ export default function ListsScreen() {
       { text: "削除", style: "destructive", onPress: () => remove.mutate(item.id) },
     ]);
   };
+
+  if (isError && !data) return <LoadError onRetry={() => void refetch()} />;
 
   return (
     <>

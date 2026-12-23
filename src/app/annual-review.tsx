@@ -16,6 +16,7 @@ import type { LabelVisitCount } from "@/domain/models";
 import { shareAnnualReviewImage } from "@/services/annualReview/shareImage";
 import { showProUpsell } from "@/services/entitlement/upsell";
 import { Button } from "@/ui/Button";
+import { LoadError } from "@/ui/LoadError";
 import { ProSection } from "@/ui/ProSection";
 import { RestaurantImage } from "@/ui/RestaurantImage";
 import { cardSurface, colors, themedStyles } from "@/ui/theme";
@@ -71,6 +72,13 @@ export default function AnnualReviewScreen() {
   });
 
   const review = reviewQuery.data;
+  if ((yearsQuery.isError && !yearsQuery.data) || (reviewQuery.isError && !review)) {
+    return (
+      <LoadError
+        onRetry={() => void (yearsQuery.isError ? yearsQuery.refetch() : reviewQuery.refetch())}
+      />
+    );
+  }
   if (year === null || !review) {
     return <View style={styles.center} />;
   }

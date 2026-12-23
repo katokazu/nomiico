@@ -4,6 +4,7 @@ import type { AppendPlan } from "@/domain/appendPlan";
 import type { Draft, Restaurant, SaveDraftInput, SourceType } from "@/domain/models";
 import type { RestaurantFormValues } from "@/domain/restaurantForm";
 import { tryNormalizeUrl } from "@/domain/urlNormalize";
+import { protectImage } from "@/services/media/imageProtection";
 import { saveManual, updateManual, type ManualFormInput } from "@/services/saveService";
 
 /**
@@ -52,6 +53,8 @@ export async function saveRestaurantForm(
     memo: values.memo,
   };
   return repository.transaction(async () => {
+    // 取り消しで下書きを戻したときに写真が残っているよう、整理の対象から外しておく。
+    protectImage(draft?.imageUri);
     if (draft) await repository.drafts.consume(draft.id, draft.updatedAt);
     const saved = id
       ? await updateManual(repository.restaurants, id, input)

@@ -3,6 +3,7 @@ import * as FileSystem from "expo-file-system/legacy";
 import * as Sharing from "expo-sharing";
 
 import type { Draft, Restaurant, Visit } from "@/domain/models";
+import { protectImage } from "@/services/media/imageProtection";
 import { IMAGE_DIR } from "@/services/media/persistImage";
 
 import {
@@ -184,6 +185,7 @@ export async function materializeImages(
   for (const id of ids) {
     try {
       const dest = `${IMAGE_DIR}${id}.jpg`;
+      protectImage(dest);
       await FileSystem.writeAsStringAsync(dest, bundle.images[id], {
         encoding: FileSystem.EncodingType.Base64,
       });

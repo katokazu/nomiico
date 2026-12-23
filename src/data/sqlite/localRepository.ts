@@ -3,6 +3,7 @@ import type { db as Database } from "./client";
 import { SqliteDecisionRepository } from "./decisionRepository";
 import { SqliteDraftRepository } from "./draftRepository";
 import { SqliteGenreRepository } from "./genreRepository";
+import { SqliteImageReferenceRepository } from "./imageReferenceRepository";
 import { SqliteImportRepository } from "./importRepository";
 import { SqliteListRepository } from "./listRepository";
 import { getOwnerId, type OwnerIdProvider } from "./ownerId";
@@ -42,6 +43,7 @@ export function createLocalSqliteRepository(
     settings: new SqliteSettingsRepository(db, ownerId),
     savedSearches: new SqliteSavedSearchRepository(db, ownerId),
     viewHistory: new SqliteViewHistoryRepository(db, ownerId),
+    images: new SqliteImageReferenceRepository(db),
     stats: new SqliteStatsRepository(db, ownerId),
     imports: new SqliteImportRepository(db, ownerId, activeListId),
     decisions: new SqliteDecisionRepository(db, restaurants, ownerId),

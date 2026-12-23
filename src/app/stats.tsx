@@ -18,6 +18,7 @@ import type {
   StatsSummary,
 } from "@/domain/models";
 import { Button } from "@/ui/Button";
+import { LoadError } from "@/ui/LoadError";
 import { ProSection } from "@/ui/ProSection";
 import { RestaurantImage } from "@/ui/RestaurantImage";
 import { StarRating } from "@/ui/StarRating";
@@ -57,13 +58,14 @@ async function loadStats(): Promise<StatsData> {
 }
 
 export default function StatsScreen() {
-  const { data, isLoading } = useQuery({ queryKey: ["stats"], queryFn: loadStats });
+  const { data, isLoading, isError, refetch } = useQuery({ queryKey: ["stats"], queryFn: loadStats });
   const settingsQuery = useQuery({
     queryKey: ["settings"],
     queryFn: () => localSqliteRepository.settings.getSettings(),
   });
   const isPro = settingsQuery.data?.proEntitlement ?? false;
 
+  if (isError && !data) return <LoadError onRetry={() => void refetch()} />;
   if (isLoading || !data) {
     return <View style={styles.center} />;
   }

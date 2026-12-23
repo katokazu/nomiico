@@ -376,3 +376,9 @@ export interface RestaurantMergeRepository {
    */
   absorb(keepId: string, dropId: string, unrecordedVisits: number): Promise<void>;
 }
+
+/** 端末に保存した画像の参照 (docs/specs/choice-and-visit.md U7)。 */
+export interface ImageReferenceRepository {
+  /** 店舗・訪問・下書きが使っている画像。保存されている形(相対パスなど)のまま返す。 */
+  listAll(): Promise<string[]>;
+}

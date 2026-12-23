@@ -14,6 +14,7 @@ import {
 
 import { localSqliteRepository } from "@/data/sqlite";
 import type { ViewHistoryEntry } from "@/domain/models";
+import { LoadError } from "@/ui/LoadError";
 import { RestaurantImage } from "@/ui/RestaurantImage";
 import { StatusIcons } from "@/ui/RestaurantIndicators";
 import { colors, hofSurface, themedStyles } from "@/ui/theme";
@@ -27,7 +28,7 @@ export default function HistoryScreen() {
   const queryClient = useQueryClient();
   const navigation = useNavigation();
 
-  const { data: entries, isLoading } = useQuery({
+  const { data: entries, isLoading, isError, refetch } = useQuery({
     queryKey: ["viewHistory"],
     queryFn: () => localSqliteRepository.viewHistory.listRecent(),
   });
@@ -75,6 +76,8 @@ export default function HistoryScreen() {
     ({ item }) => <HistoryRow entry={item} onRemove={removeEntry} />,
     [removeEntry],
   );
+
+  if (isError && !entries) return <LoadError onRetry={() => void refetch()} />;
 
   return (
     <View style={styles.container}>

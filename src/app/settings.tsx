@@ -22,9 +22,11 @@ import { expoNotifier } from "@/services/notifications/expoNotifier";
 import { rescheduleReminders } from "@/services/notifications/runtime";
 import { submitFeedback } from "@/services/contact";
 import { isPurchasesAvailable } from "@/services/purchases/revenueCat";
+import { usePreferences, useSetPreference } from "@/state/usePreferences";
 import { Button } from "@/ui/Button";
 import { useThemeMode } from "@/ui/ThemeContext";
 import { colors, themedStyles } from "@/ui/theme";
+import { UnusedImagesRow } from "@/ui/UnusedImagesRow";
 
 /**
  * 設定画面 (docs/specs/home-and-decision-ux.md #設定とその入口)。
@@ -38,6 +40,8 @@ export default function SettingsScreen() {
   const { mode, setMode } = useThemeMode();
   const [feedback, setFeedback] = useState("");
   const queryClient = useQueryClient();
+  const preferences = usePreferences();
+  const setPreference = useSetPreference();
 
   const settingsQuery = useQuery({
     queryKey: ["settings"],
@@ -79,6 +83,21 @@ export default function SettingsScreen() {
           thumbColor={colors.surface}
         />
       </View>
+      <View style={styles.row}>
+        <Ionicons name="speedometer-outline" size={20} color={colors.sub} />
+        <View style={styles.rowText}>
+          <RowLabel>動きを減らす</RowLabel>
+          <Text style={styles.rowHint}>抽選やカードの演出を省きます。結果は変わりません</Text>
+        </View>
+        <Switch
+          value={preferences?.reduceMotion ?? false}
+          onValueChange={(next) => void setPreference("reduceMotion", next)}
+          disabled={!preferences}
+          trackColor={{ false: colors.border, true: colors.primary }}
+          thumbColor={colors.surface}
+          accessibilityLabel="動きを減らす"
+        />
+      </View>
       <Text style={styles.section}>通知</Text>
       {settingsQuery.data && <NotificationSettings settings={settingsQuery.data} />}
       <Text style={styles.section}>データ</Text>
@@ -102,6 +121,7 @@ export default function SettingsScreen() {
         <RowLabel>取り込み・書き出し</RowLabel>
         <Ionicons name="chevron-forward" size={16} color={colors.faint} />
       </Pressable>
+      <UnusedImagesRow />
       <Text style={styles.section}>Pro</Text>
       <Pressable style={styles.row} onPress={() => router.push("/pro" as never)}>
         <Ionicons name="star-outline" size={20} color={colors.sub} />

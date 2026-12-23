@@ -2,6 +2,7 @@ import * as Crypto from "expo-crypto";
 import * as FileSystem from "expo-file-system/legacy";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 
+import { protectImage } from "./imageProtection";
 import { planImageWidth } from "./imageSize";
 
 /**
@@ -30,7 +31,10 @@ function safeExt(uri: string): string {
 
 /** 画像を永続領域へコピーし、その URI を返す。元のファイルは変更しない。 */
 export async function persistImage(uri: string): Promise<string> {
-  if (uri.startsWith(IMAGE_DIR)) return uri;
+  if (uri.startsWith(IMAGE_DIR)) {
+    protectImage(uri);
+    return uri;
+  }
   // 共有シート受信のファイルは "file://" の無い素のパスで来ることがある。
   const source = uri.startsWith("/") ? `file://${uri}` : uri;
   const name = `${IMAGE_DIR}${Crypto.randomUUID()}`;
@@ -38,6 +42,7 @@ export async function persistImage(uri: string): Promise<string> {
     await FileSystem.makeDirectoryAsync(IMAGE_DIR, { intermediates: true });
     const resized = await resizeIfLarge(source);
     const dest = resized ? `${name}.jpg` : `${name}.${safeExt(source)}`;
+    protectImage(dest);
     await FileSystem.copyAsync({ from: resized ?? source, to: dest });
     if (resized) await FileSystem.deleteAsync(resized, { idempotent: true }).catch(() => {});
     return dest;

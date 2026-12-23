@@ -1,5 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import * as DocumentPicker from "expo-document-picker";
 import * as FileSystem from "expo-file-system/legacy";
 import { router } from "expo-router";
@@ -7,15 +7,18 @@ import { useState } from "react";
 import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { localSqliteRepository } from "@/data/sqlite";
-import type { ImportResult, ParsedRow } from "@/domain/models";
+import type { ExportRecord, ImportResult, ParsedRow } from "@/domain/models";
 import { isBundleText, type BackupBundle } from "@/services/backup/bundle";
 import {
   exportFullBackup,
   materializeImages,
   parseBackupBundle,
 } from "@/services/backup/fullBackup";
+import { countImageOnlyDrafts } from "@/services/csv/exportCsv";
 import { exportRestaurantsToCsv } from "@/services/csv/exportRestaurants";
 import { showProUpsell } from "@/services/entitlement/upsell";
+import { usePreferences, useSetPreference } from "@/state/usePreferences";
+import { useSingleMutation } from "@/state/useSingleMutation";
 import { refreshVisitQueries } from "@/state/visitQueries";
 import {
   detectMapping,
@@ -24,7 +27,9 @@ import {
   type ImportColumnMapping,
 } from "@/services/csv/importFormat";
 import { Button } from "@/ui/Button";
+import { formatDate } from "@/ui/dateLabels";
 import { colors, themedStyles } from "@/ui/theme";
+import { showToast } from "@/ui/Toast";
 
 /**
  * データの取り込み・書き出し (docs/specs/csv-import.md、docs/specs/pro-features.md)。
@@ -66,8 +71,11 @@ export default function DataIoScreen() {
   });
   const isPro = settingsQuery.data?.proEntitlement ?? false;
 
-  const pickMutation = useMutation({
-    mutationFn: async (mode: "restore" | "takeout"): Promise<Picked | null> => {
+  const preferences = usePreferences();
+  const setPreference = useSetPreference();
+
+  const pickMutation = useSingleMutation<Picked | null, "restore" | "takeout">({
+    mutationFn: async (mode) => {
       const file = await pickAndRead();
       if (!file) return null;
       const { fileName, content } = file;
@@ -120,7 +128,7 @@ export default function DataIoScreen() {
     },
   });
 
-  const importMutation = useMutation({
+  const importMutation = useSingleMutation({
     mutationFn: async (): Promise<ImportResult> => {
       if (!picked) throw new Error("no file");
       if (picked.kind === "backup-full") {
@@ -142,45 +150,93 @@ export default function DataIoScreen() {
     onError: () => Alert.alert("取り込みに失敗しました", "もう一度お試しください。"),
   });
 
-  const undoMutation = useMutation({
+  const undoMutation = useSingleMutation({
     mutationFn: () => {
       if (!result) throw new Error("no batch");
       return localSqliteRepository.imports.undoBatch(result.batchId);
     },
     onSuccess: () => {
+      const drafts = result?.drafts?.created ?? 0;
+      showToast(
+        `取り込みを取り消しました（お店${result?.created ?? 0}件${drafts > 0 ? `・あとで整理${drafts}件` : ""}）`,
+      );
       setResult(null);
       // 取り消しは取り込んだ店舗と訪問記録をまとめて消す(取り込みと同じくページがずれる)。
       refreshVisitQueries(queryClient);
       queryClient.invalidateQueries();
     },
+    onError: () =>
+      Alert.alert("取り消せませんでした", "取り込んだお店はそのまま残っています。"),
   });
 
-  const exportCsvMutation = useMutation({
+  /** ファイルを作れた時刻と、共有画面を開いた時刻を分けて控える (docs/specs/choice-and-visit.md U9)。 */
+  const recorder = (key: "csvExport" | "fullExport") => {
+    let generatedAt = "";
+    return {
+      generated: async () => {
+        generatedAt = new Date().toISOString();
+        await setPreference(key, { generatedAt });
+      },
+      finished: async (sheetOpened: boolean) => {
+        if (sheetOpened) {
+          await setPreference(key, { generatedAt, sheetOpenedAt: new Date().toISOString() });
+        } else {
+          Alert.alert(
+            "共有画面を開けませんでした",
+            "ファイルは作れましたが、この端末では保存先を選べません。",
+          );
+        }
+      },
+    };
+  };
+
+  const exportCsvMutation = useSingleMutation({
     mutationFn: async () => {
       // 書き出しは常に全件(いま選んでいるリストに関係なく、docs/specs/lists.md)。
-      const all = await localSqliteRepository.restaurants.list({
-        includeArchived: true,
-        includeVisited: true,
-        ignoreActiveList: true,
-      });
-      if (all.length === 0) throw new Error("empty");
-      await exportRestaurantsToCsv(all);
+      const [all, drafts] = await Promise.all([
+        localSqliteRepository.restaurants.list({
+          includeArchived: true,
+          includeVisited: true,
+          ignoreActiveList: true,
+        }),
+        localSqliteRepository.drafts.list(),
+      ]);
+      const skipped = countImageOnlyDrafts(drafts);
+      if (all.length + drafts.length - skipped === 0) throw new Error("empty");
+      if (skipped > 0 && !(await confirmImageOnlyDrafts(skipped))) return;
+      const record = recorder("csvExport");
+      const { sheetOpened } = await exportRestaurantsToCsv(all, drafts, record.generated);
+      await record.finished(sheetOpened);
     },
     onError: (e) => alertExportError(e),
   });
 
-  const exportFullMutation = useMutation({
+  const exportFullMutation = useSingleMutation({
     mutationFn: async () => {
-      const [all, visits] = await Promise.all([
+      const [all, visits, drafts] = await Promise.all([
         localSqliteRepository.restaurants.list({
           includeArchived: true,
           includeVisited: true,
           ignoreActiveList: true,
         }),
         localSqliteRepository.visits.listRecent(),
+        localSqliteRepository.drafts.list(),
       ]);
-      if (all.length === 0) throw new Error("empty");
-      await exportFullBackup(all, visits);
+      if (all.length + drafts.length === 0) throw new Error("empty");
+      const record = recorder("fullExport");
+      const { missingImages, sheetOpened } = await exportFullBackup(
+        all,
+        visits,
+        drafts,
+        record.generated,
+      );
+      await record.finished(sheetOpened);
+      if (missingImages > 0) {
+        Alert.alert(
+          "含められなかった画像があります",
+          `${missingImages}枚の画像は端末に見つからず、バックアップに入っていません。お店や記録の文字は入っています。`,
+        );
+      }
     },
     onError: (e) => alertExportError(e),
   });
@@ -264,6 +320,17 @@ export default function DataIoScreen() {
             <Text style={styles.resultLine}>「{result.addedToList}」に追加しました</Text>
           )}
           <Text style={styles.resultLine}>重複スキップ {result.skipped} 件</Text>
+          {result.drafts && (
+            <Text style={styles.resultLine}>
+              あとで整理 新規{result.drafts.created}件・重複スキップ{result.drafts.skipped}件
+              {result.drafts.conflicts > 0
+                ? `・端末側を優先${result.drafts.conflicts}件`
+                : ""}
+            </Text>
+          )}
+          {(result.missingImages ?? 0) > 0 && (
+            <Text style={styles.resultLine}>戻せなかった画像 {result.missingImages} 枚</Text>
+          )}
           {result.failed > 0 && <Text style={styles.resultLine}>失敗 {result.failed} 件</Text>}
           <Button
             label={undoMutation.isPending ? "取り消し中..." : "この取り込みを取り消す"}
@@ -306,6 +373,11 @@ export default function DataIoScreen() {
           onPress={() => exportCsvMutation.mutate()}
           disabled={exportFullMutation.isPending || exportCsvMutation.isPending}
         />
+        <LastExport label="フルバックアップ" record={preferences?.fullExport} />
+        <LastExport label="軽量CSV" record={preferences?.csvExport} />
+        <Text style={styles.proNote}>
+          保存先に届いたかどうかは、このアプリからは確かめられません。書き出したあとに保存先を開いて確認してください。
+        </Text>
       </View>
 
       {settingsQuery.isLoading && <ActivityIndicator color={colors.primary} />}
@@ -318,7 +390,9 @@ export default function DataIoScreen() {
 }
 
 function canImport(picked: Picked): boolean {
-  if (picked.kind === "backup-full") return picked.bundle.restaurants.length > 0;
+  if (picked.kind === "backup-full") {
+    return picked.bundle.restaurants.length + (picked.bundle.drafts?.length ?? 0) > 0;
+  }
   if (picked.kind === "backup-csv") return picked.rows.length > 0;
   return picked.rows.length > 0 && (!!picked.mapping.name || !!picked.mapping.url);
 }
@@ -332,9 +406,12 @@ function previewTitle(picked: Picked): string {
 function previewSummary(picked: Picked): string {
   if (picked.kind === "backup-full") {
     const b = picked.bundle;
-    return `${b.restaurants.length} 店舗・訪問 ${b.visits.length} 件・画像 ${Object.keys(b.images).length} 枚`;
+    const drafts = b.drafts?.length ? `・あとで整理 ${b.drafts.length} 件` : "";
+    const missing = b.missingImages ? `（書き出し時に見つからなかった画像 ${b.missingImages} 枚）` : "";
+    return `${b.restaurants.length} 店舗・訪問 ${b.visits.length} 件${drafts}・画像 ${Object.keys(b.images).length} 枚${missing}`;
   }
-  return `${picked.rows.length} 行を読み込みました`;
+  const drafts = picked.rows.filter((row) => row.raw.row_type === "draft").length;
+  return `お店 ${picked.rows.length - drafts} 件${drafts > 0 ? `・あとで整理 ${drafts} 件` : ""}を読み込みました`;
 }
 
 function alertExportError(e: unknown) {
@@ -343,6 +420,35 @@ function alertExportError(e: unknown) {
     e instanceof Error && e.message === "empty"
       ? "保存されたお店がありません。"
       : "もう一度お試しください。",
+  );
+}
+
+/** 画像だけの下書きはCSVに入らない。気付かずに失わないよう、先に知らせる (docs/specs/drafts.md D4)。 */
+function confirmImageOnlyDrafts(count: number): Promise<boolean> {
+  return new Promise((resolve) =>
+    Alert.alert(
+      "CSVに入らない下書きがあります",
+      `「あとで整理」のうち、写真だけの${count}件はCSVに含められません。写真も残すにはフルバックアップを使ってください。`,
+      [
+        { text: "キャンセル", style: "cancel", onPress: () => resolve(false) },
+        { text: "除いて書き出す", onPress: () => resolve(true) },
+      ],
+      { onDismiss: () => resolve(false) },
+    ),
+  );
+}
+
+function LastExport({ label, record }: { label: string; record?: ExportRecord }) {
+  const at = record && new Date(record.generatedAt);
+  return (
+    <Text style={styles.resultLine}>
+      {label}の最終書き出し：
+      {at
+        ? `${formatDate(record.generatedAt)} ${at.getHours()}:${String(at.getMinutes()).padStart(2, "0")}${
+            record.sheetOpenedAt ? "" : "（ファイル作成のみ）"
+          }`
+        : "まだありません"}
+    </Text>
   );
 }
 
