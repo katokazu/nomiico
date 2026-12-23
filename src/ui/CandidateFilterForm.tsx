@@ -20,13 +20,16 @@ import {
   describeCandidateFilter,
   isEmptyCandidateFilter,
   normalizeCandidateFilter,
+  RECENT_VISIT_DAY_OPTIONS,
 } from "@/domain/candidateFilterCriteria";
-import type { CandidateFilter, SavedSearch } from "@/domain/models";
+import type { CandidateFilter, CandidateQueryOptions, SavedSearch } from "@/domain/models";
 import { BUDGET_FILTER_OPTIONS } from "@/domain/priceRange";
 import { Button } from "@/ui/Button";
 import { ActiveListEmptyNotice } from "@/ui/ListSwitcher";
+import { LoadError } from "@/ui/LoadError";
 import { RatingRangeFields } from "@/ui/RatingRangeFields";
 import { TagChip } from "@/ui/TagChip";
+import { UnknownBudgetSwitch } from "@/ui/UnknownBudgetSwitch";
 
 /**
  * 決定モード共通の条件選択フォーム (docs/specs/decide-flow.md #共通-候補抽出)。
@@ -49,6 +52,7 @@ type RelaxKey =
   | "favoriteOnly"
   | "excludeVisited"
   | "visitedOnly"
+  | "recentVisitDays"
   | "desireRange"
   | "ratingRange";
 
@@ -70,7 +74,7 @@ const RELAX_RULES: Record<
   budgetMax: {
     label: "予算",
     isActive: (filter) => filter.budgetMax !== undefined,
-    strip: ({ budgetMax: _budgetMax, ...rest }) => rest,
+    strip: ({ budgetMax: _budgetMax, excludeUnknownBudget: _unknown, ...rest }) => rest,
   },
   tagIds: {
     label: "シーン/タグ",
@@ -96,6 +100,11 @@ const RELAX_RULES: Record<
     label: "訪問済みのみ",
     isActive: (filter) => filter.visitedOnly !== undefined,
     strip: ({ visitedOnly: _visitedOnly, ...rest }) => rest,
+  },
+  recentVisitDays: {
+    label: "最近行った店を除く",
+    isActive: (filter) => filter.recentVisitDays !== undefined,
+    strip: ({ recentVisitDays: _recentVisitDays, ...rest }) => rest,
   },
   desireRange: {
     label: "行きたい度",
@@ -126,6 +135,10 @@ interface CandidateFilterFormProps {
   submitting: boolean;
   /** 実行ボタン直前に差し込むモード固有のUI(ガチャの抽選モード選択など)。 */
   aboveSubmit?: ReactNode;
+  /** 条件の前に置く、画面固有の案内(前回の条件・検索結果からの件数など)。 */
+  header?: ReactNode;
+  /** 候補をこの範囲に限る(検索結果・満席時の選び直し)。条件は範囲をさらに狭めるだけ。 */
+  scope?: Pick<CandidateQueryOptions, "restaurantIds" | "excludeIds">;
 }
 
 export function CandidateFilterForm({
@@ -136,6 +149,8 @@ export function CandidateFilterForm({
   onSubmit,
   submitting,
   aboveSubmit,
+  header,
+  scope,
 }: CandidateFilterFormProps) {
   const queryClient = useQueryClient();
   const [favoriteNameInput, setFavoriteNameInput] = useState<string | null>(null);
@@ -150,9 +165,14 @@ export function CandidateFilterForm({
     queryFn: () => localSqliteRepository.areas.listAreas(),
   });
 
-  const { data: candidateCount, isLoading } = useQuery({
-    queryKey: ["restaurants", "candidates", filter, "count"],
-    queryFn: () => localSqliteRepository.restaurants.countCandidates(filter),
+  const {
+    data: candidateCount,
+    isLoading,
+    isError,
+    refetch,
+  } = useQuery({
+    queryKey: ["restaurants", "candidates", filter, "count", scope],
+    queryFn: () => localSqliteRepository.restaurants.countCandidates(filter, scope),
   });
 
   const { data: tags } = useQuery({
@@ -232,7 +252,7 @@ export function CandidateFilterForm({
 
   // 候補ゼロ時: 各条件(訪問状態の絞り込みを含む)を1つ外した場合の件数を計算して緩和を提案する。
   const { data: relaxSuggestions } = useQuery({
-    queryKey: ["restaurants", "candidates", filter, "relax"],
+    queryKey: ["restaurants", "candidates", filter, "relax", scope],
     enabled: candidateCount === 0,
     queryFn: async () => {
       const suggestions: RelaxSuggestion[] = [];
@@ -241,7 +261,10 @@ export function CandidateFilterForm({
           continue;
         }
         const nextFilter = rule.strip(filter);
-        const count = await localSqliteRepository.restaurants.countCandidates(nextFilter);
+        const count = await localSqliteRepository.restaurants.countCandidates(
+          nextFilter,
+          scope,
+        );
         if (count > 0) {
           suggestions.push({ label: `${rule.label}条件を外す`, count, nextFilter });
         }
@@ -253,7 +276,15 @@ export function CandidateFilterForm({
   return (
     <>
       <ScrollView style={styles.screen} contentContainerStyle={styles.container}>
-        <Text style={styles.lead}>条件はすべて任意です。選ぶほど候補が絞られます。</Text>
+        {header}
+        <View style={styles.leadRow}>
+          <Text style={styles.lead}>条件はすべて任意です。選ぶほど候補が絞られます。</Text>
+          {!isEmptyCandidateFilter(filter) && (
+            <Pressable onPress={() => onChangeFilter({})} hitSlop={10} accessibilityRole="button">
+              <Text style={styles.clear}>条件をクリア</Text>
+            </Pressable>
+          )}
+        </View>
 
         {(favorites?.length ?? 0) > 0 && (
           <SavedFilterStrip
@@ -381,6 +412,12 @@ export function CandidateFilterForm({
             }
           />
         ))}
+        {filter.budgetMax !== undefined && (
+          <UnknownBudgetSwitch
+            excluded={!!filter.excludeUnknownBudget}
+            onChange={(excludeUnknownBudget) => onChangeFilter({ ...filter, excludeUnknownBudget })}
+          />
+        )}
       </FilterSection>
 
       <FilterSection label="評価で絞る">
@@ -399,6 +436,7 @@ export function CandidateFilterForm({
               ...filter,
               excludeVisited: filter.excludeVisited ? undefined : true,
               visitedOnly: undefined,
+              recentVisitDays: undefined,
             })
           }
         />
@@ -429,11 +467,32 @@ export function CandidateFilterForm({
         />
       </FilterSection>
 
+      {/* 「訪問済みを除く」を選んでいるときは、すでに含まれるので出さない。 */}
+      {!filter.excludeVisited && (
+        <FilterSection label="最近行った店を除く">
+          {RECENT_VISIT_DAY_OPTIONS.map((days) => (
+            <Chip
+              key={days}
+              label={`${days}日以内`}
+              selected={filter.recentVisitDays === days}
+              onPress={() =>
+                onChangeFilter({
+                  ...filter,
+                  recentVisitDays: filter.recentVisitDays === days ? undefined : days,
+                })
+              }
+            />
+          ))}
+        </FilterSection>
+      )}
+
+      {isError && <LoadError onRetry={() => void refetch()} />}
+
       {candidateCount === 0 && (
         <View style={styles.empty}>
           <Text style={styles.emptyTitle}>この条件に合う候補がありません</Text>
           {/* いま選んでいるリストのせいで足りないときは、「すべて」から探す道を出す(docs/specs/lists.md)。 */}
-          <ActiveListEmptyNotice buttonLabel="「すべて」から探す" />
+          {!scope?.restaurantIds && <ActiveListEmptyNotice buttonLabel="「すべて」から探す" />}
           {(relaxSuggestions ?? []).map((suggestion) => (
             <Pressable
               key={suggestion.label}
@@ -445,7 +504,7 @@ export function CandidateFilterForm({
               </Text>
             </Pressable>
           ))}
-          {relaxSuggestions?.length === 0 && (
+          {relaxSuggestions?.length === 0 && !scope?.restaurantIds && (
             <>
               <Text style={styles.emptyBody}>保存済みの候補がまだ足りないようです。</Text>
               <Button label="お店を登録" onPress={() => router.push("/restaurant-form")} />
@@ -611,7 +670,9 @@ const styles = themedStyles((c) =>
   StyleSheet.create({
     screen: { flex: 1 },
     container: { padding: 20, gap: 16, paddingBottom: 32 },
-    lead: { fontSize: 13, color: c.sub },
+    leadRow: { flexDirection: "row", alignItems: "center", gap: 12 },
+    lead: { flex: 1, fontSize: 13, color: c.sub },
+    clear: { fontSize: 13, fontWeight: "700", color: c.primaryDark },
     strip: { gap: 6 },
     stripLabel: { fontSize: 12, fontWeight: "700", color: c.sub },
     stripChips: { flexDirection: "row", gap: 8 },

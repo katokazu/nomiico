@@ -1,24 +1,30 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useQuery } from "@tanstack/react-query";
-import * as Linking from "expo-linking";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { router, useLocalSearchParams } from "expo-router";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useState } from "react";
+import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { colors, hofSurface, themedStyles } from "@/ui/theme";
 
 import { localSqliteRepository } from "@/data/sqlite";
 import { priceRangeLabel } from "@/domain/priceRange";
-import { buildExternalMapUrl } from "@/services/externalMap";
+import { useGachaRequestStore } from "@/state/gachaRequestStore";
+import { useSingleMutation } from "@/state/useSingleMutation";
 import { Button } from "@/ui/Button";
+import { LoadError } from "@/ui/LoadError";
+import { openRestaurantMap } from "@/ui/openLink";
 import { RestaurantImage } from "@/ui/RestaurantImage";
 import { RatingSummaryRows, StatusIcons } from "@/ui/RestaurantIndicators";
+import { RestaurantShareSheet } from "@/ui/RestaurantShareSheet";
 import { TagChip } from "@/ui/TagChip";
+import { showToast } from "@/ui/Toast";
 
 /**
  * 決定結果(共通)。主アクションは外部マップを開く (docs/specs/decide-flow.md #完了後go)。
  * 呼出側(ホーム今日の一店・各決定モード)がセッションをcomplete済みの前提で、
  * restaurantId(+sessionId)を受け取って表示する。営業時間・予約・経路は外部に委ねる。
  * 画像・評価・住所などのサマリカードを見せ、タップで店舗プレビューへ。
+ * 満席・定休日だったときは「別のお店を選ぶ」から決め直せる (docs/specs/choice-and-visit.md G8)。
  */
 export default function DecideResultScreen() {
   const { restaurantId, sessionId } = useLocalSearchParams<{
@@ -26,12 +32,55 @@ export default function DecideResultScreen() {
     sessionId?: string;
   }>();
 
-  const { data: restaurant, isLoading } = useQuery({
+  const queryClient = useQueryClient();
+  const putGachaRequest = useGachaRequestStore((state) => state.put);
+  const [sharing, setSharing] = useState(false);
+
+  // 元の決定の記録うながしを止め、残りの候補から選び直せる画面へ進む。
+  const retryMutation = useSingleMutation({
+    mutationFn: async () => {
+      if (!sessionId) return null;
+      const session = await localSqliteRepository.decisions.getSession(sessionId);
+      await localSqliteRepository.decisions.dismissRecordPrompt(sessionId);
+      return session;
+    },
+    onSuccess: (session) => {
+      void queryClient.invalidateQueries({ queryKey: ["pendingRecordPrompt"] });
+      if (session && session.mode !== "gacha") {
+        router.push({ pathname: "/decide/alternatives" as never, params: { sessionId } });
+        return;
+      }
+      const ids = (session?.candidates ?? []).map((candidate) => candidate.restaurantId);
+      // 詳細からの単独決定のように、ほかの候補がもともと無いときは条件選択から始める。
+      const others = ids.filter((id) => id !== restaurantId);
+      const request = putGachaRequest({
+        source: "retry",
+        restaurantIds: others.length > 0 ? others : undefined,
+        excludeIds: [restaurantId!],
+        filter: others.length > 0 ? session?.filters : undefined,
+      });
+      router.push({ pathname: "/decide/gacha", params: { request } });
+    },
+    onError: () => showToast("候補を読み込めませんでした。もう一度お試しください"),
+  });
+
+  const confirmRetry = (name: string) =>
+    Alert.alert(
+      "別のお店を選びますか？",
+      `「${name}」を除いて選び直します。行ったかどうかの確認も止めます。`,
+      [
+        { text: "このままにする", style: "cancel" },
+        { text: "別のお店を選ぶ", onPress: () => retryMutation.mutate() },
+      ],
+    );
+
+  const { data: restaurant, isLoading, isError, refetch } = useQuery({
     queryKey: ["restaurants", restaurantId],
     queryFn: () => localSqliteRepository.restaurants.findById(restaurantId!),
     enabled: !!restaurantId,
   });
 
+  if (isError) return <LoadError onRetry={() => void refetch()} />;
   if (isLoading || !restaurant) {
     return <View style={styles.screen} />;
   }
@@ -83,7 +132,13 @@ export default function DecideResultScreen() {
       <View style={styles.actions}>
         <Button
           label="Googleマップで開く"
-          onPress={() => Linking.openURL(buildExternalMapUrl(restaurant))}
+          onPress={() => openRestaurantMap(restaurant)}
+        />
+        <Button
+          label="決まったお店を共有"
+          icon="share-outline"
+          variant="secondary"
+          onPress={() => setSharing(true)}
         />
         <Button
           label="行ったら記録する"
@@ -99,6 +154,22 @@ export default function DecideResultScreen() {
         <Button label="ホームに戻る" variant="secondary" onPress={() => router.dismissTo("/")} />
       </View>
       <Text style={styles.hint}>行ったかどうかは、次にアプリを開いたときに聞きます。</Text>
+      <Pressable
+        style={styles.retry}
+        onPress={() => confirmRetry(restaurant.name)}
+        disabled={retryMutation.isPending}
+        accessibilityRole="button"
+      >
+        <Text style={styles.retryLead}>満席・定休日だった？</Text>
+        <Text style={styles.retryLabel}>別のお店を選ぶ</Text>
+      </Pressable>
+      {sharing && (
+        <RestaurantShareSheet
+          context="decided"
+          restaurants={[restaurant]}
+          onClose={() => setSharing(false)}
+        />
+      )}
     </ScrollView>
   );
 }
@@ -129,6 +200,16 @@ const styles = themedStyles((c) =>
     tags: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 2 },
     previewHint: { fontSize: 12, color: c.faint, marginTop: 4 },
     actions: { gap: 10, marginTop: 12 },
+    retry: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      justifyContent: "center",
+      alignItems: "center",
+      columnGap: 8,
+      minHeight: 44,
+    },
+    retryLead: { fontSize: 13, color: c.sub },
+    retryLabel: { fontSize: 14, fontWeight: "700", color: c.primaryDark },
     hint: { fontSize: 12, color: c.faint, textAlign: "center", marginTop: 8 },
   }),
 );

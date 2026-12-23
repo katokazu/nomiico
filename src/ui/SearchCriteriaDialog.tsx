@@ -10,6 +10,7 @@ import { BUDGET_FILTER_OPTIONS } from "@/domain/priceRange";
 import { Button } from "@/ui/Button";
 import { RatingRangeFields } from "@/ui/RatingRangeFields";
 import { TagChip } from "@/ui/TagChip";
+import { UnknownBudgetSwitch } from "@/ui/UnknownBudgetSwitch";
 
 /**
  * 探すタブの詳細検索ダイアログ (docs/specs/search-tab.md #詳細検索)。
@@ -179,6 +180,12 @@ function SearchCriteriaSheet({
                 }
               />
             ))}
+            {draft.budgetMax !== undefined && (
+              <UnknownBudgetSwitch
+                excluded={!!draft.excludeUnknownBudget}
+                onChange={(excludeUnknownBudget) => setDraft({ ...draft, excludeUnknownBudget })}
+              />
+            )}
           </Section>
 
           <Section label="評価で絞る">

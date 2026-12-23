@@ -1,7 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigation } from "expo-router";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { router, useNavigation } from "expo-router";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
   FlatList,
@@ -26,22 +26,34 @@ import type {
   SavedSearch,
 } from "@/domain/models";
 import { BUDGET_FILTER_OPTIONS } from "@/domain/priceRange";
+import { RATING_RANGE_ENTRIES } from "@/domain/ratingRange";
 import { describeCriteria, isEmptyCriteria, normalizeCriteria } from "@/domain/searchCriteria";
+import { describeSearchMatch } from "@/domain/searchText";
+import { showProUpsell } from "@/services/entitlement/upsell";
+import { useGachaRequestStore } from "@/state/gachaRequestStore";
+import { usePreferences, useSetPreference } from "@/state/usePreferences";
+import { useSingleMutation } from "@/state/useSingleMutation";
 import { refreshVisitQueries } from "@/state/visitQueries";
+import { showArchivedToast } from "@/ui/archiveToast";
+import { BulkLabelSheet } from "@/ui/BulkLabelSheet";
 import { Button } from "@/ui/Button";
 import { HeaderMenuButton } from "@/ui/HeaderMenuButton";
 import { ActiveListEmptyNotice, ListPickerSheet, ListSwitcherChip } from "@/ui/ListSwitcher";
+import { LoadError } from "@/ui/LoadError";
 import { RestaurantListRow } from "@/ui/RestaurantListRow";
 import { SearchCriteriaDialog } from "@/ui/SearchCriteriaDialog";
-import { useDeleteRestaurant } from "@/ui/useDeleteRestaurant";
+import { showToast } from "@/ui/Toast";
+import { useKeepListPosition } from "@/ui/useKeepListPosition";
 import { useListContext } from "@/ui/useListContext";
-import { showProUpsell } from "@/services/entitlement/upsell";
+import { useRestaurantRowActions } from "@/ui/useRestaurantRowActions";
+import { ViewModeSwitch } from "@/ui/ViewModeSwitch";
 
 /**
  * 探すタブ (docs/specs/search-tab.md)。
  *
  * 初期表示は未アーカイブ全店舗の更新順一覧。既定は店名の部分一致検索で、
- * 詳細検索ダイアログからエリア/ジャンル/シーン/予算/訪問状態/殿堂入りをAND追加できる。
+ * 「すべての項目」に切り替えると住所・メモ・ラベルも探す。詳細検索ダイアログからエリア/ジャンル/シーン/予算/訪問状態/殿堂入りをAND追加できる。
+ * 表示中の結果はそのままガチャの対象にできる(docs/adr/0016-search-to-decision.md)。
  * 実行した条件は履歴(上限あり)へ、よく使う条件はお気に入りセットとして保存できる。
  */
 
@@ -50,11 +62,18 @@ export default function SearchScreen() {
 
   // 店名は検索バー、他の属性は詳細ダイアログで編集する。
   const [nameInput, setNameInput] = useState("");
+  // 実際に検索する文字。入力が落ち着いてから確定し、消したときだけは待たずに確定する。
+  const [committedName, setCommittedName] = useState("");
+  const commitTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const [searchAll, setSearchAll] = useState(false);
   const [detailCriteria, setDetailCriteria] = useState<RestaurantSearchCriteria>({});
   const [dialogVisible, setDialogVisible] = useState(false);
   const [favoriteNameInput, setFavoriteNameInput] = useState<string | null>(null);
   // ソートは検索条件(履歴保存対象)から独立して保持する。
-  const [sort, setSort] = useState<RestaurantSearchSort>(DEFAULT_SORT);
+  const preferences = usePreferences();
+  const setPreference = useSetPreference();
+  const sort = validSort(preferences?.searchSort);
+  const viewMode = preferences?.viewMode;
   const [sortDialogVisible, setSortDialogVisible] = useState(false);
   // まとめて削除/アーカイブの選択モード。ヘッダの「…」メニューから入る。
   const [bulkAction, setBulkAction] = useState<BulkAction | null>(null);
@@ -63,13 +82,41 @@ export default function SearchScreen() {
   const navigation = useNavigation();
   const { isPro } = useListContext();
 
-  const debouncedName = useDebouncedValue(nameInput, 300);
+  const [labelSheetVisible, setLabelSheetVisible] = useState(false);
+  const putGachaRequest = useGachaRequestStore((state) => state.put);
+  const listRef = useRef<FlatList<Restaurant>>(null);
+  const keepPosition = useKeepListPosition(listRef, viewMode);
+
+  /** wait=falseなら、待っている古い入力を捨ててすぐ検索する。 */
+  const changeName = (text: string, { wait }: { wait: boolean }) => {
+    clearTimeout(commitTimer.current);
+    setNameInput(text);
+    if (wait && text.trim()) {
+      commitTimer.current = setTimeout(() => setCommittedName(text), 300);
+    } else {
+      setCommittedName(text);
+    }
+  };
+  useEffect(() => () => clearTimeout(commitTimer.current), []);
+
+  const buildCriteria = (detail: RestaurantSearchCriteria, nameQuery: string) =>
+    normalizeCriteria({ ...detail, nameQuery, searchScope: searchAll ? "all" : undefined });
   const criteria = useMemo(
-    () => normalizeCriteria({ ...detailCriteria, nameQuery: debouncedName }),
-    [detailCriteria, debouncedName],
+    () =>
+      normalizeCriteria({
+        ...detailCriteria,
+        nameQuery: committedName,
+        searchScope: searchAll ? "all" : undefined,
+      }),
+    [detailCriteria, committedName, searchAll],
   );
 
-  const { data: results, isLoading } = useQuery({
+  // 条件や並び順を変えたら先頭から見せる。詳細から戻っただけでは動かさない。
+  useEffect(() => {
+    listRef.current?.scrollToOffset({ offset: 0, animated: false });
+  }, [criteria, sort.key, sort.direction]);
+
+  const { data: results, isLoading, isError, refetch } = useQuery({
     queryKey: ["restaurants", "search", criteria, sort],
     queryFn: () => localSqliteRepository.restaurants.search(criteria, sort),
   });
@@ -150,6 +197,11 @@ export default function SearchScreen() {
                 onPress: () => (isPro ? startBulk("list") : showProUpsell("lists")),
               },
               {
+                icon: "pricetags-outline",
+                label: "まとめてタグ・エリアを付ける",
+                onPress: () => startBulk("label"),
+              },
+              {
                 icon: "trash-outline",
                 label: "まとめて削除",
                 color: colors.danger,
@@ -167,8 +219,8 @@ export default function SearchScreen() {
     });
   }, [navigation, isPro]);
 
-  const bulkMutation = useMutation({
-    mutationFn: async ({ action, ids }: { action: "delete" | "archive"; ids: string[] }) => {
+  const bulkMutation = useSingleMutation<void, { action: "delete" | "archive"; ids: string[] }>({
+    mutationFn: async ({ action, ids }) => {
       // 選択件数ぶんの書き込みを1コミットにまとめる(1件ずつのコミットだと件数に比例して待たされる)。
       await localSqliteRepository.transaction(async () => {
         for (const id of ids) {
@@ -180,7 +232,7 @@ export default function SearchScreen() {
         }
       });
     },
-    onSuccess: (_result, { action }) => {
+    onSuccess: (_result, { action, ids }) => {
       queryClient.invalidateQueries({ queryKey: ["restaurants"] });
       if (action === "delete") {
         // 店舗削除は訪問記録もカスケードで消えるため、記録タブのページングを取り直す。
@@ -188,6 +240,7 @@ export default function SearchScreen() {
       } else {
         // アーカイブは記録の件数を変えないので、読み込み済みページはそのままでよい。
         queryClient.invalidateQueries({ queryKey: ["visits"] });
+        showArchivedToast(queryClient, ids);
       }
       queryClient.invalidateQueries({ queryKey: ["pendingRecordPrompt"] });
       exitBulk();
@@ -197,8 +250,26 @@ export default function SearchScreen() {
     },
   });
 
-  const addToListMutation = useMutation({
-    mutationFn: async ({ listId, ids }: { listId: string; ids: string[] }) => {
+  const addLabelsMutation = useSingleMutation<
+    void,
+    { ids: string[]; labels: { areaIds: string[]; tagIds: string[] } }
+  >({
+    mutationFn: ({ ids, labels }) => localSqliteRepository.restaurants.addLabels(ids, labels),
+    onSuccess: (_result, { ids }) => {
+      queryClient.invalidateQueries({ queryKey: ["restaurants"] });
+      queryClient.invalidateQueries({ queryKey: ["tags"] });
+      queryClient.invalidateQueries({ queryKey: ["areas"] });
+      setLabelSheetVisible(false);
+      exitBulk();
+      showToast(`${ids.length}件に付けました`);
+    },
+    onError: () => {
+      Alert.alert("付けられませんでした", "どのお店にも付けていません。もう一度お試しください。");
+    },
+  });
+
+  const addToListMutation = useSingleMutation<void, { listId: string; ids: string[] }>({
+    mutationFn: async ({ listId, ids }) => {
       await localSqliteRepository.lists.addRestaurantsToList(listId, ids);
     },
     onSuccess: () => {
@@ -218,6 +289,10 @@ export default function SearchScreen() {
     }
     if (bulkAction === "list") {
       setListPickerVisible(true);
+      return;
+    }
+    if (bulkAction === "label") {
+      setLabelSheetVisible(true);
       return;
     }
     const count = selectedIds.size;
@@ -245,14 +320,30 @@ export default function SearchScreen() {
   };
 
   const applySaved = (saved: SavedSearch) => {
-    const { nameQuery, ...detail } = saved.criteria;
-    setNameInput(nameQuery ?? "");
+    const { nameQuery, searchScope, ...detail } = saved.criteria;
+    changeName(nameQuery ?? "", { wait: false });
+    setSearchAll(searchScope === "all");
     setDetailCriteria(detail);
     recordHistory(saved.criteria);
   };
 
   const removeDetailCondition = (patch: Partial<RestaurantSearchCriteria>) =>
     setDetailCriteria((current) => normalizeCriteria({ ...current, ...patch }));
+
+  const clearAllConditions = () => {
+    changeName("", { wait: false });
+    setDetailCriteria({});
+  };
+
+  /** 画面に描いた行だけでなく、いまの条件に合う全店を渡す。検索語は渡さない。 */
+  const startGacha = () => {
+    const request = putGachaRequest({
+      source: "search",
+      restaurantIds: (results ?? []).map((restaurant) => restaurant.id),
+    });
+    router.push({ pathname: "/decide/gacha", params: { request } });
+  };
+  const inputSettled = nameInput.trim() === committedName.trim();
 
   const activeDetailChips = useMemo(
     () =>
@@ -268,7 +359,10 @@ export default function SearchScreen() {
 
   // 店名入力は1打鍵ごとにこの画面を再レンダーする。renderItemの参照が毎回変わると
   // 表示中の全行が作り直されるため、依存が変わったときだけ作り直す。
-  const requestDelete = useDeleteRestaurant();
+  const rowActions = useRestaurantRowActions({
+    undoFavoriteRemoval: !!detailCriteria.favoriteOnly,
+  });
+  const matchQuery = criteria.searchScope === "all" ? criteria.nameQuery : undefined;
   const renderItem = useCallback<ListRenderItem<Restaurant>>(
     ({ item }) => (
       <RestaurantListRow
@@ -276,10 +370,12 @@ export default function SearchScreen() {
         selectionMode={bulkAction !== null}
         selected={selectedIds.has(item.id)}
         onToggleSelect={toggleSelect}
-        onRequestDelete={requestDelete}
+        viewMode={viewMode}
+        matchText={describeSearchMatch(item, matchQuery)}
+        actions={rowActions}
       />
     ),
-    [bulkAction, selectedIds, toggleSelect, requestDelete],
+    [bulkAction, selectedIds, toggleSelect, rowActions, viewMode, matchQuery],
   );
 
   const confirmDeleteFavorite = (favorite: SavedSearch) =>
@@ -300,17 +396,23 @@ export default function SearchScreen() {
           <TextInput
             style={styles.searchInput}
             value={nameInput}
-            onChangeText={setNameInput}
-            onSubmitEditing={() =>
-              recordHistory(normalizeCriteria({ ...detailCriteria, nameQuery: nameInput }))
-            }
-            placeholder="店名で検索"
+            onChangeText={(text) => changeName(text, { wait: true })}
+            onSubmitEditing={() => {
+              changeName(nameInput, { wait: false });
+              recordHistory(buildCriteria(detailCriteria, nameInput));
+            }}
+            placeholder={searchAll ? "店名・住所・メモ・タグなど" : "店名で検索"}
             placeholderTextColor={colors.faint}
             returnKeyType="search"
             autoCorrect={false}
           />
           {nameInput.length > 0 && (
-            <Pressable onPress={() => setNameInput("")} hitSlop={8}>
+            <Pressable
+              onPress={() => changeName("", { wait: false })}
+              hitSlop={12}
+              accessibilityRole="button"
+              accessibilityLabel="検索する文字を消す"
+            >
               <Ionicons name="close-circle" size={16} color={colors.faint} />
             </Pressable>
           )}
@@ -322,14 +424,68 @@ export default function SearchScreen() {
         </Pressable>
       </View>
 
+      {nameInput.length > 0 && (
+        <View style={styles.scopeRow} accessibilityRole="radiogroup">
+          {[
+            { label: "店名のみ", all: false },
+            { label: "すべての項目", all: true },
+          ].map((option) => (
+            <Pressable
+              key={option.label}
+              style={[styles.scope, searchAll === option.all && styles.scopeOn]}
+              onPress={() => setSearchAll(option.all)}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: searchAll === option.all }}
+            >
+              <Text style={[styles.scopeLabel, searchAll === option.all && styles.scopeLabelOn]}>
+                {option.label}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+      )}
+
+      {bulkAction && (
+        <View style={styles.bulkHint}>
+          <Ionicons
+            name={BULK_LABELS[bulkAction].icon}
+            size={15}
+            color={bulkAction === "delete" ? colors.danger : colors.primaryDark}
+          />
+          <Text style={styles.bulkHintText}>{BULK_LABELS[bulkAction].hint}</Text>
+        </View>
+      )}
+      <FlatList
+        ref={listRef}
+        data={results ?? []}
+        keyExtractor={(item) => item.id}
+        contentContainerStyle={styles.list}
+        keyboardShouldPersistTaps="handled"
+        initialNumToRender={12}
+        maxToRenderPerBatch={12}
+        windowSize={7}
+        removeClippedSubviews
+        renderItem={renderItem}
+        {...keepPosition}
+        ListHeaderComponent={
+          <View style={styles.listHeader}>
       {activeDetailChips.length > 0 && (
         <View style={styles.activeChips}>
           {activeDetailChips.map((chip) => (
-            <Pressable key={chip.key} style={styles.activeChip} onPress={chip.onRemove}>
+            <Pressable
+              key={chip.key}
+              style={styles.activeChip}
+              onPress={chip.onRemove}
+              accessibilityRole="button"
+              accessibilityLabel={`${chip.label}を解除`}
+            >
               <Text style={styles.activeChipLabel}>{chip.label}</Text>
               <Ionicons name="close" size={13} color={colors.primaryDark} />
             </Pressable>
           ))}
+          <Pressable onPress={clearAllConditions} hitSlop={8} style={styles.clearAll}>
+            <Text style={styles.clearAllLabel}>すべて解除</Text>
+          </Pressable>
         </View>
       )}
 
@@ -378,7 +534,7 @@ export default function SearchScreen() {
       )}
 
       <View style={styles.countRow}>
-        {!isLoading ? (
+        {results ? (
           <Text style={styles.count}>
             {isEmptyCriteria(criteria)
               ? `保存済み ${results?.length ?? 0}件`
@@ -387,6 +543,8 @@ export default function SearchScreen() {
         ) : (
           <View />
         )}
+        <View style={styles.countTools}>
+          <ViewModeSwitch />
         <Pressable style={styles.sortButton} onPress={() => setSortDialogVisible(true)} hitSlop={4}>
           <Ionicons
             name={sort.direction === "asc" ? "arrow-up" : "arrow-down"}
@@ -395,9 +553,24 @@ export default function SearchScreen() {
           />
           <Text style={styles.sortButtonLabel}>{SORT_LABELS[sort.key]}</Text>
         </Pressable>
+        </View>
       </View>
-      {!isLoading && (results?.length ?? 0) === 0 && (
-        <>
+      {(results?.length ?? 0) > 0 && (
+        <Button
+          label={`この ${results!.length} 件からガチャ`}
+          icon="dice-outline"
+          variant="secondary"
+          onPress={startGacha}
+          disabled={bulkAction !== null || !inputSettled}
+        />
+      )}
+          </View>
+        }
+        ListEmptyComponent={
+          isError ? (
+            <LoadError onRetry={() => void refetch()} />
+          ) : isLoading ? null : (
+            <>
           <Text style={styles.empty}>
             {isEmptyCriteria(criteria)
               ? "保存したお店はまだありません。"
@@ -405,27 +578,8 @@ export default function SearchScreen() {
           </Text>
           <ActiveListEmptyNotice />
         </>
-      )}
-      {bulkAction && (
-        <View style={styles.bulkHint}>
-          <Ionicons
-            name={BULK_LABELS[bulkAction].icon}
-            size={15}
-            color={bulkAction === "delete" ? colors.danger : colors.primaryDark}
-          />
-          <Text style={styles.bulkHintText}>{BULK_LABELS[bulkAction].hint}</Text>
-        </View>
-      )}
-      <FlatList
-        data={results ?? []}
-        keyExtractor={(item) => item.id}
-        contentContainerStyle={styles.list}
-        keyboardShouldPersistTaps="handled"
-        initialNumToRender={12}
-        maxToRenderPerBatch={12}
-        windowSize={7}
-        removeClippedSubviews
-        renderItem={renderItem}
+          )
+        }
       />
 
       {bulkAction && (
@@ -438,7 +592,10 @@ export default function SearchScreen() {
               label={`${BULK_LABELS[bulkAction].action} (${selectedIds.size})`}
               onPress={confirmBulk}
               disabled={
-                selectedIds.size === 0 || bulkMutation.isPending || addToListMutation.isPending
+                selectedIds.size === 0 ||
+                bulkMutation.isPending ||
+                addToListMutation.isPending ||
+                addLabelsMutation.isPending
               }
             />
           </View>
@@ -452,11 +609,20 @@ export default function SearchScreen() {
         onPick={(listId) => addToListMutation.mutate({ listId, ids: [...selectedIds] })}
       />
 
+      {labelSheetVisible && (
+        <BulkLabelSheet
+          count={selectedIds.size}
+          saving={addLabelsMutation.isPending}
+          onApply={(labels) => addLabelsMutation.mutate({ ids: [...selectedIds], labels })}
+          onClose={() => setLabelSheetVisible(false)}
+        />
+      )}
+
       <SortDialog
         visible={sortDialogVisible}
         sort={sort}
         onClose={() => setSortDialogVisible(false)}
-        onChange={setSort}
+        onChange={(next) => void setPreference("searchSort", next)}
       />
 
       <SearchCriteriaDialog
@@ -467,7 +633,8 @@ export default function SearchScreen() {
           const detail = normalizeCriteria(applied);
           setDetailCriteria(detail);
           setDialogVisible(false);
-          recordHistory(normalizeCriteria({ ...detail, nameQuery: nameInput }));
+          changeName(nameInput, { wait: false });
+          recordHistory(buildCriteria(detail, nameInput));
         }}
       />
 
@@ -517,7 +684,7 @@ export default function SearchScreen() {
 }
 
 /** ヘッダメニューから入るまとめて操作の種類。 */
-type BulkAction = "delete" | "archive" | "list";
+type BulkAction = "delete" | "archive" | "list" | "label";
 
 const BULK_LABELS: Record<
   BulkAction,
@@ -526,6 +693,11 @@ const BULK_LABELS: Record<
   delete: { icon: "trash-outline", hint: "削除するお店を選択", action: "削除する" },
   archive: { icon: "archive-outline", hint: "アーカイブするお店を選択", action: "アーカイブする" },
   list: { icon: "albums-outline", hint: "リストに追加するお店を選択", action: "リストに追加" },
+  label: {
+    icon: "pricetags-outline",
+    hint: "タグ・エリアを付けるお店を選択",
+    action: "付けるものを選ぶ",
+  },
 };
 
 const DEFAULT_SORT: RestaurantSearchSort = { key: "updatedAt", direction: "desc" };
@@ -540,6 +712,13 @@ const SORT_LABELS: Record<RestaurantSearchSortKey, string> = {
 };
 
 const SORT_KEYS = Object.keys(SORT_LABELS) as RestaurantSearchSortKey[];
+
+/** 前回の並び順。知らない項目や向きなら既定に戻す (docs/specs/save-and-browse.md B12)。 */
+function validSort(sort: RestaurantSearchSort | undefined): RestaurantSearchSort {
+  return sort && SORT_KEYS.includes(sort.key) && ["asc", "desc"].includes(sort.direction)
+    ? sort
+    : DEFAULT_SORT;
+}
 
 /**
  * ソート選択ダイアログ。項目タップで選択(方向は維持)、選択中の項目を
@@ -666,6 +845,9 @@ interface DetailChip {
   onRemove: () => void;
 }
 
+/** 削除したラベルが条件に残っていても、見えないまま絞り込まず、外せるようにする。 */
+const DELETED_LABEL = "削除したラベル";
+
 /** 適用中の詳細条件をチップ化する。タップで個別解除。 */
 function buildDetailChips(
   criteria: RestaurantSearchCriteria,
@@ -676,44 +858,45 @@ function buildDetailChips(
 ): DetailChip[] {
   const chips: DetailChip[] = [];
   for (const areaId of criteria.areaIds ?? []) {
-    const name = areaMaster.find((a) => a.id === areaId)?.name;
-    if (name) {
-      chips.push({
-        key: `area-${areaId}`,
-        label: name,
-        onRemove: () =>
-          remove({ areaIds: (criteria.areaIds ?? []).filter((id) => id !== areaId) }),
-      });
-    }
+    const name = areaMaster.find((a) => a.id === areaId)?.name ?? DELETED_LABEL;
+    chips.push({
+      key: `area-${areaId}`,
+      label: name,
+      onRemove: () =>
+        remove({ areaIds: (criteria.areaIds ?? []).filter((id) => id !== areaId) }),
+    });
   }
   for (const genreId of criteria.genreIds ?? []) {
-    const name = genreMaster.find((g) => g.id === genreId)?.name;
-    if (name) {
-      chips.push({
-        key: `genre-${genreId}`,
-        label: name,
-        onRemove: () =>
-          remove({ genreIds: (criteria.genreIds ?? []).filter((id) => id !== genreId) }),
-      });
-    }
+    const name = genreMaster.find((g) => g.id === genreId)?.name ?? DELETED_LABEL;
+    chips.push({
+      key: `genre-${genreId}`,
+      label: name,
+      onRemove: () =>
+        remove({ genreIds: (criteria.genreIds ?? []).filter((id) => id !== genreId) }),
+    });
   }
   for (const tagId of criteria.tagIds ?? []) {
-    const tag = tags.find((candidate) => candidate.id === tagId);
-    if (tag) {
-      chips.push({
-        key: `tag-${tagId}`,
-        label: tag.name,
-        onRemove: () => remove({ tagIds: (criteria.tagIds ?? []).filter((id) => id !== tagId) }),
-      });
-    }
+    const name = tags.find((candidate) => candidate.id === tagId)?.name ?? DELETED_LABEL;
+    chips.push({
+      key: `tag-${tagId}`,
+      label: name,
+      onRemove: () => remove({ tagIds: (criteria.tagIds ?? []).filter((id) => id !== tagId) }),
+    });
   }
   if (criteria.budgetMax !== undefined) {
     const option = BUDGET_FILTER_OPTIONS.find((candidate) => candidate.max === criteria.budgetMax);
     chips.push({
       key: "budget",
       label: option?.label ?? `〜${criteria.budgetMax}円`,
-      onRemove: () => remove({ budgetMax: undefined }),
+      onRemove: () => remove({ budgetMax: undefined, excludeUnknownBudget: undefined }),
     });
+    if (criteria.excludeUnknownBudget) {
+      chips.push({
+        key: "excludeUnknownBudget",
+        label: "予算未設定を除く",
+        onRemove: () => remove({ excludeUnknownBudget: undefined }),
+      });
+    }
   }
   if (criteria.visitedOnly) {
     chips.push({
@@ -743,17 +926,17 @@ function buildDetailChips(
       onRemove: () => remove({ favoriteOnly: undefined }),
     });
   }
+  for (const { label, minKey, maxKey } of RATING_RANGE_ENTRIES) {
+    const min = criteria[minKey];
+    const max = criteria[maxKey];
+    if (min === undefined && max === undefined) continue;
+    chips.push({
+      key: minKey,
+      label: `${label}${min ?? 0}〜${max ?? 5}`,
+      onRemove: () => remove({ [minKey]: undefined, [maxKey]: undefined }),
+    });
+  }
   return chips;
-}
-
-/** 入力が落ち着いてから検索を発行するためのデバウンス。 */
-function useDebouncedValue<T>(value: T, delayMs: number): T {
-  const [debounced, setDebounced] = useState(value);
-  useEffect(() => {
-    const timer = setTimeout(() => setDebounced(value), delayMs);
-    return () => clearTimeout(timer);
-  }, [value, delayMs]);
-  return debounced;
 }
 
 const styles = themedStyles((c) =>
@@ -881,6 +1064,23 @@ const styles = themedStyles((c) =>
     empty: { fontSize: 14, color: c.sub, textAlign: "center", marginTop: 24 },
     headerRight: { flexDirection: "row", alignItems: "center", gap: 12, marginRight: 4 },
     list: { gap: 10, paddingBottom: 24 },
+    listHeader: { gap: 12 },
+    countTools: { flexDirection: "row", alignItems: "center", gap: 8 },
+    clearAll: { justifyContent: "center", paddingHorizontal: 4 },
+    clearAllLabel: { fontSize: 13, fontWeight: "700", color: c.sub },
+    scopeRow: { flexDirection: "row", gap: 8 },
+    scope: {
+      minHeight: 36,
+      justifyContent: "center",
+      paddingHorizontal: 14,
+      borderRadius: 999,
+      borderWidth: 1,
+      borderColor: c.border,
+      backgroundColor: c.surface,
+    },
+    scopeOn: { borderColor: c.primary, backgroundColor: c.primarySoft },
+    scopeLabel: { fontSize: 13, fontWeight: "700", color: c.sub },
+    scopeLabelOn: { color: c.primaryDark },
     bulkHint: { flexDirection: "row", alignItems: "center", gap: 6 },
     bulkHintText: { fontSize: 13, fontWeight: "700", color: c.body },
     bulkBar: {

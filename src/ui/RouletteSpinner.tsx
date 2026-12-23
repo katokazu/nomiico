@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import type { Restaurant } from "@/domain/models";
+import { useReduceMotion } from "@/state/useReduceMotion";
 import { RestaurantImage } from "@/ui/RestaurantImage";
 import { hofSurface, themedStyles } from "@/ui/theme";
 
@@ -10,46 +11,59 @@ const ROULETTE_DECELERATION = 1.18;
 const ROULETTE_END_DELAY_MS = 360;
 
 /**
- * 決定モード共通の抽選演出。候補カードを高速で切り替え徐々に減速してから
- * onDoneへ進める。結果自体は演出前に確定済み(スワイプ/みんなで同点で共用)。
+ * 決定モード共通の抽選演出(ガチャ・スワイプ・みんなでの同点)。候補カードを高速で切り替え、
+ * 徐々に減速してからonDoneへ進める。結果は演出の前に決まっていて、演出は見せ方だけを担う。
+ * どこをタップしても演出だけを終えられる。動きを減らす設定では切り替えを見せない
+ * (docs/specs/choice-and-visit.md G6・U10)。
  */
 export function RouletteSpinner({
+  title = "ルーレット中…",
   candidates,
   onDone,
 }: {
+  title?: string;
   candidates: Restaurant[];
   onDone: () => void;
 }) {
   const [index, setIndex] = useState(0);
+  const reduceMotion = useReduceMotion();
+  const finished = useRef(false);
+
+  // スキップと演出の終わりが重なっても、結果へ進むのは1回だけにする。
+  const finish = () => {
+    if (finished.current) return;
+    finished.current = true;
+    onDone();
+  };
 
   useEffect(() => {
-    let cancelled = false;
     let delay = ROULETTE_START_DELAY_MS;
     let timer: ReturnType<typeof setTimeout>;
     const tick = () => {
-      if (cancelled) return;
       delay = delay * ROULETTE_DECELERATION;
-      if (delay >= ROULETTE_END_DELAY_MS) {
-        onDone();
+      if (reduceMotion || delay >= ROULETTE_END_DELAY_MS) {
+        finish();
         return;
       }
       setIndex((current) => (current + 1) % candidates.length);
       timer = setTimeout(tick, delay);
     };
     timer = setTimeout(tick, delay);
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-    // 演出はマウント時に1回だけ回す(ルーレット中しか描画されない)。
+    return () => clearTimeout(timer);
+    // 演出はマウント時に1回だけ回す(抽選中しか描画されない)。
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [reduceMotion]);
 
   const restaurant = candidates[index % candidates.length];
 
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>ルーレット中…</Text>
+    <Pressable
+      style={styles.container}
+      onPress={finish}
+      accessibilityRole="button"
+      accessibilityLabel="結果を見る"
+    >
+      <Text style={styles.title}>{title}</Text>
       <View style={[styles.card, restaurant.hallOfFame && styles.rowHof]}>
         <RestaurantImage uri={restaurant.thumbnailUrl} style={styles.image} iconSize={44} />
         <View style={styles.body}>
@@ -62,7 +76,8 @@ export function RouletteSpinner({
         </View>
       </View>
       <Text style={styles.hint}>{candidates.length}店から選んでいます</Text>
-    </View>
+      <Text style={styles.skip}>結果を見る</Text>
+    </Pressable>
   );
 }
 
@@ -85,6 +100,7 @@ const styles = themedStyles((c) =>
     name: { fontSize: 22, fontWeight: "800", color: c.ink },
     genre: { fontSize: 13, color: c.sub },
     hint: { fontSize: 13, color: c.faint, textAlign: "center" },
+    skip: { fontSize: 15, fontWeight: "700", color: c.primaryDark, textAlign: "center", padding: 12 },
     rowHof: { ...hofSurface(c) },
   }),
 );
