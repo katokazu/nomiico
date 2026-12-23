@@ -7,6 +7,8 @@
 import { parseDraftForm } from "@/domain/draft";
 import type { BusinessStatus, DraftForm } from "@/domain/models";
 
+import { unescapeFormula } from "./csv";
+
 /** Takeout 取り込み時の列マッピング。対象フィールド → CSV のヘッダ名。 */
 export type ImportColumnMapping = {
   name?: string;
@@ -95,7 +97,8 @@ function trimmedOrUndefined(value: string | undefined): string | undefined {
 }
 
 /** 書き出しCSVの1行(ヘッダ名→値)をレコードへ。name が空なら null(取り込み不可)。 */
-export function parseBackupRow(raw: Record<string, string>): BackupRecord | null {
+export function parseBackupRow(source: Record<string, string>): BackupRecord | null {
+  const raw = unescapeRow(source);
   const name = (raw.name ?? "").trim();
   if (!name) return null;
   return {
@@ -145,12 +148,20 @@ export interface BackupDraftRecord {
   updatedAt?: string;
 }
 
+/** 書き出し時の数式の無害化を元に戻す。 */
+function unescapeRow(raw: Record<string, string>): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(raw).map(([key, value]) => [key, unescapeFormula(value ?? "")]),
+  );
+}
+
 export function isDraftRow(raw: Record<string, string>): boolean {
   return (raw.row_type ?? "").trim() === "draft";
 }
 
 /** CSVの下書き行をレコードへ。元のIDが読めない行は照合できないため null。 */
-export function parseBackupDraftRow(raw: Record<string, string>): BackupDraftRecord | null {
+export function parseBackupDraftRow(source: Record<string, string>): BackupDraftRecord | null {
+  const raw = unescapeRow(source);
   let data: Record<string, unknown>;
   try {
     const parsed: unknown = JSON.parse(raw.draft_data ?? "");

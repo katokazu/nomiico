@@ -1,7 +1,7 @@
 import { hasDraftContent } from "@/domain/draft";
 import type { Draft, Restaurant } from "@/domain/models";
 
-import { toCsv } from "./csv";
+import { escapeFormula, toCsv } from "./csv";
 
 /**
  * 保存済み店舗 → CSV 文字列の純関数 (docs/specs/pro-features.md #Pro)。
@@ -79,11 +79,15 @@ export function buildRestaurantsCsv(list: Restaurant[], drafts: Draft[] = []): s
     r.businessStatus ?? "",
     r.pinnedAt ?? "",
   ]);
-  if (draftRows.length === 0) return toCsv(EXPORT_HEADERS, rows);
+  if (draftRows.length === 0) return toCsv(EXPORT_HEADERS, rows.map(toSafeRow));
   return toCsv(
     [...EXPORT_HEADERS, ...DRAFT_HEADERS],
-    [...rows.map((row) => [...row, "restaurant", ""]), ...draftRows],
+    [...rows.map((row) => [...row, "restaurant", ""]), ...draftRows].map(toSafeRow),
   );
+}
+
+function toSafeRow<T>(row: T[]): (T | string)[] {
+  return row.map((cell) => (typeof cell === "string" ? escapeFormula(cell) : cell));
 }
 
 function toDraftRow(draft: Draft): string[] {
