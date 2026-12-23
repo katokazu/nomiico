@@ -1,7 +1,7 @@
 import * as FileSystem from "expo-file-system/legacy";
 import * as Sharing from "expo-sharing";
 
-import type { Restaurant } from "@/domain/models";
+import type { Draft, Restaurant } from "@/domain/models";
 
 import { buildRestaurantsCsv } from "./exportCsv";
 
@@ -19,19 +19,25 @@ export async function canShare(): Promise<boolean> {
  * 店舗一覧を CSV ファイルに書き出し、共有シートを開く。
  * ファイルはキャッシュ領域に置き、外部送信はしない(共有先はユーザーが選ぶ)。
  */
-export async function exportRestaurantsToCsv(list: Restaurant[]): Promise<{ uri: string }> {
-  const csv = buildRestaurantsCsv(list);
+export async function exportRestaurantsToCsv(
+  list: Restaurant[],
+  drafts: Draft[] = [],
+  onGenerated?: () => Promise<void>,
+): Promise<{ uri: string; sheetOpened: boolean }> {
+  const csv = buildRestaurantsCsv(list, drafts);
   const stamp = new Date().toISOString().slice(0, 10);
   const uri = `${FileSystem.cacheDirectory}nomiico-export-${stamp}.csv`;
   await FileSystem.writeAsStringAsync(uri, csv, {
     encoding: FileSystem.EncodingType.UTF8,
   });
-  if (await Sharing.isAvailableAsync()) {
+  await onGenerated?.();
+  const sheetOpened = await Sharing.isAvailableAsync();
+  if (sheetOpened) {
     await Sharing.shareAsync(uri, {
       mimeType: "text/csv",
       dialogTitle: "お店リストを書き出す",
       UTI: "public.comma-separated-values-text",
     });
   }
-  return { uri };
+  return { uri, sheetOpened };
 }

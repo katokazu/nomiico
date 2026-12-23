@@ -5,8 +5,11 @@ import {
   eq,
   gte,
   inArray,
+  isNotNull,
   isNull,
+  lt,
   lte,
+  notInArray,
   or,
   sql,
   type SQL,
@@ -23,18 +26,22 @@ import type {
   RestaurantSearchSort,
   SaveRestaurantInput,
 } from "@/domain/models";
-import { normalizeUrl } from "@/domain/urlNormalize";
+import { buildSearchText, normalizeSearchText } from "@/domain/searchText";
+import { tryNormalizeUrl } from "@/domain/urlNormalize";
 
 import type { db as Database } from "./client";
 import type { ActiveListProvider } from "./listRepository";
 import { getOwnerId, type OwnerIdProvider } from "./ownerId";
 import {
+  areas,
   decisionSessions,
+  genres,
   restaurantAreas,
   restaurantGenres,
   restaurantLists,
   restaurantTags,
   restaurants,
+  tags,
 } from "./schema";
 import { toRestaurant, toRestaurantsWithTags, toRestaurantWithTags } from "./mappers";
 import { newId, nowIso } from "./util";
@@ -75,10 +82,10 @@ export class SqliteRestaurantRepository implements RestaurantRepository {
         searchName: normalizeSearchText(input.name?.trim() || "名称未設定"),
         sourceUrl: input.sourceUrl,
         sourceType: input.sourceType,
-        normalizedUrl: safeNormalizeUrl(input.sourceUrl),
+        normalizedUrl: tryNormalizeUrl(input.sourceUrl),
         thumbnailUrl: toStoredImagePath(input.thumbnailUrl),
         desireLevel: input.desireLevel ?? 3,
-        createdAt: now,
+        createdAt: input.createdAt ?? now,
         updatedAt: now,
       })
       .returning();
@@ -117,10 +124,31 @@ export class SqliteRestaurantRepository implements RestaurantRepository {
       .select()
       .from(restaurants)
       .where(and(eq(restaurants.ownerId, ownerId), eq(restaurants.normalizedUrl, normalizedUrl)));
-    if (!row) {
-      return null;
+    if (row) {
+      return toRestaurantWithTags(this.db, row);
     }
-    return toRestaurantWithTags(this.db, row);
+    // 追加URLは原文のJSON配列で持つため、比べる側で正規化する。
+    const extras = await this.db
+      .select({ id: restaurants.id, extraUrls: restaurants.extraUrls })
+      .from(restaurants)
+      .where(and(eq(restaurants.ownerId, ownerId), isNotNull(restaurants.extraUrls)))
+      .orderBy(asc(restaurants.createdAt), asc(restaurants.id));
+    const match = extras.find((entry) =>
+      parseUrlList(entry.extraUrls).some((url) => tryNormalizeUrl(url) === normalizedUrl),
+    );
+    return match ? this.findById(match.id) : null;
+  }
+
+  async findByName(name: string): Promise<Restaurant[]> {
+    const key = normalizeSearchText(name);
+    if (!key) return [];
+    const ownerId = await this.ownerId();
+    const rows = await this.db
+      .select()
+      .from(restaurants)
+      .where(and(eq(restaurants.ownerId, ownerId), eq(restaurants.searchName, key)))
+      .orderBy(asc(restaurants.createdAt), asc(restaurants.id));
+    return toRestaurantsWithTags(this.db, rows);
   }
 
   async list(query: ListQuery): Promise<Restaurant[]> {
@@ -168,7 +196,7 @@ export class SqliteRestaurantRepository implements RestaurantRepository {
     // (thumbnailUrl等と同じNULL上書き規約)。
     if ("sourceUrl" in patch) {
       values.sourceUrl = patch.sourceUrl ?? null;
-      values.normalizedUrl = safeNormalizeUrl(patch.sourceUrl) ?? null;
+      values.normalizedUrl = tryNormalizeUrl(patch.sourceUrl) ?? null;
     }
     if ("extraUrls" in patch) {
       values.extraUrls =
@@ -181,6 +209,11 @@ export class SqliteRestaurantRepository implements RestaurantRepository {
     if ("address" in patch) values.address = patch.address ?? null;
     if ("priceRange" in patch) values.priceRange = patch.priceRange ?? null;
     if ("memo" in patch) values.memo = patch.memo ?? null;
+    if ("phone" in patch) values.phone = patch.phone ?? null;
+    if ("businessStatus" in patch) values.businessStatus = patch.businessStatus ?? null;
+    if ("address" in patch || "memo" in patch) {
+      values.searchText = await this.nextSearchText(id, ownerId, patch);
+    }
     if (patch.desireLevel !== undefined) values.desireLevel = patch.desireLevel;
     if (patch.favorite !== undefined) values.favorite = patch.favorite ? 1 : 0;
     if (patch.personalRating !== undefined) values.personalRating = patch.personalRating;
@@ -206,6 +239,79 @@ export class SqliteRestaurantRepository implements RestaurantRepository {
       throw new Error(`restaurant not found: ${id}`);
     }
     return updated;
+  }
+
+  /** 住所・メモの片方だけが変わっても、もう片方と合わせて検索用本文を作り直す。 */
+  private async nextSearchText(
+    id: string,
+    ownerId: string,
+    patch: Partial<Restaurant>,
+  ): Promise<string> {
+    const [current] = await this.db
+      .select({ address: restaurants.address, memo: restaurants.memo })
+      .from(restaurants)
+      .where(and(eq(restaurants.id, id), eq(restaurants.ownerId, ownerId)));
+    return buildSearchText({
+      address: "address" in patch ? patch.address : current?.address,
+      memo: "memo" in patch ? patch.memo : current?.memo,
+    });
+  }
+
+  async listArchived(): Promise<Restaurant[]> {
+    const ownerId = await this.ownerId();
+    const rows = await this.db
+      .select()
+      .from(restaurants)
+      .where(and(eq(restaurants.ownerId, ownerId), eq(restaurants.archived, 1)))
+      .orderBy(desc(restaurants.updatedAt), asc(restaurants.id));
+    return toRestaurantsWithTags(this.db, rows);
+  }
+
+  async setFavorite(id: string, favorite: boolean): Promise<void> {
+    const ownerId = await this.ownerId();
+    await this.db
+      .update(restaurants)
+      .set({ favorite: favorite ? 1 : 0 })
+      .where(and(eq(restaurants.id, id), eq(restaurants.ownerId, ownerId)));
+  }
+
+  async setPinned(id: string, pinned: boolean): Promise<void> {
+    const ownerId = await this.ownerId();
+    const conditions = [eq(restaurants.id, id), eq(restaurants.ownerId, ownerId)];
+    // 留め済みの店への再送では、並び順の基準になる日時を動かさない。
+    if (pinned) conditions.push(isNull(restaurants.pinnedAt));
+    await this.db
+      .update(restaurants)
+      .set({ pinnedAt: pinned ? nowIso() : null })
+      .where(and(...conditions));
+  }
+
+  private async pinnedConditions(): Promise<SQL[]> {
+    const conditions: SQL[] = [
+      eq(restaurants.ownerId, await this.ownerId()),
+      eq(restaurants.archived, 0),
+      isNotNull(restaurants.pinnedAt),
+    ];
+    const listCondition = await this.activeListCondition();
+    if (listCondition) conditions.push(listCondition);
+    return conditions;
+  }
+
+  async listPinned(): Promise<Restaurant[]> {
+    const rows = await this.db
+      .select()
+      .from(restaurants)
+      .where(and(...(await this.pinnedConditions())))
+      .orderBy(desc(restaurants.pinnedAt), asc(restaurants.id));
+    return toRestaurantsWithTags(this.db, rows);
+  }
+
+  async countPinned(): Promise<number> {
+    const [row] = await this.db
+      .select({ count: sql<number>`count(*)` })
+      .from(restaurants)
+      .where(and(...(await this.pinnedConditions())));
+    return Number(row?.count ?? 0);
   }
 
   async setArchived(id: string, archived: boolean): Promise<void> {
@@ -239,7 +345,7 @@ export class SqliteRestaurantRepository implements RestaurantRepository {
     options: CandidateQueryOptions = {},
   ): Promise<Restaurant[]> {
     const ownerId = await this.ownerId();
-    const conditions = await this.buildCandidateConditions(ownerId, filter);
+    const conditions = await this.buildCandidateConditions(ownerId, filter, options);
     if (!conditions) {
       return [];
     }
@@ -262,9 +368,12 @@ export class SqliteRestaurantRepository implements RestaurantRepository {
     return toRestaurantsWithTags(this.db, rows);
   }
 
-  async countCandidates(filter: CandidateFilter): Promise<number> {
+  async countCandidates(
+    filter: CandidateFilter,
+    options: Pick<CandidateQueryOptions, "restaurantIds" | "excludeIds"> = {},
+  ): Promise<number> {
     const ownerId = await this.ownerId();
-    const conditions = await this.buildCandidateConditions(ownerId, filter);
+    const conditions = await this.buildCandidateConditions(ownerId, filter, options);
     if (!conditions) {
       return 0;
     }
@@ -287,7 +396,19 @@ export class SqliteRestaurantRepository implements RestaurantRepository {
     const nameQuery = normalizeSearchText(criteria.nameQuery);
     if (nameQuery) {
       // lower(name)を毎回計算せず、保存時に作る検索用カラムへ部分一致する。
-      conditions.push(sql`instr(${restaurants.searchName}, ${nameQuery}) > 0`);
+      const nameMatch = sql`instr(${restaurants.searchName}, ${nameQuery}) > 0`;
+      if (criteria.searchScope === "all") {
+        const labeledIds = await this.restaurantIdsMatchingLabels(ownerId, nameQuery);
+        conditions.push(
+          or(
+            nameMatch,
+            sql`instr(${restaurants.searchText}, ${nameQuery}) > 0`,
+            labeledIds.length > 0 ? inArray(restaurants.id, labeledIds) : undefined,
+          )!,
+        );
+      } else {
+        conditions.push(nameMatch);
+      }
     }
     if (criteria.areaIds && criteria.areaIds.length > 0) {
       const ids = await this.restaurantIdsWithAnyArea(criteria.areaIds);
@@ -300,13 +421,7 @@ export class SqliteRestaurantRepository implements RestaurantRepository {
       conditions.push(inArray(restaurants.id, ids));
     }
     if (criteria.budgetMax !== undefined) {
-      // pickCandidatesと同じベストエフォート比較。未入力は除外しない。
-      conditions.push(
-        or(
-          isNull(restaurants.priceRange),
-          sql`CAST(${restaurants.priceRange} AS INTEGER) <= ${criteria.budgetMax}`,
-        )!,
-      );
+      conditions.push(buildBudgetCondition(criteria.budgetMax, criteria.excludeUnknownBudget));
     }
     if (criteria.tagIds && criteria.tagIds.length > 0) {
       const taggedIds = await this.restaurantIdsWithAnyTag(criteria.tagIds);
@@ -337,6 +452,32 @@ export class SqliteRestaurantRepository implements RestaurantRepository {
     return toRestaurantsWithTags(this.db, rows);
   }
 
+  /** 名前がキーワードを含むタグ・ジャンル・エリアの付いた店。表記揺れはJS側で吸収する。 */
+  private async restaurantIdsMatchingLabels(ownerId: string, key: string): Promise<string[]> {
+    const matching = (rows: { id: string; name: string }[]) =>
+      rows.filter((row) => normalizeSearchText(row.name).includes(key)).map((row) => row.id);
+    const [tagRows, genreRows, areaRows] = await Promise.all([
+      this.db.select({ id: tags.id, name: tags.name }).from(tags).where(eq(tags.ownerId, ownerId)),
+      this.db
+        .select({ id: genres.id, name: genres.name })
+        .from(genres)
+        .where(eq(genres.ownerId, ownerId)),
+      this.db
+        .select({ id: areas.id, name: areas.name })
+        .from(areas)
+        .where(eq(areas.ownerId, ownerId)),
+    ]);
+    const tagIds = matching(tagRows);
+    const genreIds = matching(genreRows);
+    const areaIds = matching(areaRows);
+    const found = await Promise.all([
+      tagIds.length > 0 ? this.restaurantIdsWithAnyTag(tagIds) : [],
+      genreIds.length > 0 ? this.restaurantIdsWithAnyGenre(genreIds) : [],
+      areaIds.length > 0 ? this.restaurantIdsWithAnyArea(areaIds) : [],
+    ]);
+    return [...new Set(found.flat())];
+  }
+
   private async restaurantIdsWithAnyTag(tagIds: string[]): Promise<string[]> {
     const rows = await this.db
       .select({ restaurantId: restaurantTags.restaurantId })
@@ -364,8 +505,21 @@ export class SqliteRestaurantRepository implements RestaurantRepository {
   private async buildCandidateConditions(
     ownerId: string,
     filter: CandidateFilter,
+    scope: Pick<CandidateQueryOptions, "restaurantIds" | "excludeIds"> = {},
   ): Promise<SQL[] | null> {
-    const conditions: SQL[] = [eq(restaurants.ownerId, ownerId), eq(restaurants.archived, 0)];
+    // 閉業・休業の店は、決定・今日の一店・通知・ウィジェットのどれにも出さない(C6)。
+    const conditions: SQL[] = [
+      eq(restaurants.ownerId, ownerId),
+      eq(restaurants.archived, 0),
+      isNull(restaurants.businessStatus),
+    ];
+    if (scope.restaurantIds) {
+      if (scope.restaurantIds.length === 0) return null;
+      conditions.push(inArray(restaurants.id, scope.restaurantIds));
+    }
+    if (scope.excludeIds && scope.excludeIds.length > 0) {
+      conditions.push(notInArray(restaurants.id, scope.excludeIds));
+    }
     const listCondition = await this.activeListCondition();
     if (listCondition) conditions.push(listCondition);
     // 訪問済みは既定で含む。visitedOnlyは訪問済みだけ、excludeVisitedは未訪問だけに絞る。
@@ -392,13 +546,14 @@ export class SqliteRestaurantRepository implements RestaurantRepository {
       conditions.push(inArray(restaurants.id, ids));
     }
     if (filter.budgetMax !== undefined) {
-      // price_rangeは自由文字列(例"3000円")のため先頭の数値をベストエフォートで抽出する
-      // (SQLiteのCASTは先頭の数値以外を無視する)。未入力/数値化できない場合は除外しない
-      // (メタデータ欠損を通常ケースとして扱う)。
+      conditions.push(buildBudgetCondition(filter.budgetMax, filter.excludeUnknownBudget));
+    }
+    if (filter.recentVisitDays !== undefined) {
+      // 訪問日が分からない店は除外しない。
       conditions.push(
         or(
-          isNull(restaurants.priceRange),
-          sql`CAST(${restaurants.priceRange} AS INTEGER) <= ${filter.budgetMax}`,
+          isNull(restaurants.lastVisitedAt),
+          lt(restaurants.lastVisitedAt, recentVisitCutoff(filter.recentVisitDays, new Date())),
         )!,
       );
     }
@@ -412,6 +567,24 @@ export class SqliteRestaurantRepository implements RestaurantRepository {
     conditions.push(...buildRatingRangeConditions(filter));
     return conditions;
   }
+}
+
+/**
+ * 予算上限の条件。price_rangeは自由文字列(例"3000円")のため先頭の数値をベストエフォートで
+ * 抽出する(SQLiteのCASTは先頭の数値以外を無視し、数値が無ければ0になる)。
+ * 既定では未入力・数値化できない店も残し、excludeUnknown指定時だけ外す。
+ */
+function buildBudgetCondition(budgetMax: number, excludeUnknown: boolean | undefined): SQL {
+  const amount = sql`CAST(${restaurants.priceRange} AS INTEGER)`;
+  if (excludeUnknown) {
+    return and(isNotNull(restaurants.priceRange), sql`${amount} > 0`, sql`${amount} <= ${budgetMax}`)!;
+  }
+  return or(isNull(restaurants.priceRange), sql`${amount} <= ${budgetMax}`)!;
+}
+
+/** 今日を含む直近days暦日の始まり(端末のローカル0時)をUTC ISOで返す。 */
+export function recentVisitCutoff(days: number, now: Date): string {
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate() - (days - 1)).toISOString();
 }
 
 /**
@@ -481,17 +654,6 @@ function buildDecisionPrefilterOrderBy(): SQL[] {
   ];
 }
 
-function normalizeSearchText(value: string | undefined): string {
-  return (value ?? "").normalize("NFKC").trim().toLocaleLowerCase();
-}
-
-function safeNormalizeUrl(sourceUrl: string | undefined): string | undefined {
-  if (!sourceUrl) {
-    return undefined;
-  }
-  try {
-    return normalizeUrl(sourceUrl);
-  } catch {
-    return undefined;
-  }
+function parseUrlList(json: string | null): string[] {
+  return json ? (JSON.parse(json) as string[]) : [];
 }

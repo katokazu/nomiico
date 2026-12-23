@@ -62,6 +62,9 @@ export interface Area {
   isSystem: boolean;
 }
 
+/** 本人が付ける営業状態。閉業・休業の店は候補・通知・ウィジェットに出さない。 */
+export type BusinessStatus = "closed" | "suspended";
+
 export interface Restaurant {
   id: string;
   name: string;
@@ -74,6 +77,9 @@ export interface Restaurant {
   address?: string;
   priceRange?: string; // 固定選択の上限値文字列(domain/priceRange.ts)。取り込みデータは自由文字列もありうる
   memo?: string; // 店舗メモ(訪問記録のメモとは別。行く前に見返す自由記述)
+  phone?: string; // 電話番号(入力した表記のまま)
+  businessStatus?: BusinessStatus; // 未設定=営業中または未確認
+  pinnedAt?: string; // ピン留めした日時(UTC)。未設定=未ピン
   desireLevel: number; // 1..5
   favorite: boolean; // お気に入り(好きな店。殿堂入りとは独立)
   personalRating: number; // 0..5 (0=未評価。星マークの「個人的評価」)
@@ -99,6 +105,79 @@ export interface SaveRestaurantInput {
   sourceType: SourceType;
   thumbnailUrl?: string;
   desireLevel?: number; // 既定3
+  createdAt?: string; // 下書きからの登録では、下書きを最初に保存した日時を引き継ぐ
+}
+
+/** 下書きが引き継ぐ、入力途中のフォームのラベル。復元先では名前で照合する。 */
+export interface DraftLabel {
+  id: string;
+  name: string;
+}
+
+/** 下書きに残す入力途中のフォーム (docs/specs/drafts.md D8)。メモ・画像・URLは下書き本体が持つ。 */
+export interface DraftForm {
+  version: 1;
+  name?: string;
+  address?: string;
+  phone?: string;
+  priceRange?: string;
+  desireLevel?: number;
+  personalRating?: number;
+  favorite?: boolean;
+  hallOfFame?: boolean;
+  visited?: boolean;
+  genres?: DraftLabel[];
+  areas?: DraftLabel[];
+  tags?: DraftLabel[];
+  lists?: DraftLabel[];
+}
+
+/** とりあえず保存した下書き (docs/specs/drafts.md)。決定モード `draft` とは別の概念。 */
+export interface Draft {
+  id: string;
+  memo?: string;
+  imageUri?: string;
+  urls: string[];
+  sourceType: SourceType;
+  listId?: string; // 保存時に選んでいたリスト
+  listName?: string; // 上のリストの現在の名前。消えていれば undefined
+  form?: DraftForm;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SaveDraftInput {
+  memo?: string;
+  imageUri?: string;
+  urls?: string[];
+  sourceType?: SourceType;
+  listId?: string;
+  form?: DraftForm;
+}
+
+/** 一覧の表示形式 (docs/specs/save-and-browse.md B5)。 */
+export type RestaurantViewMode = "compact" | "normal" | "photo";
+
+export type GachaDrawMode = "single" | "triple";
+
+/** 書き出しについて端末が確かめられた事実だけを残す。外部への保存が終わったかは分からない。 */
+export interface ExportRecord {
+  generatedAt: string; // ファイルを作れた日時
+  sheetOpenedAt?: string; // 共有シートを開いた日時
+}
+
+/** 端末内の表示設定。未設定のキーは既定の動きをする。 */
+export interface AppPreferences {
+  searchSort?: RestaurantSearchSort;
+  viewMode?: RestaurantViewMode;
+  recentTagIds?: string[];
+  reduceMotion?: boolean;
+  csvExport?: ExportRecord;
+  fullExport?: ExportRecord;
+  lastGacha?: { filter: CandidateFilter; drawMode: GachaDrawMode };
+  /** 直前に受け取った共有。OSが同じ共有を配り直しても二重に作らないために使う。 */
+  lastShare?: { key: string; at: string; kind: "draft" | "restaurant"; id: string };
+  searchKeyVersion?: number;
 }
 
 export interface ListQuery {
@@ -137,6 +216,13 @@ export interface CandidateQueryOptions {
   limit?: number;
   /** JSスコアリング前の概算優先順。高評価・未提案・古い保存を上に寄せる。 */
   orderBy?: "decisionPrefilter";
+  /**
+   * この集合の中だけから選ぶ(検索結果からのガチャ、docs/adr/0016-search-to-decision.md)。
+   * 空配列は候補なし。渡した集合より広がることはない。
+   */
+  restaurantIds?: string[];
+  /** 今回だけ外す店(除外・満席)。 */
+  excludeIds?: string[];
 }
 
 /** 評価レンジ(0..5、両端含む)。未指定の側は制限なし。0は未評価も含む。 */
@@ -158,6 +244,8 @@ export interface CandidateFilter extends RatingRangeCriteria {
   visitedOnly?: boolean; // trueで訪問済みのみ。excludeVisitedとは排他
   hallOfFame?: boolean; // trueで殿堂入りのみ。訪問済み除外は適用しない
   favoriteOnly?: boolean; // trueでお気に入りのみ
+  excludeUnknownBudget?: boolean; // 予算上限の指定時、予算未設定の店を除く。既定は含む
+  recentVisitDays?: number; // 直近N暦日(今日を含む)に行った店を除く
 }
 
 /**
@@ -165,7 +253,8 @@ export interface CandidateFilter extends RatingRangeCriteria {
  * 決定モードのCandidateFilterと違い、訪問済み・殿堂入りを既定で含む全保存店舗が母集合。
  */
 export interface RestaurantSearchCriteria extends RatingRangeCriteria {
-  nameQuery?: string; // 店名の部分一致
+  nameQuery?: string; // キーワード。既定は店名の部分一致
+  searchScope?: "all"; // 店名に加えて住所・メモ・ラベルも探す。未指定は店名のみ
   areaIds?: string[];
   genreIds?: string[];
   budgetMax?: number;
@@ -174,6 +263,7 @@ export interface RestaurantSearchCriteria extends RatingRangeCriteria {
   visitedOnly?: boolean;
   hallOfFameOnly?: boolean;
   favoriteOnly?: boolean;
+  excludeUnknownBudget?: boolean; // 予算上限の指定時、予算未設定の店を除く。既定は含む
 }
 
 /** 探すタブのソートキー。budgetはprice_rangeの数値解釈、日付系はISO文字列比較。 */
@@ -317,6 +407,8 @@ export interface DecisionSession {
 export interface StartSessionOptions {
   participantCount?: number; // vote/ranking用
   candidateLimit?: number; // vote/rankingなど、セッション候補数を明示的に絞る場合
+  restaurantIds?: string[]; // 検索結果など、この集合の中だけを候補にする
+  excludeIds?: string[]; // 今回だけ外す店
 }
 
 export interface ImportBatch {
@@ -337,6 +429,10 @@ export interface ImportResult {
   created: number;
   skipped: number;
   failed: number;
+  /** 下書きの件数。店舗とは分けて数える(docs/specs/drafts.md D4)。 */
+  drafts?: { created: number; skipped: number; conflicts: number };
+  /** 復元できなかった写真の枚数(書き出し時・展開時の欠落を含む)。 */
+  missingImages?: number;
   /** Google Takeout の取り込みで、新しい店を入れたリスト名(docs/specs/lists.md #新規保存時)。 */
   addedToList?: string;
 }

@@ -7,7 +7,8 @@
 
 export const BUNDLE_APP = "nomiico";
 export const BUNDLE_TYPE = "full-backup";
-export const BUNDLE_VERSION = 1;
+/** 2: 下書き(drafts)と電話番号・営業状態・ピン留めを追加。1 のファイルもそのまま読める。 */
+export const BUNDLE_VERSION = 2;
 
 /** バンドル内の1店舗。visits とは restaurantRef(元ID)で結ぶ。 */
 export interface BundleRestaurant {
@@ -25,6 +26,9 @@ export interface BundleRestaurant {
   nearestStation?: string;
   priceRange?: string;
   memo?: string;
+  phone?: string;
+  businessStatus?: string;
+  pinnedAt?: string;
   desireLevel: number;
   favorite: boolean;
   personalRating: number;
@@ -48,6 +52,19 @@ export interface BundleVisit {
   createdAt?: string;
 }
 
+/** バンドル内の1下書き(docs/specs/drafts.md D4)。ref は元の下書きIDで、再取り込みの照合に使う。 */
+export interface BundleDraft {
+  ref: string;
+  memo?: string;
+  urls: string[];
+  sourceType?: string;
+  image?: string; // 下書き画像の image id(images マップの参照)
+  listName?: string;
+  form?: unknown;
+  createdAt: string;
+  updatedAt?: string;
+}
+
 export interface BackupBundle {
   app: string;
   type: string;
@@ -55,6 +72,10 @@ export interface BackupBundle {
   exportedAt: string;
   restaurants: BundleRestaurant[];
   visits: BundleVisit[];
+  /** バージョン1のバンドルには無い(下書き0件として扱う)。 */
+  drafts?: BundleDraft[];
+  /** 書き出し時に読めず、同梱できなかった写真の枚数。 */
+  missingImages?: number;
   /** image id → base64(データURIプレフィックス無し)。 */
   images: Record<string, string>;
 }
@@ -89,6 +110,19 @@ export function parseBundle(text: string): BackupBundle | null {
     exportedAt: typeof b.exportedAt === "string" ? b.exportedAt : "",
     restaurants: b.restaurants as BundleRestaurant[],
     visits: b.visits as BundleVisit[],
+    drafts: Array.isArray(b.drafts) ? b.drafts.filter(isBundleDraft) : [],
+    missingImages: typeof b.missingImages === "number" ? b.missingImages : 0,
     images: b.images as Record<string, string>,
   };
+}
+
+function isBundleDraft(value: unknown): value is BundleDraft {
+  if (typeof value !== "object" || value === null) return false;
+  const draft = value as Partial<BundleDraft>;
+  return (
+    typeof draft.ref === "string" &&
+    typeof draft.createdAt === "string" &&
+    Array.isArray(draft.urls) &&
+    draft.urls.every((url) => typeof url === "string")
+  );
 }

@@ -45,6 +45,8 @@ export const userSettings = sqliteTable("user_settings", {
   // いま選んでいるリスト(docs/specs/lists.md)。NULL = 「すべて」。参照先が消えたら
   // リポジトリ側で NULL として扱う(FK は張らない。ALTER TABLE で後付けするため)。
   activeListId: text("active_list_id"),
+  // 並び順・表示形式・最近使ったタグなどの表示設定(JSON、domain/models.ts AppPreferences)。
+  preferences: text("preferences"),
   updatedAt: text("updated_at").notNull(),
 });
 
@@ -59,6 +61,7 @@ export const importBatches = sqliteTable(
     fileName: text("file_name"),
     createdCount: integer("created_count").notNull().default(0),
     skippedCount: integer("skipped_count").notNull().default(0),
+    draftCount: integer("draft_count").notNull().default(0),
     createdAt: text("created_at").notNull(),
   },
   (table) => [index("idx_import_batches_owner").on(table.ownerId)],
@@ -73,6 +76,7 @@ export const restaurants = sqliteTable(
       .references(() => appUser.id),
     name: text("name").notNull(),
     searchName: text("search_name").notNull().default(""),
+    searchText: text("search_text").notNull().default(""), // 住所・店舗メモの正規化済み本文(横断検索用)
     sourceUrl: text("source_url"),
     sourceType: text("source_type").notNull(),
     normalizedUrl: text("normalized_url"),
@@ -83,6 +87,9 @@ export const restaurants = sqliteTable(
     address: text("address"),
     priceRange: text("price_range"),
     memo: text("memo"), // 店舗メモ(訪問記録のメモとは別。行く前に見返す自由記述)
+    phone: text("phone"), // 電話番号(入力した表記のまま)
+    businessStatus: text("business_status"), // closed=閉業 / suspended=休業。NULL=営業中または未確認
+    pinnedAt: text("pinned_at"), // ピン留めした日時。NULL=未ピン(docs/adr/0017-pinned-restaurants.md)
     desireLevel: integer("desire_level").notNull().default(3),
     favorite: integer("favorite").notNull().default(0),
     personalRating: integer("personal_rating").notNull().default(0),
@@ -147,6 +154,11 @@ export const restaurants = sqliteTable(
       table.lastVisitedAt,
     ),
     index("idx_restaurants_normalized_url").on(table.ownerId, table.normalizedUrl),
+    index("idx_restaurants_owner_archived_pinned").on(
+      table.ownerId,
+      table.archived,
+      table.pinnedAt,
+    ),
   ],
 );
 
@@ -387,4 +399,30 @@ export const visits = sqliteTable(
     // (同日の記録はvisited_atが同値になる)。統計の訪問集計もこの索引に乗る。
     index("idx_visits_owner_visited_at").on(table.ownerId, table.visitedAt, table.id),
   ],
+);
+
+/**
+ * とりあえず保存した下書き (docs/specs/drafts.md、docs/adr/0014-drafts.md)。
+ * 店を特定する前の情報で、店舗(restaurants)には数えない。
+ */
+export const drafts = sqliteTable(
+  "drafts",
+  {
+    id: text("id").primaryKey(),
+    ownerId: text("owner_id")
+      .notNull()
+      .references(() => appUser.id),
+    memo: text("memo"),
+    imagePath: text("image_path"), // 端末内の相対パス images/<file>
+    urls: text("urls"), // 入力順のURL(JSON配列、原文のまま)
+    sourceType: text("source_type").notNull(),
+    listId: text("list_id"), // 保存時に選んでいたリスト(候補)。FKは張らない
+    formData: text("form_data"), // 入力途中の登録フォーム(版付きJSON)
+    importBatchId: text("import_batch_id").references(() => importBatches.id, {
+      onDelete: "set null",
+    }),
+    createdAt: text("created_at").notNull(),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (table) => [index("idx_drafts_owner_created").on(table.ownerId, table.createdAt)],
 );

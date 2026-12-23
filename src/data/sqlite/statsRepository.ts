@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, inArray, isNotNull, lt, min, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, min, sql } from "drizzle-orm";
 
 import type { StatsRepository } from "@/data/repository";
 import { reviewYearsSince, type AnnualReviewSource } from "@/domain/annualReview";
@@ -69,6 +69,8 @@ export class SqliteStatsRepository implements StatsRepository {
           eq(restaurants.ownerId, ownerId),
           eq(restaurants.archived, 0),
           eq(restaurants.visited, 0),
+          // 次の決定へ戻すための提案なので、閉業・休業の店は出さない。
+          isNull(restaurants.businessStatus),
         ),
       )
       // 保存が古い順 = 一番長く眠っている行きたいから先に浮上させる。

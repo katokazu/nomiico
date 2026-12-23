@@ -2,7 +2,7 @@ import * as Crypto from "expo-crypto";
 import * as FileSystem from "expo-file-system/legacy";
 import * as Sharing from "expo-sharing";
 
-import type { Restaurant, Visit } from "@/domain/models";
+import type { Draft, Restaurant, Visit } from "@/domain/models";
 import { IMAGE_DIR } from "@/services/media/persistImage";
 
 import {
@@ -12,6 +12,7 @@ import {
   parseBundle,
   serializeBundle,
   type BackupBundle,
+  type BundleDraft,
   type BundleRestaurant,
   type BundleVisit,
 } from "./bundle";
@@ -26,11 +27,15 @@ function isRemote(uri: string | undefined): boolean {
   return !!uri && /^https?:\/\//i.test(uri);
 }
 
-/** ローカル画像を base64 で埋め込み、その image id を返す(リモート/失敗時は undefined)。 */
+/**
+ * ローカル画像を base64 で埋め込み、その image id を返す(リモート/失敗時は undefined)。
+ * 読めなかった画像は missing に控え、欠落を黙って成功扱いしない。
+ */
 async function embedLocalImage(
   uri: string | undefined,
   images: Record<string, string>,
   uriToId: Map<string, string>,
+  missing: Set<string>,
 ): Promise<string | undefined> {
   if (!uri || isRemote(uri)) return undefined;
   const cached = uriToId.get(uri);
@@ -44,21 +49,24 @@ async function embedLocalImage(
     uriToId.set(uri, id);
     return id;
   } catch {
+    missing.add(uri);
     return undefined;
   }
 }
 
-/** 店舗＋訪問からフルバックアップのバンドルを構築する。 */
+/** 店舗＋訪問＋下書きからフルバックアップのバンドルを構築する。 */
 export async function buildBundle(
   restaurantList: Restaurant[],
   visitList: Visit[],
+  draftList: Draft[] = [],
 ): Promise<BackupBundle> {
   const images: Record<string, string> = {};
+  const missing = new Set<string>();
   const uriToId = new Map<string, string>();
 
   const bundleRestaurants: BundleRestaurant[] = [];
   for (const r of restaurantList) {
-    const thumbnailImage = await embedLocalImage(r.thumbnailUrl, images, uriToId);
+    const thumbnailImage = await embedLocalImage(r.thumbnailUrl, images, uriToId, missing);
     bundleRestaurants.push({
       ref: r.id,
       name: r.name,
@@ -73,6 +81,9 @@ export async function buildBundle(
       nearestStation: r.nearestStation,
       priceRange: r.priceRange,
       memo: r.memo,
+      phone: r.phone,
+      businessStatus: r.businessStatus,
+      pinnedAt: r.pinnedAt,
       desireLevel: r.desireLevel,
       favorite: r.favorite,
       personalRating: r.personalRating,
@@ -87,7 +98,7 @@ export async function buildBundle(
 
   const bundleVisits: BundleVisit[] = [];
   for (const v of visitList) {
-    const photoImage = await embedLocalImage(v.photoUri, images, uriToId);
+    const photoImage = await embedLocalImage(v.photoUri, images, uriToId, missing);
     bundleVisits.push({
       restaurantRef: v.restaurantId,
       visitedAt: v.visitedAt,
@@ -100,6 +111,21 @@ export async function buildBundle(
     });
   }
 
+  const bundleDrafts: BundleDraft[] = [];
+  for (const draft of draftList) {
+    bundleDrafts.push({
+      ref: draft.id,
+      memo: draft.memo,
+      urls: draft.urls,
+      sourceType: draft.sourceType,
+      image: await embedLocalImage(draft.imageUri, images, uriToId, missing),
+      listName: draft.listName,
+      form: draft.form,
+      createdAt: draft.createdAt,
+      updatedAt: draft.updatedAt,
+    });
+  }
+
   return {
     app: BUNDLE_APP,
     type: BUNDLE_TYPE,
@@ -107,27 +133,36 @@ export async function buildBundle(
     exportedAt: new Date().toISOString(),
     restaurants: bundleRestaurants,
     visits: bundleVisits,
+    drafts: bundleDrafts,
+    missingImages: missing.size,
     images,
   };
 }
 
-/** フルバックアップを1ファイルに書き出し、共有シートを開く。 */
+/**
+ * フルバックアップを1ファイルに書き出し、共有シートを開く。
+ * onGenerated はファイルを作れた時点で呼ぶ(共有シートを閉じるまで待たずに記録するため)。
+ */
 export async function exportFullBackup(
   restaurantList: Restaurant[],
   visitList: Visit[],
-): Promise<{ uri: string }> {
-  const bundle = await buildBundle(restaurantList, visitList);
+  draftList: Draft[] = [],
+  onGenerated?: () => Promise<void>,
+): Promise<{ uri: string; missingImages: number; sheetOpened: boolean }> {
+  const bundle = await buildBundle(restaurantList, visitList, draftList);
   const json = serializeBundle(bundle);
   const stamp = new Date().toISOString().slice(0, 10);
   const uri = `${FileSystem.cacheDirectory}nomiico-backup-${stamp}.nomiico.json`;
   await FileSystem.writeAsStringAsync(uri, json, { encoding: FileSystem.EncodingType.UTF8 });
-  if (await Sharing.isAvailableAsync()) {
+  await onGenerated?.();
+  const sheetOpened = await Sharing.isAvailableAsync();
+  if (sheetOpened) {
     await Sharing.shareAsync(uri, {
       mimeType: "application/json",
       dialogTitle: "フルバックアップを書き出す",
     });
   }
-  return { uri };
+  return { uri, missingImages: bundle.missingImages ?? 0, sheetOpened };
 }
 
 /**

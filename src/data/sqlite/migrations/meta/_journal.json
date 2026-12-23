@@ -120,6 +120,13 @@
       "when": 1784100000000,
       "tag": "0016_lists",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "6",
+      "when": 1784300000000,
+      "tag": "0017_drafts_and_daily_ops",
+      "breakpoints": true
     }
   ]
 }

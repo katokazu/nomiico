@@ -33,6 +33,8 @@ function sampleBundle(): BackupBundle {
       },
     ],
     visits: [],
+    drafts: [],
+    missingImages: 0,
     images: {},
   };
 }
@@ -42,6 +44,14 @@ describe("bundle serialize/parse", () => {
     const bundle = sampleBundle();
     const parsed = parseBundle(serializeBundle(bundle));
     expect(parsed).toEqual(bundle);
+  });
+
+  it("下書きの無い旧形式は0件として読み、壊れた下書きの行だけを除く", () => {
+    const { drafts: _drafts, missingImages: _missing, ...old } = sampleBundle();
+    expect(parseBundle(JSON.stringify({ ...old, version: 1 }))?.drafts).toEqual([]);
+    const draft = { ref: "d1", urls: [], memo: "渋谷の焼肉屋", createdAt: "2026-07-01T00:00:00.000Z" };
+    const parsed = parseBundle(JSON.stringify({ ...old, drafts: [draft, { memo: "IDなし" }, null] }));
+    expect(parsed?.drafts).toEqual([draft]);
   });
 
   it("detects bundle text", () => {

@@ -1,9 +1,12 @@
 import { migrate } from "drizzle-orm/expo-sqlite/migrator";
 
+import { SEARCH_KEY_VERSION } from "@/domain/searchText";
+
 import { db } from "./client";
 import migrations from "./migrations/migrations";
 import { getOwnerId } from "./ownerId";
 import { localSqliteRepository } from "./index";
+import { rebuildSearchKeys } from "./searchKeys";
 
 /**
  * アプリ起動時の初期化 (docs/database/schema.md #マイグレーション)。
@@ -30,12 +33,17 @@ export function bootstrapDatabase(): Promise<void> {
 
 async function runBootstrap(): Promise<void> {
   await migrate(db, migrations);
-  await getOwnerId();
+  const ownerId = await getOwnerId();
   // 既定のuser_settings行を確実に作ってからマーカーを見る。
   await localSqliteRepository.settings.getSettings();
   if (!(await localSqliteRepository.settings.hasSeededPresets())) {
     await localSqliteRepository.tags.seedSystemTags();
     await localSqliteRepository.genres.seedSystemGenres();
     await localSqliteRepository.settings.markPresetsSeeded();
+  }
+  const { searchKeyVersion } = await localSqliteRepository.settings.getPreferences();
+  if (searchKeyVersion !== SEARCH_KEY_VERSION) {
+    await rebuildSearchKeys(db, ownerId);
+    await localSqliteRepository.settings.setPreference("searchKeyVersion", SEARCH_KEY_VERSION);
   }
 }

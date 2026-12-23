@@ -1,7 +1,7 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 
 import type { SettingsRepository } from "@/data/repository";
-import type { NotifPermission, UserSettings } from "@/domain/models";
+import type { AppPreferences, NotifPermission, UserSettings } from "@/domain/models";
 import type { ScheduledReminder } from "@/domain/resurfacingPlan";
 
 import type { db as Database } from "./client";
@@ -96,6 +96,42 @@ export class SqliteSettingsRepository implements SettingsRepository {
     await this.db
       .update(userSettings)
       .set({ presetsSeededAt: nowIso() })
+      .where(eq(userSettings.ownerId, ownerId));
+  }
+
+  async getPreferences(): Promise<AppPreferences> {
+    const ownerId = await this.ownerId();
+    const [row] = await this.db
+      .select({ preferences: userSettings.preferences })
+      .from(userSettings)
+      .where(eq(userSettings.ownerId, ownerId));
+    if (!row?.preferences) return {};
+    try {
+      const parsed: unknown = JSON.parse(row.preferences);
+      return typeof parsed === "object" && parsed !== null ? (parsed as AppPreferences) : {};
+    } catch {
+      // 壊れた表示設定は既定値に戻す。
+      return {};
+    }
+  }
+
+  async setPreference<K extends keyof AppPreferences>(
+    key: K,
+    value: AppPreferences[K],
+  ): Promise<void> {
+    await this.getSettings(); // 既定行が無ければ先にシードする
+    const ownerId = await this.ownerId();
+    // 1文で書き換え、同時に走る別の項目の更新を巻き戻さない。壊れた値は作り直す。
+    const base = sql`CASE WHEN json_valid(${userSettings.preferences}) THEN ${userSettings.preferences} ELSE '{}' END`;
+    const path = `$.${key}`;
+    await this.db
+      .update(userSettings)
+      .set({
+        preferences:
+          value === undefined
+            ? sql`json_remove(${base}, ${path})`
+            : sql`json_set(${base}, ${path}, json(${JSON.stringify(value)}))`,
+      })
       .where(eq(userSettings.ownerId, ownerId));
   }
 

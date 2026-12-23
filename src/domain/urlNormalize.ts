@@ -32,6 +32,46 @@ export function normalizeUrl(input: string): string {
   return result;
 }
 
+/** 正規化できない文字列(空・URLでない)では undefined を返す。 */
+export function tryNormalizeUrl(input: string | null | undefined): string | undefined {
+  if (!input) return undefined;
+  try {
+    return normalizeUrl(input);
+  } catch {
+    return undefined;
+  }
+}
+
+/** 保存・外部遷移を許す http(s) のURLか (docs/standards/security.md)。 */
+export function isHttpUrl(input: string): boolean {
+  try {
+    const url = new URL(input.trim());
+    return (url.protocol === "http:" || url.protocol === "https:") && url.hostname.length > 0;
+  } catch {
+    return false;
+  }
+}
+
+/** 正規化して同じになるURLを除き、最初に出てきた順と原文を保つ。 */
+export function uniqueUrls(urls: string[]): string[] {
+  const seen = new Set<string>();
+  return urls.filter((url) => {
+    const key = tryNormalizeUrl(url) ?? url;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+/** URLのホスト名(www. を除く)。URLでなければ undefined。 */
+export function hostOf(url: string): string | undefined {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "") || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 const SOURCE_TYPE_HOST_RULES: { match: (host: string) => boolean; type: SourceType }[] = [
   { match: (host) => host.includes("instagram.com"), type: "instagram" },
   {
@@ -62,6 +102,14 @@ export function extractFirstUrl(text: string): string | undefined {
   } catch {
     return undefined;
   }
+}
+
+/** テキストに含まれる有効なURLを、出てきた順にすべて抽出する(重複は除く)。 */
+export function extractUrls(text: string): string[] {
+  const matches = text.match(new RegExp(URL_PATTERN.source, "gi")) ?? [];
+  return uniqueUrls(
+    matches.map((match) => extractFirstUrl(match)).filter((url): url is string => !!url),
+  );
 }
 
 /** ホスト名ベースでsource_typeを判定 (docs/specs/save-flow.md #source_type判定)。 */

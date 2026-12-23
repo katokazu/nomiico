@@ -4,6 +4,9 @@
  * すべて I/O を持たない純関数で、UI/リポジトリ/テストから共有する。
  */
 
+import { parseDraftForm } from "@/domain/draft";
+import type { BusinessStatus, DraftForm } from "@/domain/models";
+
 /** Takeout 取り込み時の列マッピング。対象フィールド → CSV のヘッダ名。 */
 export type ImportColumnMapping = {
   name?: string;
@@ -56,6 +59,9 @@ export interface BackupRecord {
   nearestStation?: string;
   priceRange?: string;
   memo?: string;
+  phone?: string;
+  businessStatus?: BusinessStatus;
+  pinnedAt?: string;
   desireLevel: number;
   favorite: boolean;
   personalRating: number;
@@ -104,6 +110,9 @@ export function parseBackupRow(raw: Record<string, string>): BackupRecord | null
     nearestStation: trimmedOrUndefined(raw.nearest_station),
     priceRange: trimmedOrUndefined(raw.price_range),
     memo: trimmedOrUndefined(raw.memo),
+    phone: trimmedOrUndefined(raw.phone),
+    businessStatus: parseBusinessStatus(raw.business_status),
+    pinnedAt: trimmedOrUndefined(raw.pinned_at),
     desireLevel: clamp(intOr(raw.desire_level, 3), 1, 5),
     favorite: (raw.favorite ?? "").trim() === "1",
     personalRating: clamp(intOr(raw.personal_rating, 0), 0, 5),
@@ -113,5 +122,55 @@ export function parseBackupRow(raw: Record<string, string>): BackupRecord | null
     archived: (raw.archived ?? "").trim() === "1",
     createdAt: trimmedOrUndefined(raw.created_at),
     lastVisitedAt: trimmedOrUndefined(raw.last_visited_at),
+  };
+}
+
+/** 知らない値は「未設定」に倒す(候補から勝手に外さない)。 */
+export function parseBusinessStatus(value: string | undefined): BusinessStatus | undefined {
+  const status = (value ?? "").trim();
+  return status === "closed" || status === "suspended" ? status : undefined;
+}
+
+/** 書き出しファイル(CSV・フルバックアップ)から読んだ下書き1件。 */
+export interface BackupDraftRecord {
+  id: string;
+  memo?: string;
+  urls: string[];
+  sourceType?: string;
+  listName?: string;
+  form?: DraftForm;
+  /** フルバックアップに同梱した画像の id。CSV には無い。 */
+  imageId?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export function isDraftRow(raw: Record<string, string>): boolean {
+  return (raw.row_type ?? "").trim() === "draft";
+}
+
+/** CSVの下書き行をレコードへ。元のIDが読めない行は照合できないため null。 */
+export function parseBackupDraftRow(raw: Record<string, string>): BackupDraftRecord | null {
+  let data: Record<string, unknown>;
+  try {
+    const parsed: unknown = JSON.parse(raw.draft_data ?? "");
+    if (typeof parsed !== "object" || parsed === null) return null;
+    data = parsed as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+  if (typeof data.id !== "string" || data.id.length === 0) return null;
+  const text = (value: unknown) => (typeof value === "string" ? value : undefined);
+  return {
+    id: data.id,
+    memo: trimmedOrUndefined(raw.memo),
+    urls: Array.isArray(data.urls)
+      ? data.urls.filter((url): url is string => typeof url === "string")
+      : [],
+    sourceType: text(data.sourceType),
+    listName: text(data.listName),
+    form: parseDraftForm(data.form),
+    createdAt: trimmedOrUndefined(raw.created_at),
+    updatedAt: text(data.updatedAt),
   };
 }

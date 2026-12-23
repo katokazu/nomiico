@@ -4,11 +4,13 @@ import type { BackupBundle } from "@/services/backup/bundle";
 
 import type {
   AddVisitInput,
+  AppPreferences,
   Area,
   CandidateFilter,
   CandidateQueryOptions,
   DecisionMode,
   DecisionSession,
+  Draft,
   Genre,
   ImportResult,
   LabelVisitCount,
@@ -22,6 +24,7 @@ import type {
   RestaurantList,
   RestaurantSearchCriteria,
   RestaurantSearchSort,
+  SaveDraftInput,
   SavedSearch,
   SaveRestaurantInput,
   StartSessionOptions,
@@ -56,20 +59,62 @@ export interface RestaurantRepository {
    * 見つからないIDは結果に含まれない。順序は保証しない。
    */
   findByIds(ids: string[]): Promise<Restaurant[]>;
+  /** 主URL・追加URLのどちらかが一致する店。主URLの一致を優先する。 */
   findByNormalizedUrl(normalizedUrl: string): Promise<Restaurant | null>;
+  /** 正規化した店名が一致する店(重複候補の提示用。アーカイブ済み・別リストも含む)。 */
+  findByName(name: string): Promise<Restaurant[]>;
   list(query: ListQuery): Promise<Restaurant[]>;
   update(id: string, patch: Partial<Restaurant>): Promise<Restaurant>;
   setArchived(id: string, archived: boolean): Promise<void>;
+  /** 全リストのアーカイブ済みの店を、更新の新しい順に。 */
+  listArchived(): Promise<Restaurant[]>;
+  /** お気に入りだけを切り替える。更新日時は変えない(一覧の並びを動かさない)。 */
+  setFavorite(id: string, favorite: boolean): Promise<void>;
+  /** ピン留めだけを切り替える。更新日時は変えない。留め済みへの再送では日時も変えない。 */
+  setPinned(id: string, pinned: boolean): Promise<void>;
+  /** いまのリストでピン留めした店を、新しく留めた順に。 */
+  listPinned(): Promise<Restaurant[]>;
+  countPinned(): Promise<number>;
   delete(id: string): Promise<void>;
   /** 決定用の候補集合。archived除外が既定。訪問済みは既定で含み、excludeVisited/visitedOnlyで絞る。 */
   pickCandidates(filter: CandidateFilter, options?: CandidateQueryOptions): Promise<Restaurant[]>;
   /** 決定用候補の件数。条件フォームの件数表示や緩和提案で全行ロードを避ける。 */
-  countCandidates(filter: CandidateFilter): Promise<number>;
+  countCandidates(
+    filter: CandidateFilter,
+    options?: Pick<CandidateQueryOptions, "restaurantIds" | "excludeIds">,
+  ): Promise<number>;
   /**
    * 探すタブの検索。未アーカイブ全店舗(訪問済み含む)からAND条件で絞る。
    * sort省略時は更新日時の降順。予算/最終訪問日の未設定行は昇降順に関わらず末尾。
    */
   search(criteria: RestaurantSearchCriteria, sort?: RestaurantSearchSort): Promise<Restaurant[]>;
+}
+
+/**
+ * とりあえず保存した下書き (docs/specs/drafts.md、docs/adr/0014-drafts.md)。
+ * 全リスト分をまとめて扱い、いま選んでいるリストでは絞らない。
+ */
+export interface DraftRepository {
+  create(input: SaveDraftInput): Promise<Draft>;
+  findById(id: string): Promise<Draft | null>;
+  /** 新しい順(作成日時の降順、同時刻はID順)。 */
+  list(): Promise<Draft[]>;
+  count(): Promise<number>;
+  /**
+   * キーが渡された項目だけを上書きする(undefinedは空に戻す)。
+   * expectedUpdatedAtが現在の値と違えばDraftConflictErrorで止め、古い画面からの上書きを防ぐ。
+   */
+  update(id: string, patch: SaveDraftInput, expectedUpdatedAt?: string): Promise<Draft>;
+  delete(id: string): Promise<void>;
+  /**
+   * 正式登録・追記の確定で下書きを消し込む。対象が無い・更新済みならDraftConflictError。
+   * 店舗の書き込みと同じトランザクションの中で呼ぶ。
+   */
+  consume(id: string, expectedUpdatedAt: string): Promise<void>;
+  /** 消した下書きを同じID・日時で戻す(登録の取り消し用)。 */
+  restore(draft: Draft): Promise<void>;
+  /** 正規化したURLが一致する下書き。 */
+  findByNormalizedUrl(normalizedUrl: string): Promise<Draft | null>;
 }
 
 /** 探すタブの検索履歴/お気に入り条件 (docs/specs/search-tab.md)。 */
@@ -235,6 +280,10 @@ export interface SettingsRepository {
   /** 先行スケジュール済みのリサーフェシング通知(docs/specs/resurfacing.md)。未保存なら空配列。 */
   getResurfacingPlan(): Promise<ScheduledReminder[]>;
   setResurfacingPlan(plan: ScheduledReminder[]): Promise<void>;
+  /** 端末内の表示設定(並び順・表示形式など)。 */
+  getPreferences(): Promise<AppPreferences>;
+  /** 1項目だけを書き換える。undefinedで未設定に戻す。ほかの項目には触れない。 */
+  setPreference<K extends keyof AppPreferences>(key: K, value: AppPreferences[K]): Promise<void>;
 }
 
 export interface ImportRepository {

@@ -1,4 +1,5 @@
-import type { Restaurant } from "@/domain/models";
+import { hasDraftContent } from "@/domain/draft";
+import type { Draft, Restaurant } from "@/domain/models";
 
 import { toCsv } from "./csv";
 
@@ -29,10 +30,30 @@ export const EXPORT_HEADERS = [
   "archived",
   "created_at",
   "last_visited_at",
+  "phone",
+  "business_status",
+  "pinned_at",
 ];
 
+/**
+ * 下書きがあるときだけ足す列(docs/specs/drafts.md D4)。
+ * メモ・URL・日時は既存の列で人が読める形にし、復元に要る正確な値は draft_data(JSON)に持つ。
+ */
+export const DRAFT_HEADERS = ["row_type", "draft_data"];
+
+/** CSVに入れられる下書きか。CSVは画像を運べないので、画像だけの下書きは対象外。 */
+function isCsvDraft(draft: Draft): boolean {
+  return hasDraftContent({ ...draft, imageUri: undefined });
+}
+
+/** 画像だけなのでCSVには入らない下書きの件数。書き出す前に知らせる。 */
+export function countImageOnlyDrafts(drafts: Draft[]): number {
+  return drafts.filter((draft) => !isCsvDraft(draft)).length;
+}
+
 /** 店舗一覧を CSV 文字列へ。複数値(URL/ジャンル/エリア/タグ/リスト)は "|" 区切り。 */
-export function buildRestaurantsCsv(list: Restaurant[]): string {
+export function buildRestaurantsCsv(list: Restaurant[], drafts: Draft[] = []): string {
+  const draftRows = drafts.filter(isCsvDraft).map(toDraftRow);
   const rows = list.map((r) => [
     r.name,
     r.sourceUrl ?? "",
@@ -54,6 +75,34 @@ export function buildRestaurantsCsv(list: Restaurant[]): string {
     r.archived ? "1" : "0",
     r.createdAt,
     r.lastVisitedAt ?? "",
+    r.phone ?? "",
+    r.businessStatus ?? "",
+    r.pinnedAt ?? "",
   ]);
-  return toCsv(EXPORT_HEADERS, rows);
+  if (draftRows.length === 0) return toCsv(EXPORT_HEADERS, rows);
+  return toCsv(
+    [...EXPORT_HEADERS, ...DRAFT_HEADERS],
+    [...rows.map((row) => [...row, "restaurant", ""]), ...draftRows],
+  );
+}
+
+function toDraftRow(draft: Draft): string[] {
+  const columns: Record<string, string> = {
+    source_url: draft.urls[0] ?? "",
+    extra_urls: draft.urls.slice(1).join("|"),
+    lists: draft.listName ?? "",
+    memo: draft.memo ?? "",
+    created_at: draft.createdAt,
+    row_type: "draft",
+    draft_data: JSON.stringify({
+      id: draft.id,
+      urls: draft.urls,
+      sourceType: draft.sourceType,
+      listName: draft.listName,
+      form: draft.form,
+      updatedAt: draft.updatedAt,
+    }),
+  };
+  // 店名の列は空のまま。古いアプリは店名の無い行を読み飛ばすため、空の店が作られない。
+  return [...EXPORT_HEADERS, ...DRAFT_HEADERS].map((header) => columns[header] ?? "");
 }
