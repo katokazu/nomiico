@@ -2,7 +2,7 @@
 
 ## 状況
 
-提案中。[あとで整理 D1〜D9](../specs/drafts.md) の実装前に確定する。現行 DB に `drafts` はない。
+採用（2026-12-24 実装）。`src/data/sqlite/draftRepository.ts`、`src/services/registration/`。
 
 ## 背景
 

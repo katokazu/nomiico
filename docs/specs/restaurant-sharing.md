@@ -1,6 +1,6 @@
 # LINE などへの店舗・候補共有
 
-**次期仕様／テキスト共有は無料**。[決定フロー](decide-flow.md) ／ [ガチャのキープと履歴](choice-and-visit.md)
+**実装済み（実機確認の状況は [進捗表](implementation-progress.md)）／テキスト共有は無料**。[決定フロー](decide-flow.md) ／ [ガチャのキープと履歴](choice-and-visit.md)
 
 ## 目的
 

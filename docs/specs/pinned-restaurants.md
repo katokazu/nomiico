@@ -1,6 +1,6 @@
 # ピン留めしたお店
 
-**B13・採用した次期機能（未実装）**。[機能計画](feature-plan.md) ／ [保存・一覧](save-and-browse.md) ／ [ADR 0017](../adr/0017-pinned-restaurants.md)
+**B13・実装済み（実機確認の状況は [進捗表](implementation-progress.md)）**。[機能計画](feature-plan.md) ／ [保存・一覧](save-and-browse.md) ／ [ADR 0017](../adr/0017-pinned-restaurants.md)
 
 ## 目的
 

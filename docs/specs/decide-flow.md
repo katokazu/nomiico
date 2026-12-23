@@ -1,6 +1,6 @@
 # 決定フロー (Decide Flow)
 
-> 次期案は [キープ・再抽選・満席時の決め直し](choice-and-visit.md) と [候補の共有](restaurant-sharing.md) を参照。共有だけでセッションを完了しない。
+> キープ・引き直し・除外・満席時の決め直しの受け入れ条件は [choice-and-visit](choice-and-visit.md) G1〜G10、候補の共有は [restaurant-sharing](restaurant-sharing.md) を参照。共有だけではセッションを完了しない。
 
 関連: [ADR 0005](../adr/0005-decision-engine-scope.md) / [scoring](scoring.md) / [decision-session model](../domain-models/decision-session.md)。
 
@@ -17,8 +17,8 @@
 
 全モードの起点は `pickCandidates(filter)`（[repository-contract](../api/api-design.md)）。
 
-- 既定で `archived = 1` を除外。訪問済みは既定で含み、フィルタ `excludeVisited` で「訪問済みを除く」、`visitedOnly` で「訪問済みのみ」に絞れる（UI上は排他）。
-- フィルタ条件（任意・AND）: `area` / `genre` / `people` / `scene` / `budgetMax` / `tagIds` / `excludeVisited` / `visitedOnly` / `hallOfFame` / 評価レンジ。
+- 既定で `archived = 1` と、閉業・休業中の店を除外。訪問済みは既定で含み、フィルタ `excludeVisited` で「訪問済みを除く」、`visitedOnly` で「訪問済みのみ」に絞れる（UI上は排他）。
+- フィルタ条件（任意・AND）: `area` / `genre` / `people` / `scene` / `budgetMax` / `tagIds` / `excludeVisited` / `visitedOnly` / `recentVisitDays`（最近行った店を除く） / `excludeUnknownBudget` / `hallOfFame` / 評価レンジ。
 - お気に入りのみ: `favoriteOnly = true` でお気に入りの店だけに絞る。
 - 評価レンジ: 行きたい度・個人的評価それぞれに下限/上限（0〜5、両端含む）を指定できる（`desireLevelMin/Max` / `personalRatingMin/Max`）。下限0・上限5は「指定なし」としてフィルタに含めない。0は未評価も含む。
 - `tagIds` はシーン(situation)タグと汎用タグの両方を受け、いずれかを持つ店に絞る（OR）。条件フォームには「シーン」「タグ」の 2 セクションとして出す。
@@ -50,7 +50,9 @@
 3. **重み付きランダム抽選**（スコアを重みに）で選出。決定的トップ提示ではなく、毎回少し違う楽しさを担保。
    - 抽選モードは 2 つ。「1件おまかせ」は 1 件を即提示。「3件から選ぶ」は非復元の重み付き抽選で 3 件（母集合が少なければ全件）を提示し、最後の 1 件はユーザーが各カードの「ここにする」で選ぶ。
 4. 抽選演出: 「抽選中…」表示とともに候補カードが高速で切り替わり、ルーレットのように減速して結果を開示する（結果自体は演出前に確定済み。候補が 1 店だけなら演出なし）。
-5. 「もう一回」: 直前に出た候補（3件モードは3件すべて）の重みを一時的に下げて再抽選（連続同一回避）。演出も再度回す。
+5. 引き直し（`src/domain/gachaRounds.ts`）: 代わりがある限り直前の候補は避ける。3件モードでは店ごとにキープして、残りの枠だけを
+   引き直せる。新しい候補がないときは理由を出して引き直さない。前の結果に戻る・今回の履歴・今回だけ除外も同じセッション内で扱う。
+   演出はタップで飛ばせ、結果は変わらない。
 6. 「ここにする」: セッションを `complete`、`decided_restaurant_id` 設定、`last_suggested_at` 更新、外部地図への導線提示。
 
 ## モード 2: スワイプ (swipe)
@@ -116,12 +118,12 @@
 ## Edge Cases
 
 - **候補ゼロ**: フィルタ（訪問状態の絞り込みを含む）を段階的に緩める提案（「ジャンル条件を外すと 5 件」）。それでもゼロなら保存導線へ。
+- **満席・定休日だった**: 決定画面から別のお店を選べる。元の決定は履歴に残し、記録うながしだけを止める。ガチャは同じ条件と対象から、スワイプ・みんなでは残った候補から選ぶ。
 - **候補 1 件**: 抽選せず即提示。
 - **アプリ再起動でセッション中断**: `active` セッションを復帰提示。
 
 ## Open Questions
 
 - gacha の重み付き抽選とスコア順提示のどちらをスワイプ初期順にするか（A/B 余地）。
-- 「もう一回」の重み減衰の強さ（チューニング、[scoring](scoring.md) と連動）。
 - ranking の加点配分（候補数可変。上位 3 件に 3/2/1 が有力だが未確定）。
 - vote 同票 1 位時の決着（ルーレットへ流す等）。

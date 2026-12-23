@@ -1,6 +1,6 @@
 # スクリーンショット・写真からの店舗情報入力
 
-**次期仕様／無料**。[保存フロー](save-flow.md) ／ [あとで整理](drafts.md) ／ [ADR 0015](../adr/0015-local-ocr.md)
+**実装済み（実機確認の状況は [進捗表](implementation-progress.md)）／無料**。[保存フロー](save-flow.md) ／ [あとで整理](drafts.md) ／ [ADR 0015](../adr/0015-local-ocr.md)
 
 ## 目的
 

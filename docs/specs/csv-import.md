@@ -1,6 +1,6 @@
 # CSV インポート (CSV Import)
 
-> [あとで整理 D4](drafts.md) は次期の書き出し・復元拡張案。店名なしの下書き行と画像だけの下書きの扱いを定める。現行の CSV・バンドル形式は以下のとおり。
+> 下書きの往復は [あとで整理 D4](drafts.md) に従う。
 
 関連: [save-flow](save-flow.md) / [ADR 0004](../adr/0004-metadata-extraction-strategy.md) / [repository-contract](../api/api-design.md) / [database/schema.md](../database/schema.md)。
 
@@ -27,6 +27,16 @@
 画像込みの書き出しのみ Pro とし、どちらの形式からの復元も無料とする（[pro-features](pro-features.md) 原則5）。
 - 軽量CSV（`exportRestaurantsToCsv`、**無料**）: テキスト情報のみ。画像は含まない。
 - フルバックアップ（`exportFullBackup`、**Pro**）: 画像も base64 で同梱（ファイルは大きくなる）。
+
+**下書き・追加項目**: どちらの形式も「あとで整理」の下書き、電話番号・営業状況・ピン留めを往復させる。
+CSV は `row_type` / `draft_data` 列で下書き行を区別し、写真だけの下書きは含められないため書き出す前に件数を知らせる。
+バンドルは version 2 で `drafts` と `missingImages` を足した。旧 CSV・version 1 はそのまま読める。同じ ID で内容の違う下書きは
+端末側を残し、件数を報告する。CSV の `=` などで始まる値は表計算ソフトで式として動かないよう無害化し、復元時に戻す。
+
+**最終書き出し日時**（U9）: 形式ごとに、ファイルを作れた日時と共有画面を開いた日時を分けて控える。保存先に届いたかは
+確かめられないので、画面でもそう案内する。
+
+**取り込みの取り消し**: 取り込んだ店をほかの店と統合した場合、その店は取り込みから切り離し、取り消しても消えないようにする。
 
 **画像の扱い**: 画像は登録画像・訪問写真とも端末内のローカルファイル（外部サイトのサムネイル画像 URL は
 取得・保存しない、[ADR 0010](../adr/0010-no-embedded-web-search-or-remote-metadata.md)）。選んだ/撮った

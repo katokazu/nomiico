@@ -46,6 +46,7 @@
 | presets_seeded_at       | TEXT    | NULL可                      | プリセット(システムタグ/ジャンル)を初回一度だけシードするためのマーカー。NULL のときのみ起動時にシードし、完了後に現在時刻を記録する。以降は再シードしない |
 | resurfacing_plan        | TEXT    | NULL可                      | 先行スケジュール済みリサーフェシング通知の計画（JSON 配列: restaurantId/kind/fireAt/title/body/notificationId）。次回起動時に発火済み分を `restaurants.last_suggested_at` へ反映する（[resurfacing](../specs/resurfacing.md)） |
 | active_list_id          | TEXT    | NULL可                      | いま選んでいるリスト（[lists](../specs/lists.md)）。NULL =「すべて」。FK は張らず、指す先のリストが無ければ NULL として扱う |
+| preferences | TEXT | NULL可 | 端末内の表示設定（JSON、`AppPreferences`）。並び順・表示形式・最近使ったタグ・動きの軽減・最終書き出し日時・前回のガチャ条件など。未設定のキーは既定の動き |
 | updated_at              | TEXT    | NOT NULL                    | 更新日時(UTC)                                                                                               |
 
 - `notif_permission_status = unasked` の間は、初回保存完了後に文脈付き許可シートを出す。`deferred`（あとで）はシート再提示を抑制し、設定からはいつでもオンにできる。
@@ -64,6 +65,10 @@
 | source_type       | TEXT    | NOT NULL                                        | enum: `instagram`/`googlemap`/`tabelog`/`line`/`web`/`screenshot`/`manual` |
 | normalized_url    | TEXT    | NULL可                                          | 重複判定用に正規化した URL                                                 |
 | extra_urls        | TEXT    | NULL可                                          | 2件目以降の URL（JSON 配列）。1件目は source_url                           |
+| search_text | TEXT | NOT NULL, default '' | 住所・店舗メモの正規化済み本文（横断検索用。`src/domain/searchText.ts`） |
+| phone | TEXT | NULL可 | 電話番号（入力した表記のまま） |
+| business_status | TEXT | NULL可 | `closed`=閉業 / `suspended`=休業。NULL=営業中または未確認。候補・通知・ウィジェットから外す |
+| pinned_at | TEXT | NULL可 | ピン留めした日時（[ADR 0017](../adr/0017-pinned-restaurants.md)）。NULL=未ピン |
 | thumbnail_url     | TEXT    | NULL可                                          | ユーザーが撮影・選択したローカル画像URI等                                  |
 | nearest_station   | TEXT    | NULL可                                          | 最寄駅                                                                     |
 | address           | TEXT    | NULL可                                          | 住所                                                                       |
@@ -95,6 +100,7 @@
 - `idx_restaurants_owner_archived_favorite` (owner_id, archived, favorite) — お気に入り絞り込み用
 - `idx_restaurants_owner_archived_rating` (owner_id, archived, personal_rating) — 個人的評価ソート用
 - `idx_restaurants_owner_archived_last_visited` (owner_id, archived, last_visited_at) — 最終訪問日ソート用
+- `idx_restaurants_owner_archived_pinned` (owner_id, archived, pinned_at) — ピン留め一覧用
 - `idx_restaurants_normalized_url` (owner_id, normalized_url) — 重複判定用
 
 ### tags
@@ -286,9 +292,29 @@ CSV 一括取り込みの単位（[csv-import](../specs/csv-import.md)）。Undo
 | file_name     | TEXT    | NULL可              | 取り込んだファイル名                  |
 | created_count | INTEGER | NOT NULL, default 0 | 新規作成件数                          |
 | skipped_count | INTEGER | NOT NULL, default 0 | 重複等スキップ件数                    |
+| draft_count | INTEGER | NOT NULL, default 0 | 取り込んだ下書きの件数 |
 | created_at    | TEXT    | NOT NULL            |                                       |
 
 インデックス `idx_import_batches_owner` (owner_id)。Undo は `restaurants.import_batch_id = ?` の新規行を削除。
+
+### drafts
+
+とりあえず保存した下書き（[drafts](../specs/drafts.md)、[ADR 0014](../adr/0014-drafts.md)）。店を特定する前の情報で、店舗には数えない。
+
+| カラム | 型 | 制約 | 説明 |
+| --- | --- | --- | --- |
+| id | TEXT | PK | 再取り込みの照合にも使う |
+| owner_id | TEXT | NOT NULL, FK app_user.id | 所有者 |
+| memo | TEXT | NULL可 | メモ本文 |
+| image_path | TEXT | NULL可 | 端末内の相対パス `images/<file>` |
+| urls | TEXT | NULL可 | 入力順の URL（JSON 配列、原文のまま） |
+| source_type | TEXT | NOT NULL | 入力元 |
+| list_id | TEXT | NULL可 | 保存時に選んでいたリスト（候補）。削除を登録時に知らせるため FK は張らない |
+| form_data | TEXT | NULL可 | 入力途中のフォーム（版付き JSON、`DraftForm`）。メモ・画像・URL は重ねて持たない |
+| import_batch_id | TEXT | NULL可, FK（SET NULL） | 取り込みの取り消し用 |
+| created_at / updated_at | TEXT | NOT NULL | 初回保存・最終編集。`updated_at` は古い画面からの上書き検出にも使う |
+
+索引: `idx_drafts_owner_created` (owner_id, created_at)
 
 ### decision_sessions
 
@@ -339,7 +365,7 @@ CSV 一括取り込みの単位（[csv-import](../specs/csv-import.md)）。Undo
 
 ## 画像パス
 
-- `restaurants.thumbnail_url` と `visits.photo_uri` のうちアプリ領域（`documentDirectory/images/`）の画像は、
+- `restaurants.thumbnail_url`・`visits.photo_uri`・`drafts.image_path` のうちアプリ領域（`documentDirectory/images/`）の画像は、
   相対パス `images/<file>` で保存する。読み出し時（`mappers.ts` 等）に現在の `documentDirectory` を前に付ける
   （`src/data/sqlite/imagePath.ts`）。iOS は再インストール・復元でアプリ領域の絶対パスが変わるため。
 - アプリ領域外の URI（リモート URL 等）はそのまま保存する。
@@ -355,6 +381,11 @@ CSV 一括取り込みの単位（[csv-import](../specs/csv-import.md)）。Undo
 ## 削除規則
 
 - 店舗削除は物理削除（CASCADE で tags 関連・visits・candidates も削除）。ただし UI からの通常操作は `archived=1` を優先し、物理削除は明示操作のみ。
+- 店舗の統合（[save-and-browse](../specs/save-and-browse.md) A3）は `RestaurantMergeRepository.absorb` で行う。
+  `restaurants` を参照する表は多くが CASCADE なので、先に行を消すと訪問と写真を失う。必ず全参照を付け替え、
+  残っていないことを確かめてから行だけを消す。`restaurants` を参照する表を足したら `absorb` にも加える。
+- 画像ファイルは行の削除と同時には消さない。設定の「使っていない画像の整理」で、店舗・訪問・下書きのどれからも
+  参照されないものだけを消す。画像の列を足したら `ImageReferenceRepository.listAll` にも加える。
 - アーカイブ済み店舗は決定セッションの候補抽出から除外する（open question への回答）。
 - ジャンル/エリア/タグのマスタ削除は `restaurant_genres`/`restaurant_areas`/`restaurant_tags` の関連行を CASCADE で外す（店舗自体は削除されず、当該ラベルが外れるのみ）。設定→「ラベルの整理」からの削除操作は、使用店舗数を示した確認ダイアログを必須とする。
 

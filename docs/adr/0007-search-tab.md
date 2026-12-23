@@ -3,6 +3,7 @@
 ## Status
 
 Accepted (2026-07-04)。[ADR 0006](0006-home-as-daily-pick.md) の「タブは3つを維持」を一部改訂する。
+2026-12-24 に [ADR 0016](0016-search-to-decision.md) で、検索結果からのガチャだけを探すタブに置く改訂をした。
 2026-07-06 に [ADR 0008](0008-view-history-tab.md) で閲覧履歴タブを追加し、4タブ方針を一部改訂した。
 
 ## Context

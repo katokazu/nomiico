@@ -108,12 +108,21 @@ Android のときだけ描画処理を登録、表示内容は純粋関数`build
 `scheduleReminders`＋`src/services/notifications/`。起動・フォアグラウンド復帰で直近N件を入れ替え、
 発火済みは `user_settings.resurfacing_plan` から次回起動時に `last_suggested_at` へ反映、タップで店舗詳細へ、
 初回新規保存後に文脈付き許可シート、設定に ON/OFF・時間帯・1日上限。週次通知は未実装）は実装済み。
+日常の使い勝手71項目（[docs/specs/feature-plan.md](docs/specs/feature-plan.md)、すべて無料）は実装済みで、実機確認の残りは
+[docs/specs/implementation-progress.md](docs/specs/implementation-progress.md)。主な置き場所: 下書き「とりあえず保存／あとで整理」
+＝`drafts`・`src/app/draft*.tsx`・`src/services/registration/`（登録・取り消し・追記・共有受信の振り分け・店舗統合
+`mergeRestaurants`）、端末内OCR＝`modules/nomiico-ocr`＋`src/domain/parseRestaurantOcr.ts`、テキスト共有＝`src/services/share/`、
+ガチャの引き直し・キープ・除外＝`src/domain/gachaRounds.ts`、検索結果からのガチャ＝`src/state/gachaRequestStore.ts`、
+記録の検索とカレンダー＝`src/ui/Records*.tsx`、完了表示と取り消し＝`src/ui/Toast.tsx`、二重実行防止＝
+`src/state/useSingleMutation.ts`、破棄確認＝`src/ui/useDiscardGuard.ts`、不要画像の整理＝`src/services/media/unusedImages.ts`、
+端末内の表示設定＝`user_settings.preferences`。`restaurants` を参照する表を足したら `restaurantMergeRepository.ts`、画像の列を
+足したら `imageReferenceRepository.ts` にも加えること（漏れると統合や画像整理でデータを失う）。
 線引きは [docs/specs/pro-features.md](docs/specs/pro-features.md)、方針は
 [docs/adr/0009-billing-and-entitlement.md](docs/adr/0009-billing-and-entitlement.md)。保存/手動登録（共有シート受信・
 テキスト内 URL 抽出・共有/コピーテキストからの店名/住所解析＝`src/domain/sharedTextParse.ts`・
 手動登録編集フォーム・保存タブ一覧）は実装済み。ホーム今日の一店（日次抽選・
 スキップ即差し替え＋取り消し・記録うながしバナー・決定→外部マップの決定画面）は実装済み。
-ガチャ（条件選択・スコア重み付き抽選・もう一回・候補ゼロ時の緩和提案・提案理由文・抽選モード
+ガチャ（条件選択・スコア重み付き抽選・引き直し・候補ゼロ時の緩和提案・提案理由文・抽選モード
 「1件おまかせ」/「3件から選ぶ」＝非復元抽選3候補から各カードの「ここにする」で決定）は実装済み。
 スワイプ（条件選択フォームの共通化・スコア順キュー・kept/rejected 記録・Undo・途中終了・
 最終候補のルーレット/一覧決定。ルーレットはガチャ同様のカード切替→減速演出あり）は実装済み。みんなで（投票制/順位制・人数設定・スマホ回しの受け渡し・

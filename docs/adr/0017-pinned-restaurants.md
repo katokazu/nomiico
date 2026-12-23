@@ -2,7 +2,7 @@
 
 ## 状況
 
-[ピン留め一覧 B13](../specs/pinned-restaurants.md) は採用。以下は実装方式の提案で、現行 DB は未変更。
+採用（2026-12-24 実装）。`restaurants.pinned_at`。
 
 ## 背景
 

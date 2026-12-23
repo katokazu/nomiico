@@ -151,6 +151,26 @@ interface UserSettings {
 | `listCandidateFilterOptions(): Promise<{ areas: string[]; genres: string[] }>` | 決定条件フォームの選択肢をDBの distinct から返す |
 | `search(criteria: RestaurantSearchCriteria): Promise<Restaurant[]>` | 探すタブの検索（archived のみ除外、更新順。[search-tab](../specs/search-tab.md)） |
 
+次期機能（[feature-plan](../specs/feature-plan.md)）で加えたもの:
+
+- 検索 `search(criteria, sort?, { ignoreActiveList })` は `searchScope: "all"` で住所・メモ・ラベルも対象にする。
+  候補抽出は `restaurantIds` / `excludeIds` / `excludeUnknownBudget` / `recentVisitDays` に対応する。
+- ピン留め（`updated_at` を変えない）、アーカイブ一覧と一括の復元、`addLabels(ids, { tagIds, areaIds })`（一括付与）。
+
+## RestaurantMergeRepository
+
+店舗同士の統合で動かす参照。`getReferences(id)` / `findActiveSessionIds(ids)` / `absorb(keepId, dropId, unrecordedVisits)`。
+`absorb` は必ず transaction の中で呼ぶ。
+
+## DraftRepository
+
+下書き（[drafts](../specs/drafts.md)）。作成・取得・一覧・件数・更新・削除に加え、店舗の作成や追記と同じ transaction で使う
+`consume(id, updatedAt)`（変わっていれば `DraftConflictError`）と `restore(draft)`（登録の取り消し）を持つ。
+
+## ImageReferenceRepository
+
+`listAll()` は店舗・訪問・下書きが使っている画像を、所有者を問わず返す。不要画像の整理で使う。
+
 ## SavedSearchRepository
 
 探すタブの検索履歴とお気に入り条件セット（[search-tab](../specs/search-tab.md)）、
@@ -188,6 +208,12 @@ interface UserSettings {
 | `listByRestaurant(restaurantId): Promise<Visit[]>`            | 履歴                                                                                                                          |
 | `updateVisit(id, patch): Promise<Visit>`                      | 後から評価・メモ・写真・同行者を追記                                                                                          |
 | `findPendingRecordPrompt(): Promise<DecisionSession \| null>` | 決定済みで未記録のセッション（記録うながしバナー用）。`visits.decision_session_id` 未参照 & `record_prompt_dismissed_at` NULL |
+
+次期機能で加えたもの:
+
+- `recordDecidedVisit(sessionId)`: ワンタップ記録。決定1件につき訪問は1件だけ（既存があればそれを返す）。
+- `undoRecordedVisit(id, before)`: その取り消し。CSV 由来で履歴にない回数も記録前に戻す。
+- `findBySession(sessionId)` / `searchVisits(query)`（店名・メモ・同行者、全期間）/ `listBetween(from, to)`（カレンダー）。
 
 ## StatsRepository
 
@@ -240,11 +266,16 @@ CSV 一括取り込み（[csv-import](../specs/csv-import.md)）。MVP 直後の
 | `complete(sessionId, decidedRestaurantId): Promise<void>`     | 決定確定（restaurants.last_suggested_at 更新）                                               |
 | `cancel(sessionId): Promise<void>`                            | 中断                                                                                         |
 
+次期機能で加えたもの: `startSession` の `restaurantIds` / `excludeIds`（検索結果からのガチャ、満席時の決め直し）、
+`decideAlternative(sessionId, restaurantId)`（元の決定を残したまま、次の店を新しい決定として記録する）。
+
 ## アプリ層サービス（Repository の上）
 
 Repository を組み合わせる純粋ロジック。ストレージ非依存でテスト可能（[implementation-patterns](../patterns/implementation-patterns.md)）。
 
-- `saveService.saveFromUrl(url, sourceTypeHint?)`: URL 正規化 → 重複判定 → `Restaurant` 生成 → `create`。
+- `registration.saveRestaurantForm` / `undoRegistration` / `appendToRestaurant` / `findDuplicateCandidates`: 登録・取り消し・追記・重複候補。
+- `mergeRestaurants`: 登録済みの2店の統合。
+- `shareIntake.intakeShare`: 共有受信の保存先（店舗・下書き・既存）を判定して1件だけ保存する。
 - `decisionEngine.draw(filter)`: `pickCandidates` → 重み付き抽選 1 件（[scoring](../specs/scoring.md)）。
 - `scoring.scoreCandidates(restaurants, context)`: 「今行くべきスコア」算出。
 - `resurfacing.scheduleReminders()`: ローカル通知の再スケジュール（[resurfacing](../specs/resurfacing.md)）。

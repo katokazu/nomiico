@@ -19,9 +19,9 @@
 - [lists.md](lists.md): リスト分け＝アプリ全体を切り替える文脈（Pro、実装済み）
 - [widget.md](widget.md): ホーム画面ウィジェット（今日の一店、Pro、Android のみ実装済み）
 
-## 採用した次期機能
+## 日常の使い勝手（D・S・O・A・B・C・G・V・U の71項目）
 
-実装済みの範囲とは区別する。まず [機能計画](feature-plan.md) で機能 ID・着手順・現行仕様からの切り替え時点を確認する。
+機能 ID の一覧は [機能計画](feature-plan.md)、実装と実機確認の状況は [implementation-progress.md](implementation-progress.md) を参照。
 
 - [drafts.md](drafts.md) — とりあえず保存・あとで整理・正式登録・バックアップ
 - [restaurant-sharing.md](restaurant-sharing.md) — LINE などへの店舗・候補のテキスト共有
