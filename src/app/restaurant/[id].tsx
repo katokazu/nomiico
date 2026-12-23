@@ -29,7 +29,7 @@ import { formatDate, sinceLastVisitLabel } from "@/ui/dateLabels";
 import { HeaderMenuButton } from "@/ui/HeaderMenuButton";
 import { ViewableImage } from "@/ui/ImageViewer";
 import { LoadError } from "@/ui/LoadError";
-import { copyText, openLink, openRestaurantMap } from "@/ui/openLink";
+import { copyText, openDialer, openLink, openRestaurantMap } from "@/ui/openLink";
 import { RestaurantShareSheet } from "@/ui/RestaurantShareSheet";
 import { describeLink } from "@/ui/serviceLinks";
 import { showArchivedToast } from "@/ui/archiveToast";
@@ -386,7 +386,7 @@ export default function RestaurantDetailScreen() {
             <Pressable
               style={styles.infoRow}
               onPress={
-                dial ? () => openLink(`tel:${dial}`, "電話", restaurant.phone) : undefined
+                dial ? () => openDialer(dial, restaurant.phone!) : undefined
               }
               onLongPress={() => void copyText("電話番号", restaurant.phone!)}
               hitSlop={4}
