@@ -16,7 +16,7 @@ ADR（アーキテクチャ判断記録）は、繰り返し再検討すべき�
 - [0009-billing-and-entitlement.md](0009-billing-and-entitlement.md): 課金基盤（RevenueCat）とエンタイトルメント判定シーム
 - [0011-lists-as-context.md](0011-lists-as-context.md): リストを「アプリ全体を切り替える文脈」にする（Pro）
 - [0012-home-widget-android-first.md](0012-home-widget-android-first.md): ホーム画面ウィジェットは Android から react-native-android-widget で作る
-- [0013-annual-review-dom-components.md](0013-annual-review-dom-components.md): 年間振り返りのストーリーズは Expo DOM コンポーネントと Web ライブラリで描く
+- [0013-annual-review-dom-components.md](0013-annual-review-dom-components.md): 年間振り返りのストーリーズは Expo DOM コンポーネントと Web ライブラリで描く（不採用）
 
 ## テンプレート
 

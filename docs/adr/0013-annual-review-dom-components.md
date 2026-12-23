@@ -2,7 +2,7 @@
 
 ## 状況
 
-採用（2026-12-23）
+不採用（2026-12-24）。一度実装したが、機能そのものを取りやめ、元の年間振り返り（スクロール 1 枚と `react-native-view-shot` のシェア画像）に戻した。
 
 ## 背景
 
@@ -38,17 +38,15 @@ React Native の画面からは直接使えない。
 
 ## 決定
 
-- 年間振り返りのストーリーズ本体を **1 つの Expo DOM コンポーネント**にする（`src/ui/wrapped/WrappedStory.tsx`）。
+- 年間振り返りのストーリーズ本体を **1 つの Expo DOM コンポーネント**にする（例: `src/ui/wrapped/WrappedStory.dom.tsx`）。
   上記の Web ライブラリはこの中だけで使う。
 - **集計はネイティブ側**で行い、純粋関数でスナップショット（シリアライズ可能な plain object）を作ってから props で渡す。
   DOM 側は描画だけを担当し、DB・課金・共有・画面遷移・触覚フィードバックは非同期の関数 props でネイティブに頼む。
-- 年の区切りは**端末のタイムゾーン**とし、使った IANA 名をスナップショットに含める
+- 年の区切りは**端末のタイムゾーン**とし、使った IANA 名をスナップショットに含めて Cal-Heatmap の `date.timezone` に渡す
   （`visits.visited_at` は UTC ISO8601 で、年の範囲はローカル時刻の 1/1 0:00 から翌年 1/1 0:00 の手前まで。既存の `getAnnualReviewSource` と同じ）。
-  Cal-Heatmap には集計済みのローカル日付を渡すため、`date.timezone` は `UTC` に固定する（二重に変換すると日がずれる）。
 - 数値アニメーションは非推奨になった react-countup ではなく **NumberFlow**（`@number-flow/react`）を使う。
 - **外部への通信をしない。** DOM バンドルには CSP（`default-src 'self'`、`connect-src 'none'` 相当）を設定し、
-  文字は端末の日本語フォントで描く
-  （Satori はフォントのデータが必要なので、共有画像の DOM バンドルにだけ日本語のサブセット（Noto Serif JP、OFL-1.1、約 2MB）を埋め込む）。データの URL 取得機能（Cal-Heatmap の remote source など）は使わない。
+  フォント（日本語のサブセット）も同梱する。データの URL 取得機能（Cal-Heatmap の remote source など）は使わない。
 - 動画は Remotion を使わず、**canvas に描画 → WebCodecs → Mediabunny で MP4** を端末内で作る。エンコードできない端末では
   画像の連番の共有に切り替える。生成は端末内のジョブキューで 1 件ずつ処理する（詳細は動画生成の仕様で決める）。
 - ライブラリは必要な部品だけ読み込み、`prefers-reduced-motion` のときは演出を止めるか弱める。
@@ -60,19 +58,6 @@ React Native の画面からは直接使えない。
 - DOM 側を単体の Web ページとして固定データで動かせるので、Playwright で一連の操作をテストしやすい。
 - 依存（d3 など）が増えるので、バンドルサイズとライセンス（MPL-2.0 の Satori / Mediabunny は改変しなければ通常の利用で問題ない）を定期的に見直す。
 - iOS の動画書き出しは WKWebView の WebCodecs 対応しだいで、使えない場合は画像の連番だけになる。
-
-実装で分かった、Metro で動かすための決まり:
-
-- Cal-Heatmap は、実行時に名前が決まる import（言語ファイル）を含み、そのままではビルドが止まる。`babel.config.js` で
-  そこだけを無効にし、言語は名前（`"ja"`）ではなくオブジェクトで渡す（名前で渡すと CDN へ読みに行く）。
-  `d3-transition` も自分では読み込まないため、こちらで読み込む。
-- Cal-Heatmap の `ghDay` は年末年始の数日が表示から落ちるため、`day` を使う。
-- ECharts が使う `tslib` は、Metro では読み込み時に落ちる。`metro.config.js` で参照先を変える。
-- NumberFlow は Chrome 125 より前の WebView で桁の位置がずれるため、`useCanAnimate` で確かめ、使えなければ数字だけを出す。
-- 共有画像は `react-native-view-shot` をやめ、Satori で SVG にして canvas で PNG にする（resvg-wasm は使わない）。
-  フォントは `connect-src 'none'` では fetch で読めないため、base64 を `inline-import` で文字列として埋め込む。
-- Metro と古い WebView の問題は検証ページ（esbuild と新しい Chrome）では再現しない。Web ライブラリを足したり更新したりしたら、
-  `npx expo export` と実機で確かめる。
 
 ## 検討した代替案
 

@@ -79,64 +79,61 @@ function RootLayoutNav() {
  */
 function AppStack() {
   return (
-    <Stack
-      screenOptions={{
-        headerShown: false,
-        headerStyle: { backgroundColor: colors.background },
-        headerTintColor: colors.ink,
-        headerTitleStyle: { fontWeight: "800", color: colors.ink },
-        headerShadowVisible: false,
-        contentStyle: { backgroundColor: colors.background },
-      }}
-    >
-      <Stack.Screen name="(tabs)" />
-      <Stack.Screen
-        name="save"
-        options={{ headerShown: true, title: "保存しました", presentation: "modal" }}
-      />
-      <Stack.Screen name="settings" options={{ headerShown: true, title: "設定" }} />
-      <Stack.Screen name="app-info" options={{ headerShown: true, title: "アプリ情報" }} />
-      <Stack.Screen name="contact" options={{ headerShown: true, title: "ご意見・ご要望" }} />
-      <Stack.Screen name="support" options={{ headerShown: true, title: "開発を応援する" }} />
-      <Stack.Screen
-        name="pro"
-        options={{ headerShown: true, title: "nomiico Pro", presentation: "modal" }}
-      />
-      <Stack.Screen name="organize" options={{ headerShown: true, title: "ラベルの整理" }} />
-      <Stack.Screen name="lists" options={{ headerShown: true, title: "リストの整理" }} />
-      <Stack.Screen name="stats" options={{ headerShown: true, title: "振り返り" }} />
-      <Stack.Screen
-        name="annual-review"
-        // 全画面のストーリーズ。左右のスワイプと「戻る」の操作がぶつからないようにする。
-        options={{ gestureEnabled: false }}
-      />
-      <Stack.Screen
-        name="annual-review-detail"
-        options={{ headerShown: true, title: "年間振り返りの一覧" }}
-      />
-      <Stack.Screen
-        name="annual-review-share"
-        options={{ headerShown: true, title: "シェア画像" }}
-      />
-      <Stack.Screen name="data-io" options={{ headerShown: true, title: "取り込み・書き出し" }} />
-      <Stack.Screen
-        name="restaurant-form"
-        options={{ headerShown: true, title: "お店を登録", presentation: "modal" }}
-      />
-      <Stack.Screen name="restaurant/[id]" options={{ headerShown: true, title: "店舗詳細" }} />
-      <Stack.Screen
-        name="restaurant-preview"
-        options={{ headerShown: true, title: "店舗詳細", presentation: "modal" }}
-      />
-      <Stack.Screen
-        name="visit-form"
-        options={{ headerShown: true, title: "訪問記録", presentation: "modal" }}
-      />
-      <Stack.Screen name="restaurant-visits" options={{ headerShown: true, title: "訪問履歴" }} />
-      <Stack.Screen name="decide/gacha" options={{ headerShown: true, title: "ガチャ" }} />
-      <Stack.Screen name="decide/swipe" options={{ headerShown: true, title: "スワイプ" }} />
-      <Stack.Screen name="decide/together" options={{ headerShown: true, title: "みんなで" }} />
-      <Stack.Screen name="decide/result" options={{ headerShown: true, title: "決定" }} />
-    </Stack>
+      <Stack
+        screenOptions={{
+          headerShown: false,
+          headerStyle: { backgroundColor: colors.background },
+          headerTintColor: colors.ink,
+          headerTitleStyle: { fontWeight: "800", color: colors.ink },
+          headerShadowVisible: false,
+          contentStyle: { backgroundColor: colors.background },
+        }}
+      >
+        <Stack.Screen name="(tabs)" />
+        <Stack.Screen
+          name="save"
+          options={{ headerShown: true, title: "保存しました", presentation: "modal" }}
+        />
+        <Stack.Screen name="settings" options={{ headerShown: true, title: "設定" }} />
+        <Stack.Screen name="app-info" options={{ headerShown: true, title: "アプリ情報" }} />
+        <Stack.Screen name="contact" options={{ headerShown: true, title: "ご意見・ご要望" }} />
+        <Stack.Screen name="support" options={{ headerShown: true, title: "開発を応援する" }} />
+        <Stack.Screen
+          name="pro"
+          options={{ headerShown: true, title: "nomiico Pro", presentation: "modal" }}
+        />
+        <Stack.Screen name="organize" options={{ headerShown: true, title: "ラベルの整理" }} />
+        <Stack.Screen name="lists" options={{ headerShown: true, title: "リストの整理" }} />
+        <Stack.Screen name="stats" options={{ headerShown: true, title: "振り返り" }} />
+        <Stack.Screen
+          name="annual-review"
+          options={{ headerShown: true, title: "年間振り返り" }}
+        />
+        <Stack.Screen
+          name="data-io"
+          options={{ headerShown: true, title: "取り込み・書き出し" }}
+        />
+        <Stack.Screen
+          name="restaurant-form"
+          options={{ headerShown: true, title: "お店を登録", presentation: "modal" }}
+        />
+        <Stack.Screen name="restaurant/[id]" options={{ headerShown: true, title: "店舗詳細" }} />
+        <Stack.Screen
+          name="restaurant-preview"
+          options={{ headerShown: true, title: "店舗詳細", presentation: "modal" }}
+        />
+        <Stack.Screen
+          name="visit-form"
+          options={{ headerShown: true, title: "訪問記録", presentation: "modal" }}
+        />
+        <Stack.Screen
+          name="restaurant-visits"
+          options={{ headerShown: true, title: "訪問履歴" }}
+        />
+        <Stack.Screen name="decide/gacha" options={{ headerShown: true, title: "ガチャ" }} />
+        <Stack.Screen name="decide/swipe" options={{ headerShown: true, title: "スワイプ" }} />
+        <Stack.Screen name="decide/together" options={{ headerShown: true, title: "みんなで" }} />
+        <Stack.Screen name="decide/result" options={{ headerShown: true, title: "決定" }} />
+      </Stack>
   );
 }
