@@ -2,8 +2,8 @@ import type { Restaurant } from "@/domain/models";
 
 import {
   buildRestaurantShareText,
+  canonicalPlaceUrl,
   defaultShareIntro,
-  isShareableMapUrl,
   toShareItem,
 } from "./buildRestaurantShareText";
 
@@ -90,11 +90,13 @@ describe("buildRestaurantShareText", () => {
       "https://www.google.com/maps/d/viewer?mid=1",
       "https://www.google.com/search?q=x",
       "http://www.google.com/maps/place/x",
-      "https://maps.app.goo.gl/AbC?g_st=il",
       "https://google.com.evil.example/maps/place/x",
       "javascript:alert(1)",
       "https://www.google.com/maps/place/x#token=abc",
-      "https://maps.app.goo.gl/AbC#x",
+      "https://www.google.com/maps/search/ramen/@35.68,139.76,17z",
+      "https://www.google.com/maps/place/MQ5W%2BXX+Chiyoda,+Tokyo",
+      "https://maps.google.com/?q=8Q7XMQ5W+XX",
+      "https://www.google.com/maps/dir/自宅/店/data=!1s0x1:0x2",
       "https://www.google.com/maps/place/35.68,139.76",
       "https://www.google.com/maps/search/?api=1&query=35.68%2C139.76",
       "https://maps.google.com/?q=loc:35.68+139.76",
@@ -102,11 +104,18 @@ describe("buildRestaurantShareText", () => {
       "https://maps.google.com/?q=",
     ];
     for (const sourceUrl of unsafe) {
-      expect(isShareableMapUrl(sourceUrl)).toBe(false);
+      expect(canonicalPlaceUrl(sourceUrl)).toBeUndefined();
       expect(text([restaurant({ sourceUrl })])).toContain(search("とり吉"));
     }
-    expect(isShareableMapUrl("https://www.google.com/maps/place/とり吉/@35.6,139.7,17z")).toBe(true);
-    expect(isShareableMapUrl("https://www.google.co.jp/maps/search/?api=1&query=x")).toBe(true);
-    expect(isShareableMapUrl("https://maps.google.com/?cid=123")).toBe(true);
+    // 店を指すIDだけを残し、表示位置や追加のクエリは落とす。
+    expect(
+      canonicalPlaceUrl(
+        "https://www.google.com/maps/place/とり吉/@35.6,139.7,17z/data=!3m1!4b1!4m6!3m5!1s0x60188b:0xff!8m2!3d35.6!4d139.7?entry=ttu#x",
+      ),
+    ).toBe("https://www.google.com/maps?cid=255");
+    expect(canonicalPlaceUrl("https://maps.google.com/?cid=123&q=35.6,139.7")).toBe(
+      "https://www.google.com/maps?cid=123",
+    );
+    expect(canonicalPlaceUrl("https://maps.app.goo.gl/AbC?g_st=il#x")).toBe("https://maps.app.goo.gl/AbC");
   });
 });

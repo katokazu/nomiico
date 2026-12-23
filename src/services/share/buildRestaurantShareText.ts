@@ -1,6 +1,6 @@
 import type { Restaurant } from "@/domain/models";
 import { priceRangeLabel } from "@/domain/priceRange";
-import { buildExternalMapUrl, buildMapSearchUrl } from "@/services/externalMap";
+import { buildMapSearchUrl } from "@/services/externalMap";
 
 /**
  * 店舗・候補の共有文 (docs/specs/restaurant-sharing.md)。I/Oを持たない純関数。
@@ -63,74 +63,48 @@ function circledNumber(index: number): string {
 }
 
 /**
- * 共有してよい地図リンク。登録済みの Google マップ URL でも、認証情報・現在地・経由地を含むもの、
- * 地図以外のものは渡さず、店名と公開するエリアから検索 URL を作り直す。
+ * 共有してよい地図リンク。登録済みの URL は検索語・表示位置・経路に自宅や現在地を含みうるため、
+ * そのまま渡さず、店を指す ID だけを取り出して組み直す。ID が無ければ店名と公開するエリアで
+ * 検索する URL にする。
  */
 function buildShareMapUrl(
   restaurant: Pick<Restaurant, "name" | "areas" | "nearestStation" | "sourceUrl" | "extraUrls">,
 ): string {
-  const registered = [restaurant.sourceUrl, ...(restaurant.extraUrls ?? [])].find(
-    (url): url is string => !!url && isShareableMapUrl(url),
-  );
-  if (registered) return buildExternalMapUrl({ ...restaurant, sourceUrl: registered, extraUrls: [] });
+  for (const url of [restaurant.sourceUrl, ...(restaurant.extraUrls ?? [])]) {
+    const safe = url && canonicalPlaceUrl(url);
+    if (safe) return safe;
+  }
   return buildMapSearchUrl(restaurant);
 }
 
-/** 検索で許すクエリ。ほかのパラメータは追跡用・個人用の値を含みうるため、付いていれば使わない。 */
-const ALLOWED_MAP_PARAMS = new Set(["api", "query", "query_place_id", "q", "cid", "hl", "gl"]);
-
-export function isShareableMapUrl(input: string): boolean {
+export function canonicalPlaceUrl(input: string): string | undefined {
   let url: URL;
   try {
     url = new URL(input);
   } catch {
-    return false;
+    return undefined;
   }
-  if (url.protocol !== "https:" || url.username || url.password || url.port || url.hash) {
-    return false;
-  }
+  if (url.protocol !== "https:" || url.username || url.password || url.port) return undefined;
   const host = url.hostname.toLowerCase();
-  const path = decodeURIComponentSafe(url.pathname).toLowerCase();
 
-  // 短縮リンクは中身を確かめられない(経路や現在地を含みうる)が、店舗ページの「共有」で
-  // 渡される標準の形なので、余分なクエリが無いときだけ許す。
+  // 店舗ページの「共有」で渡される短縮リンク。追加のクエリは使わず、リンク本体だけにする。
   if (host === "maps.app.goo.gl") {
-    return /^\/[a-z0-9]+$/i.test(url.pathname) && [...url.searchParams.keys()].length === 0;
+    return /^\/[a-z0-9]+\/?$/i.test(url.pathname)
+      ? `https://maps.app.goo.gl${url.pathname.replace(/\/$/, "")}`
+      : undefined;
   }
 
-  const isGoogle = /^(www\.|maps\.)?google\.(com|co\.jp|[a-z]{2,3})$/.test(host);
-  if (!isGoogle) return false;
-  const isMapPath = host.startsWith("maps.") || path === "/maps" || path.startsWith("/maps/");
-  if (!isMapPath) return false;
-  // 経路(出発地・経由地)、マイマップ、タイムライン、共有位置情報は渡さない。
-  if (/\/(dir|d|timeline|contrib|placelists|@me)(\/|$)/.test(path)) return false;
-  if ([...url.searchParams.keys()].some((key) => !ALLOWED_MAP_PARAMS.has(key.toLowerCase()))) {
-    return false;
+  if (!/^(www\.|maps\.)?google\.(com|co\.jp)$/.test(host)) return undefined;
+  if (!host.startsWith("maps.") && !/^\/maps(\/|$)/.test(url.pathname)) return undefined;
+  // 経路やマイマップの data にも地点の ID が入るため、店舗ページだけを対象にする。
+  if (/^\/maps\/place\//.test(url.pathname)) {
+    const featureId = /!1s0x[0-9a-f]{1,16}:0x([0-9a-f]{1,16})(?![0-9a-f])/i.exec(url.pathname)?.[1];
+    if (featureId) return cidUrl(BigInt(`0x${featureId}`).toString());
   }
-  // 店舗か検索語を指すものだけ。座標だけの URL は自宅や現在地の可能性があるため渡さない。
-  const terms = [
-    /\/(?:place|search)\/([^/]*)/.exec(path)?.[1],
-    url.searchParams.get("query"),
-    url.searchParams.get("q"),
-  ].filter((term): term is string => !!term?.trim());
-  if (terms.some(isCoordinates)) return false;
-  return terms.length > 0 || /^\d+$/.test(url.searchParams.get("cid") ?? "");
+  const cid = url.searchParams.get("cid");
+  return cid && /^\d{1,20}$/.test(cid) ? cidUrl(cid) : undefined;
 }
 
-/** 「35.68,139.76」「loc:35.68 139.76」「35°41'22"N 139°…」のような、場所の名前ではない値。 */
-function isCoordinates(term: string): boolean {
-  const value = term.normalize("NFKC").replace(/\+/g, " ").trim();
-  return (
-    /[°º]/.test(value) ||
-    /^(loc:|geo:)?\s*[(]?\s*[-+]?\d{1,3}(\.\d+)?\s*[, ]\s*[-+]?\d{1,3}(\.\d+)?/i.test(value) ||
-    /^[2-9cfghjmpqrvwx]{4,8}\+?[2-9cfghjmpqrvwx]{0,3}$/i.test(term.trim()) && term.includes("+")
-  );
-}
-
-function decodeURIComponentSafe(value: string): string {
-  try {
-    return decodeURIComponent(value);
-  } catch {
-    return value;
-  }
+function cidUrl(cid: string): string {
+  return `https://www.google.com/maps?cid=${cid}`;
 }

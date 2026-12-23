@@ -52,6 +52,9 @@ export interface ManualFormInput {
   hallOfFame?: boolean;
   visited?: boolean;
   address?: string;
+  phone?: string;
+  /** 登録日。下書きからの登録で、初めて残した日を引き継ぐ。新規のみ。 */
+  createdAt?: string;
   priceRange?: string; // 固定選択の正準値 (src/domain/priceRange.ts)
   memo?: string; // 店舗メモ(行く前に見返す自由記述)
 }
@@ -79,6 +82,8 @@ function validatedManualPatch(input: ManualFormInput) {
     hallOfFame: input.hallOfFame,
     visited: input.visited,
     address: input.address?.trim() || undefined,
+    // 渡されなかったときは既存の電話番号を消さない。
+    ...("phone" in input ? { phone: input.phone?.trim() || undefined } : {}),
     priceRange: input.priceRange?.trim() || undefined,
     memo: input.memo?.trim() || undefined,
   };
@@ -97,11 +102,13 @@ export async function saveManual(
       patch.sourceType ?? (patch.sourceUrl ? detectSourceType(patch.sourceUrl) : "manual"),
     thumbnailUrl: patch.thumbnailUrl,
     desireLevel: patch.desireLevel,
+    createdAt: input.createdAt,
   });
 
   const hasExtras =
     patch.extraUrls.length > 0 ||
     patch.address !== undefined ||
+    patch.phone !== undefined ||
     patch.priceRange !== undefined ||
     patch.memo !== undefined ||
     patch.favorite !== undefined ||
@@ -112,6 +119,7 @@ export async function saveManual(
     const updated = await restaurantRepository.update(created.id, {
       extraUrls: patch.extraUrls,
       address: patch.address,
+      phone: patch.phone,
       priceRange: patch.priceRange,
       memo: patch.memo,
       favorite: patch.favorite,
