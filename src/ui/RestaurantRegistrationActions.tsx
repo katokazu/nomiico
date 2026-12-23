@@ -131,6 +131,8 @@ const styles = themedStyles((c) =>
       justifyContent: "center",
       flexDirection: "row",
       flexWrap: "wrap",
+      // 折り返しを許すと行のまとまりが上に寄るため、まとまりごと中央に置く。
+      alignContent: "center",
       gap: 6,
       paddingVertical: 8,
       borderRadius: radii.sm,
@@ -138,7 +140,7 @@ const styles = themedStyles((c) =>
       borderColor: c.border,
       backgroundColor: c.surface,
     },
-    entryLabel: { fontSize: 13, fontWeight: "700", color: c.body },
+    entryLabel: { fontSize: 13, fontWeight: "700", color: c.body, textAlign: "center" },
     pressed: { opacity: 0.7 },
     disabled: { opacity: 0.5 },
   }),
