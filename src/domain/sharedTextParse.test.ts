@@ -1,3 +1,4 @@
+import { buildRestaurantShareText } from "@/services/share/buildRestaurantShareText";
 import { parseSharedText } from "./sharedTextParse";
 
 describe("parseSharedText", () => {
@@ -52,6 +53,37 @@ describe("parseSharedText", () => {
       phone: undefined,
       address: undefined,
       url: undefined,
+    });
+  });
+
+  describe("nomiico の共有文", () => {
+    const item = (name: string) => ({
+      id: name,
+      name,
+      area: "新宿",
+      budget: "〜3,000円",
+      mapUrl: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(name)}`,
+    });
+
+    it.each(["ここどう？", "ここに決まったよ", "金曜ここ行こう！", ""])(
+      "冒頭の文「%s」を店名にしない",
+      (intro) => {
+        const text = buildRestaurantShareText([item("とり吉")], { intro, signature: true });
+        expect(parseSharedText(text)).toMatchObject({ name: "とり吉", url: item("とり吉").mapUrl });
+      },
+    );
+
+    it("署名を外した既定の文面でも店名を取り違えない", () => {
+      const text = buildRestaurantShareText([item("とり吉")], { intro: "ここどう？", signature: false });
+      expect(parseSharedText(text).name).toBe("とり吉");
+    });
+
+    it("複数の候補では最初の店を番号なしで読む", () => {
+      const text = buildRestaurantShareText([item("とり吉"), item("焼肉まるい")], {
+        intro: "今度このへんどう？",
+        signature: true,
+      });
+      expect(parseSharedText(text)).toMatchObject({ name: "とり吉", url: item("とり吉").mapUrl });
     });
   });
 });
