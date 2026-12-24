@@ -349,7 +349,7 @@ export default function DataIoScreen() {
           <Text style={styles.cardTitle}>書き出す</Text>
         </View>
         <Text style={styles.help}>
-          バックアップや機種変更に。フルバックアップは画像も含むぶんファイルが大きくなります。どちらも「バックアップから復元」で戻せます。
+          バックアップや機種変更に。フルバックアップはお店・行った記録・画像をまとめて残します（ファイルは大きめ）。軽量CSVはお店の情報とあとで整理の文字だけで、行った記録と画像は入りません。どちらも「バックアップから復元」で戻せます。
         </Text>
         {!isPro && (
           <View style={styles.proRow}>
@@ -367,7 +367,7 @@ export default function DataIoScreen() {
           disabled={exportFullMutation.isPending || exportCsvMutation.isPending}
         />
         <Button
-          label={exportCsvMutation.isPending ? "書き出し中..." : "軽量CSV（画像なし）"}
+          label={exportCsvMutation.isPending ? "書き出し中..." : "軽量CSV（記録・画像なし）"}
           icon="document-text-outline"
           variant="secondary"
           onPress={() => exportCsvMutation.mutate()}
