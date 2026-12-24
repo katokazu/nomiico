@@ -39,7 +39,7 @@ export async function intakeShare(
     webUrl: share.webUrl,
     hasImage: !!share.imageUri,
   });
-  const activeList = await repository.lists.getActiveList();
+  const activeList = await repository.lists.getAutoAddList();
   const content: SaveDraftInput = {
     memo,
     urls,

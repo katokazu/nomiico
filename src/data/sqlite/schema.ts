@@ -2,6 +2,7 @@ import {
   index,
   integer,
   primaryKey,
+  real,
   sqliteTable,
   text,
   uniqueIndex,
@@ -82,7 +83,11 @@ export const restaurants = sqliteTable(
     normalizedUrl: text("normalized_url"),
     extraUrls: text("extra_urls"), // 2件目以降のURL(JSON配列)。1件目はsource_url
 
-    thumbnailUrl: text("thumbnail_url"),
+    urlLabels: text("url_labels"), // URL→名前と用途(JSON、src/domain/urlLabels.ts)
+    nickname: text("nickname"), // 本人だけの呼び名。共有・地図・手渡しには使わない
+    searchNickname: text("search_nickname").notNull().default(""),
+    emoji: text("emoji"),
+    thumbnailUrl: text("thumbnail_url"), // 表紙の写し。変更は photoRows.ts の writePhotos を通す
     nearestStation: text("nearest_station"),
     address: text("address"),
     priceRange: text("price_range"),
@@ -90,6 +95,10 @@ export const restaurants = sqliteTable(
     phone: text("phone"), // 電話番号(入力した表記のまま)
     businessStatus: text("business_status"), // closed=閉業 / suspended=休業。NULL=営業中または未確認
     pinnedAt: text("pinned_at"), // ピン留めした日時。NULL=未ピン(docs/adr/0017-pinned-restaurants.md)
+    // 通常ピンの解除条件(NULL=手動)。外れたかどうかは読むときに現在時刻と比べる。
+    pinReleaseKind: text("pin_release_kind"),
+    pinExpiresAt: text("pin_expires_at"),
+    pinsChangedAt: text("pins_changed_at"), // ピンを最後に変えた日時。記録の取り消しで戻してよいかの判定用
     desireLevel: integer("desire_level").notNull().default(3),
     favorite: integer("favorite").notNull().default(0),
     personalRating: integer("personal_rating").notNull().default(0),
@@ -105,9 +114,14 @@ export const restaurants = sqliteTable(
     updatedAt: text("updated_at").notNull(),
     lastSuggestedAt: text("last_suggested_at"),
     lastVisitedAt: text("last_visited_at"),
+    // ゴミ箱(docs/adr/follow-up/0002-trash-and-restore.md)。NULL=通常の店。読み出しは conditions.ts を通す。
+    deletedAt: text("deleted_at"),
+    deletionId: text("deletion_id"),
+    restoreUntil: text("restore_until"),
   },
   (table) => [
     index("idx_restaurants_owner").on(table.ownerId),
+    index("idx_restaurants_owner_deleted").on(table.ownerId, table.deletedAt),
     index("idx_restaurants_owner_archived_visited").on(
       table.ownerId,
       table.archived,
@@ -227,6 +241,8 @@ export const lists = sqliteTable(
     sortOrder: integer("sort_order").notNull().default(0),
     createdAt: text("created_at").notNull(),
     updatedAt: text("updated_at").notNull(),
+    // スマートリストの条件(版付きのJSON)。NULL=手で店を入れる固定リスト。
+    rule: text("rule"),
   },
   (table) => [uniqueIndex("uq_lists_owner_name").on(table.ownerId, table.name)],
 );
@@ -245,6 +261,43 @@ export const restaurantLists = sqliteTable(
   (table) => [
     primaryKey({ columns: [table.restaurantId, table.listId] }),
     index("idx_restaurant_lists_list").on(table.listId),
+  ],
+);
+
+/** 色付きピンの種類 (docs/specs/follow-up/pins-and-personalization.md PIN01)。 */
+export const pinTypes = sqliteTable(
+  "pin_types",
+  {
+    id: text("id").primaryKey(),
+    ownerId: text("owner_id")
+      .notNull()
+      .references(() => appUser.id),
+    name: text("name").notNull(),
+    color: text("color").notNull(), // domain/pins.ts PIN_COLORS
+    icon: text("icon").notNull(),
+    sortOrder: integer("sort_order").notNull().default(0),
+    createdAt: text("created_at").notNull(),
+  },
+  (table) => [uniqueIndex("uq_pin_types_owner_name").on(table.ownerId, table.name)],
+);
+
+/** 店に付けた色付きピン。通常ピンは restaurants.pinned_at が持つ。 */
+export const restaurantPins = sqliteTable(
+  "restaurant_pins",
+  {
+    restaurantId: text("restaurant_id")
+      .notNull()
+      .references(() => restaurants.id, { onDelete: "cascade" }),
+    pinTypeId: text("pin_type_id")
+      .notNull()
+      .references(() => pinTypes.id, { onDelete: "cascade" }),
+    pinnedAt: text("pinned_at").notNull(),
+    releaseKind: text("release_kind").notNull().default("manual"),
+    expiresAt: text("expires_at"),
+  },
+  (table) => [
+    primaryKey({ columns: [table.restaurantId, table.pinTypeId] }),
+    index("idx_restaurant_pins_type").on(table.pinTypeId),
   ],
 );
 
@@ -329,8 +382,18 @@ export const decisionSessions = sqliteTable(
     recordPromptDismissedAt: text("record_prompt_dismissed_at"),
     createdAt: text("created_at").notNull(),
     completedAt: text("completed_at"),
+    origin: text("origin"), // 決定モード以外の入口(today/detail)。NULL=決定モード、または導入前の行
+    drawMethod: text("draw_method"), // ガチャの方式。NULL=ガチャ以外、または導入前の行
+    drawCount: integer("draw_count"),
+    replacesSessionId: text("replaces_session_id"), // 満席などで決め直した元の決定
+    undoneAt: text("undone_at"),
+    // 決定する前の提案日時。取り消したときに戻す。
+    previousSuggestedAt: text("previous_suggested_at"),
   },
-  (table) => [index("idx_sessions_owner_status").on(table.ownerId, table.status)],
+  (table) => [
+    index("idx_sessions_owner_status").on(table.ownerId, table.status),
+    index("idx_sessions_owner_completed").on(table.ownerId, table.completedAt),
+  ],
 );
 
 export const decisionCandidates = sqliteTable(
@@ -389,9 +452,15 @@ export const visits = sqliteTable(
     companion: text("companion"),
     revisit: text("revisit"),
     photoUri: text("photo_uri"),
+    releasedPins: text("released_pins"), // この記録で外れたピン(JSON)。直後の取り消しで戻す
     createdAt: text("created_at").notNull(),
+    // ゴミ箱。店と一緒に消した記録は、店と同じ deletion_id を持つ。
+    deletedAt: text("deleted_at"),
+    deletionId: text("deletion_id"),
+    restoreUntil: text("restore_until"),
   },
   (table) => [
+    index("idx_visits_owner_deleted").on(table.ownerId, table.deletedAt),
     index("idx_visits_restaurant").on(table.restaurantId),
     index("idx_visits_session").on(table.decisionSessionId),
     // 記録タブのタイムライン。owner_idで絞りvisited_at順に並べるページングを
@@ -425,4 +494,20 @@ export const drafts = sqliteTable(
     updatedAt: text("updated_at").notNull(),
   },
   (table) => [index("idx_drafts_owner_created").on(table.ownerId, table.createdAt)],
+);
+
+/** 店舗の写真 (docs/specs/follow-up/registration-and-search.md UX10)。並びの先頭が表紙。 */
+export const restaurantPhotos = sqliteTable(
+  "restaurant_photos",
+  {
+    id: text("id").primaryKey(),
+    restaurantId: text("restaurant_id")
+      .notNull()
+      .references(() => restaurants.id, { onDelete: "cascade" }),
+    path: text("path").notNull(),
+    sortOrder: integer("sort_order").notNull().default(0),
+    focusX: real("focus_x").notNull().default(0.5), // 見せたい位置(0〜1)
+    focusY: real("focus_y").notNull().default(0.5),
+  },
+  (table) => [uniqueIndex("uq_restaurant_photos_path").on(table.restaurantId, table.path)],
 );

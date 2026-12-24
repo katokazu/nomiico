@@ -1,11 +1,14 @@
 import { eq } from "drizzle-orm";
 
+import { NORMAL_PIN_ID } from "@/domain/pins";
 import { SEARCH_KEY_VERSION } from "@/domain/searchText";
 import { buildRestaurantsCsv } from "@/services/csv/exportCsv";
 
 import { SqliteImportRepository } from "./importRepository";
 import { SqliteListRepository } from "./listRepository";
-import { recentVisitCutoff, SqliteRestaurantRepository } from "./restaurantRepository";
+import { SqlitePinRepository } from "./pinRepository";
+import { recentVisitCutoff } from "./criteriaConditions";
+import { SqliteRestaurantRepository } from "./restaurantRepository";
 import { restaurants as table } from "./schema";
 import { rebuildSearchKeys } from "./searchKeys";
 import { SqliteSettingsRepository } from "./settingsRepository";
@@ -18,38 +21,41 @@ async function setup() {
   const db = createTestDb();
   await seedTestOwner(db);
   const lists = new SqliteListRepository(db, owner);
-  const restaurants = new SqliteRestaurantRepository(db, owner, () => lists.getActiveListId());
+  const restaurants = new SqliteRestaurantRepository(db, owner, () => lists.getActiveList());
   const add = (name: string, sourceUrl?: string) =>
     restaurants.create({ name, sourceUrl, sourceType: "manual" });
-  return { db, lists, restaurants, add };
+  const pins = new SqlitePinRepository(db, owner);
+  const pin = (id: string, pinned: boolean) =>
+    pins.setPins(id, [{ pinId: NORMAL_PIN_ID, pinned }]);
+  return { db, lists, restaurants, add, pin };
 }
 
 describe("ピン留め", () => {
   it("新しく留めた順に並び、再送で順序が変わらず、ほかの状態にも触れない", async () => {
     jest.useFakeTimers({ doNotFake: ["nextTick", "setImmediate"] });
     try {
-      const { restaurants, add } = await setup();
+      const { restaurants, add, pin } = await setup();
       const a = await add("A");
       const b = await add("B");
       await restaurants.setFavorite(b.id, true);
       const c = await add("C");
       await restaurants.update(c.id, { hallOfFame: true });
       const before = await restaurants.findById(c.id);
-      await restaurants.setPinned(a.id, true);
+      await pin(a.id, true);
       jest.advanceTimersByTime(1000);
-      await restaurants.setPinned(c.id, true);
+      await pin(c.id, true);
       jest.advanceTimersByTime(1000);
-      await restaurants.setPinned(a.id, true);
+      await pin(a.id, true);
       expect((await restaurants.listPinned()).map((r) => r.name)).toEqual(["C", "A"]);
-      expect(await restaurants.countPinned()).toBe(2);
+      expect((await restaurants.countPinned()).all).toBe(2);
       const after = await restaurants.findById(c.id);
-      expect({ ...after, pinnedAt: undefined }).toEqual(before);
+      expect({ ...after, pinnedAt: undefined, pinRelease: undefined }).toEqual(before);
 
       await restaurants.setArchived(a.id, true);
-      expect(await restaurants.countPinned()).toBe(1);
+      expect((await restaurants.countPinned()).all).toBe(1);
       await restaurants.setArchived(a.id, false);
-      expect(await restaurants.countPinned()).toBe(2);
-      await restaurants.setPinned(c.id, false);
+      expect((await restaurants.countPinned()).all).toBe(2);
+      await pin(c.id, false);
       expect(await restaurants.findById(c.id)).toMatchObject({ hallOfFame: true, pinnedAt: undefined });
     } finally {
       jest.useRealTimers();
@@ -57,17 +63,17 @@ describe("ピン留め", () => {
   });
 
   it("いまのリストの分だけ出し、リストを消してもピンは残る", async () => {
-    const { lists, restaurants, add } = await setup();
+    const { lists, restaurants, add, pin } = await setup();
     const a = await add("A");
     const b = await add("B");
-    await restaurants.setPinned(a.id, true);
-    await restaurants.setPinned(b.id, true);
+    await pin(a.id, true);
+    await pin(b.id, true);
     const list = await lists.createList("京都旅行");
     await lists.addRestaurantsToList(list.id, [a.id]);
     await lists.setActiveListId(list.id);
     expect((await restaurants.listPinned()).map((r) => r.id)).toEqual([a.id]);
     await lists.deleteList(list.id);
-    expect(await restaurants.countPinned()).toBe(2);
+    expect((await restaurants.countPinned()).all).toBe(2);
   });
 });
 
@@ -165,10 +171,10 @@ describe("検索と重複候補", () => {
 
 describe("書き出しと設定", () => {
   it("電話・営業状態・ピン留めがCSVで往復し、かな違いの店を取りこぼさない", async () => {
-    const { restaurants, add } = await setup();
+    const { restaurants, add, pin } = await setup();
     const a = await add("とり吉");
     await restaurants.update(a.id, { phone: "03-1234-5678", businessStatus: "suspended", memo: "田中" });
-    await restaurants.setPinned(a.id, true);
+    await pin(a.id, true);
     await add("トリ吉");
     const exported = await restaurants.list({ includeVisited: true });
     const target = await setup();

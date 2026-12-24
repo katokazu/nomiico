@@ -1,5 +1,7 @@
 # 「今行くべき」スコア (Scoring)
 
+> 後続で足した動き: スコアに掛ける選び方ごとの係数（PICK03〜05）は [後続仕様](follow-up/decision.md) を優先する。状況は [進捗表](follow-up/implementation-progress.md)。
+
 関連: [product-overview](../domain/product-overview.md) §8 / [ADR 0004](../adr/0004-metadata-extraction-strategy.md) / [decide-flow](decide-flow.md)。
 
 ## Goal

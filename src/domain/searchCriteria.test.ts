@@ -52,7 +52,7 @@ describe("searchCriteria", () => {
         },
         { tags, genres, areas },
       ),
-    ).toBe("「とり」 / 焼鳥 / 渋谷 / デート / 〜3,000円 / 訪問済みを除く");
+    ).toBe("「とり」 / 焼鳥 / 削除したラベル / 渋谷 / 削除したラベル / デート / 〜3,000円 / 訪問済みを除く");
     expect(describeCriteria({ visitedOnly: true }, { tags: [], genres: [], areas: [] })).toBe(
       "訪問済みのみ",
     );
@@ -74,11 +74,11 @@ describe("searchCriteria", () => {
     ).toBe("殿堂入り / お気に入り / 行きたい度3〜5 / 個人的評価4〜5");
   });
 
-  it("skips an areaId that no longer resolves to a name", () => {
+  it("消えたエリアは隠さず、絞り込みに残っていることを示す", () => {
     const areas: Area[] = [{ id: "a1", name: "渋谷", isSystem: true }];
     expect(
       describeCriteria({ areaIds: ["a1", "gone"] }, { tags: [], genres: [], areas }),
-    ).toBe("渋谷");
+    ).toBe("渋谷 / 削除したラベル");
   });
 
   it("検索範囲はキーワードがあるときだけ残し、過去の条件は店名のみのまま扱う (B1)", () => {

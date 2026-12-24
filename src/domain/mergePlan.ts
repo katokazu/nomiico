@@ -1,5 +1,7 @@
 import { priceRangeLabel } from "./priceRange";
 import type { BusinessStatus, Restaurant } from "./models";
+import { coverFirst, mergePhotos, toPhoto, type RestaurantPhoto } from "./photos";
+import { pruneUrlLabels, type UrlLabels } from "./urlLabels";
 import { tryNormalizeUrl } from "./urlNormalize";
 
 /**
@@ -12,6 +14,8 @@ export type MergeField =
   | "thumbnailUrl"
   | "address"
   | "nearestStation"
+  | "nickname"
+  | "emoji"
   | "phone"
   | "priceRange"
   | "businessStatus"
@@ -53,7 +57,9 @@ const FIELDS: {
   blank?: (value: never) => boolean;
 }[] = [
   { field: "name", label: "店名", show: String },
-  { field: "thumbnailUrl", label: "写真", show: () => "", blank: isMissing },
+  { field: "thumbnailUrl", label: "表紙の写真", show: () => "", blank: isMissing },
+  { field: "nickname", label: "愛称", show: String, blank: isMissing },
+  { field: "emoji", label: "絵文字", show: String, blank: isMissing },
   { field: "address", label: "住所", show: String, blank: isMissing },
   { field: "nearestStation", label: "最寄り駅", show: String, blank: isMissing },
   { field: "phone", label: "電話番号", show: String, blank: isMissing },
@@ -125,24 +131,32 @@ export function mergePatch(
   for (const { field } of plan.conflicts) {
     if (choices[field] === "drop") Object.assign(patch, { [field]: drop[field] });
   }
+  const urls = [...urlsOf(keep), ...plan.newUrls];
   if (plan.newUrls.length > 0) {
-    const [sourceUrl, ...extraUrls] = [...urlsOf(keep), ...plan.newUrls];
+    const [sourceUrl, ...extraUrls] = urls;
     Object.assign(patch, { sourceUrl, extraUrls });
+  }
+  if (drop.urlLabels) {
+    patch.urlLabels = pruneUrlLabels(urls, { ...drop.urlLabels, ...labelsByUrl(urls, keep) });
+  }
+  // 写真は両方の店の分が残る。選ぶのは表紙だけ。
+  delete patch.thumbnailUrl;
+  if (choices.thumbnailUrl === "drop") {
+    patch.photos = coverFirst(mergePhotos(photosOf(keep), photosOf(drop)), drop.thumbnailUrl);
   }
   if (plan.memo !== keep.memo) patch.memo = plan.memo;
   return patch;
 }
 
-/** 選ばれずに表示から外れる写真。消さずに「あとで整理」へ移す。 */
-export function unusedPhoto(
-  keep: Restaurant,
-  drop: Restaurant,
-  plan: MergePlan,
-  choices: MergeChoices,
-): { uri: string; from: string } | null {
-  if (!plan.conflicts.some(({ field }) => field === "thumbnailUrl")) return null;
-  const other = choices.thumbnailUrl === "drop" ? keep : drop;
-  return other.thumbnailUrl ? { uri: other.thumbnailUrl, from: other.name } : null;
+function photosOf(restaurant: Restaurant): RestaurantPhoto[] {
+  return (
+    restaurant.photos ?? (restaurant.thumbnailUrl ? [toPhoto(restaurant.thumbnailUrl)] : [])
+  );
+}
+
+/** 残す店の名前を、いまのURLの書き方で引き直す。 */
+function labelsByUrl(urls: string[], restaurant: Restaurant): UrlLabels {
+  return pruneUrlLabels(urls, restaurant.urlLabels) ?? {};
 }
 
 function urlsOf(restaurant: Restaurant): string[] {

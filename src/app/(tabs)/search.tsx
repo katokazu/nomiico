@@ -1,11 +1,10 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { router, useNavigation } from "expo-router";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { router, useNavigation, useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
   FlatList,
-  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -15,9 +14,12 @@ import {
   type ListRenderItem,
 } from "react-native";
 
+import { Modal } from "@/ui/AppModal";
 import { colors, themedStyles } from "@/ui/theme";
+import { useTrash } from "@/ui/useTrash";
 
 import { localSqliteRepository } from "@/data/sqlite";
+import { listCriteriaParts, suggestRelaxations } from "@/domain/criteriaParts";
 import type {
   Restaurant,
   RestaurantSearchCriteria,
@@ -25,24 +27,25 @@ import type {
   RestaurantSearchSortKey,
   SavedSearch,
 } from "@/domain/models";
-import { BUDGET_FILTER_OPTIONS } from "@/domain/priceRange";
-import { RATING_RANGE_ENTRIES } from "@/domain/ratingRange";
 import { describeCriteria, isEmptyCriteria, normalizeCriteria } from "@/domain/searchCriteria";
 import { describeSearchMatch } from "@/domain/searchText";
 import { showProUpsell } from "@/services/entitlement/upsell";
+import { takeConditionRequest, useConditionRequestStore } from "@/state/conditionRequestStore";
 import { useGachaRequestStore } from "@/state/gachaRequestStore";
-import { usePreferences, useSetPreference } from "@/state/usePreferences";
+import { useCriteriaLookups } from "@/state/useCriteriaLookups";
+import { useListFields, usePreferences, useSetPreference } from "@/state/usePreferences";
 import { useSingleMutation } from "@/state/useSingleMutation";
-import { refreshVisitQueries } from "@/state/visitQueries";
 import { showArchivedToast } from "@/ui/archiveToast";
-import { BulkLabelSheet } from "@/ui/BulkLabelSheet";
+import { BulkEditSheet } from "@/ui/BulkEditSheet";
 import { Button } from "@/ui/Button";
 import { HeaderMenuButton } from "@/ui/HeaderMenuButton";
 import { ActiveListEmptyNotice, ListPickerSheet, ListSwitcherChip } from "@/ui/ListSwitcher";
+import { Skeleton } from "@/ui/Skeleton";
+import { useScrollToTopOnTabPress } from "@/ui/useScrollToTopOnTabPress";
 import { LoadError } from "@/ui/LoadError";
+import { RelaxSuggestions } from "@/ui/RelaxSuggestions";
 import { RestaurantListRow } from "@/ui/RestaurantListRow";
 import { SearchCriteriaDialog } from "@/ui/SearchCriteriaDialog";
-import { showToast } from "@/ui/Toast";
 import { useKeepListPosition } from "@/ui/useKeepListPosition";
 import { useListContext } from "@/ui/useListContext";
 import { useRestaurantRowActions } from "@/ui/useRestaurantRowActions";
@@ -74,18 +77,22 @@ export default function SearchScreen() {
   const setPreference = useSetPreference();
   const sort = validSort(preferences?.searchSort);
   const viewMode = preferences?.viewMode;
+  const listFields = useListFields();
   const [sortDialogVisible, setSortDialogVisible] = useState(false);
   // まとめて削除/アーカイブの選択モード。ヘッダの「…」メニューから入る。
   const [bulkAction, setBulkAction] = useState<BulkAction | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [listPickerVisible, setListPickerVisible] = useState(false);
   const navigation = useNavigation();
-  const { isPro } = useListContext();
+  const { activeList, isPro } = useListContext();
 
-  const [labelSheetVisible, setLabelSheetVisible] = useState(false);
+  const [editSheetVisible, setEditSheetVisible] = useState(false);
   const putGachaRequest = useGachaRequestStore((state) => state.put);
   const listRef = useRef<FlatList<Restaurant>>(null);
   const keepPosition = useKeepListPosition(listRef, viewMode);
+  useScrollToTopOnTabPress((animated) =>
+    listRef.current?.scrollToOffset({ offset: 0, animated }),
+  );
 
   /** wait=falseなら、待っている古い入力を捨ててすぐ検索する。 */
   const changeName = (text: string, { wait }: { wait: boolean }) => {
@@ -116,7 +123,9 @@ export default function SearchScreen() {
     listRef.current?.scrollToOffset({ offset: 0, animated: false });
   }, [criteria, sort.key, sort.direction]);
 
-  const { data: results, isLoading, isError, refetch } = useQuery({
+  // 次の結果がそろうまでは前の一覧と件数を残し、入力中に0件を点滅させない (PERF05)。
+  const { data: results, isLoading, isError, isPlaceholderData, refetch } = useQuery({
+    placeholderData: keepPreviousData,
     queryKey: ["restaurants", "search", criteria, sort],
     queryFn: () => localSqliteRepository.restaurants.search(criteria, sort),
   });
@@ -128,17 +137,12 @@ export default function SearchScreen() {
     queryKey: ["savedSearches", "favorites"],
     queryFn: () => localSqliteRepository.savedSearches.listFavorites(),
   });
-  const { data: tags } = useQuery({
-    queryKey: ["tags"],
-    queryFn: () => localSqliteRepository.tags.listTags(),
-  });
-  const { data: genreMaster } = useQuery({
-    queryKey: ["genres"],
-    queryFn: () => localSqliteRepository.genres.listGenres(),
-  });
-  const { data: areaMaster } = useQuery({
-    queryKey: ["areas"],
-    queryFn: () => localSqliteRepository.areas.listAreas(),
+  const lookups = useCriteriaLookups();
+  const { data: relaxations } = useQuery({
+    queryKey: ["restaurants", "search", criteria, "relax"],
+    enabled: results?.length === 0 && !isPlaceholderData && !isEmptyCriteria(criteria),
+    queryFn: () =>
+      suggestRelaxations(criteria, (next) => localSqliteRepository.restaurants.countSearch(next)),
   });
 
   const addHistoryMutation = useMutation({
@@ -197,9 +201,9 @@ export default function SearchScreen() {
                 onPress: () => (isPro ? startBulk("list") : showProUpsell("lists")),
               },
               {
-                icon: "pricetags-outline",
-                label: "まとめてタグ・エリアを付ける",
-                onPress: () => startBulk("label"),
+                icon: "create-outline",
+                label: "まとめて編集",
+                onPress: () => startBulk("edit"),
               },
               {
                 icon: "trash-outline",
@@ -219,52 +223,26 @@ export default function SearchScreen() {
     });
   }, [navigation, isPro]);
 
-  const bulkMutation = useSingleMutation<void, { action: "delete" | "archive"; ids: string[] }>({
-    mutationFn: async ({ action, ids }) => {
+  const trash = useTrash();
+  const archiveMutation = useSingleMutation<void, string[]>({
+    mutationFn: async (ids) => {
       // 選択件数ぶんの書き込みを1コミットにまとめる(1件ずつのコミットだと件数に比例して待たされる)。
       await localSqliteRepository.transaction(async () => {
         for (const id of ids) {
-          if (action === "delete") {
-            await localSqliteRepository.restaurants.delete(id);
-          } else {
-            await localSqliteRepository.restaurants.setArchived(id, true);
-          }
+          await localSqliteRepository.restaurants.setArchived(id, true);
         }
       });
     },
-    onSuccess: (_result, { action, ids }) => {
+    onSuccess: (_result, ids) => {
       queryClient.invalidateQueries({ queryKey: ["restaurants"] });
-      if (action === "delete") {
-        // 店舗削除は訪問記録もカスケードで消えるため、記録タブのページングを取り直す。
-        refreshVisitQueries(queryClient);
-      } else {
-        // アーカイブは記録の件数を変えないので、読み込み済みページはそのままでよい。
-        queryClient.invalidateQueries({ queryKey: ["visits"] });
-        showArchivedToast(queryClient, ids);
-      }
+      // アーカイブは記録の件数を変えないので、読み込み済みページはそのままでよい。
+      queryClient.invalidateQueries({ queryKey: ["visits"] });
+      showArchivedToast(queryClient, ids);
       queryClient.invalidateQueries({ queryKey: ["pendingRecordPrompt"] });
       exitBulk();
     },
     onError: () => {
       Alert.alert("操作に失敗しました", "しばらくしてからもう一度お試しください。");
-    },
-  });
-
-  const addLabelsMutation = useSingleMutation<
-    void,
-    { ids: string[]; labels: { areaIds: string[]; tagIds: string[] } }
-  >({
-    mutationFn: ({ ids, labels }) => localSqliteRepository.restaurants.addLabels(ids, labels),
-    onSuccess: (_result, { ids }) => {
-      queryClient.invalidateQueries({ queryKey: ["restaurants"] });
-      queryClient.invalidateQueries({ queryKey: ["tags"] });
-      queryClient.invalidateQueries({ queryKey: ["areas"] });
-      setLabelSheetVisible(false);
-      exitBulk();
-      showToast(`${ids.length}件に付けました`);
-    },
-    onError: () => {
-      Alert.alert("付けられませんでした", "どのお店にも付けていません。もう一度お試しください。");
     },
   });
 
@@ -291,26 +269,19 @@ export default function SearchScreen() {
       setListPickerVisible(true);
       return;
     }
-    if (bulkAction === "label") {
-      setLabelSheetVisible(true);
+    if (bulkAction === "edit") {
+      setEditSheetVisible(true);
       return;
     }
-    const count = selectedIds.size;
-    Alert.alert(
-      bulkAction === "delete" ? "まとめて削除" : "まとめてアーカイブ",
-      bulkAction === "delete"
-        ? `選択した${count}件のお店を削除しますか？\n訪問記録も一緒に削除され、元に戻せません。`
-        : `選択した${count}件のお店をアーカイブしますか？`,
-      [
-        { text: "キャンセル", style: "cancel" },
-        {
-          text: bulkAction === "delete" ? "削除" : "アーカイブ",
-          style: bulkAction === "delete" ? "destructive" : "default",
-          onPress: () =>
-            bulkMutation.mutate({ action: bulkAction, ids: [...selectedIds] }),
-        },
-      ],
-    );
+    const ids = [...selectedIds];
+    if (bulkAction === "delete") {
+      void trash.confirm({ kind: "restaurants", ids, onDone: exitBulk });
+      return;
+    }
+    Alert.alert("まとめてアーカイブ", `選択した${ids.length}件のお店をアーカイブしますか？`, [
+      { text: "キャンセル", style: "cancel" },
+      { text: "アーカイブ", onPress: () => archiveMutation.mutate(ids) },
+    ]);
   };
 
   const recordHistory = (target: RestaurantSearchCriteria) => {
@@ -319,16 +290,30 @@ export default function SearchScreen() {
     }
   };
 
-  const applySaved = (saved: SavedSearch) => {
-    const { nameQuery, searchScope, ...detail } = saved.criteria;
+  /** 条件を丸ごと差し替える。保存した条件・緩和・元に戻すで共通。 */
+  const applyCriteria = ({ nameQuery, searchScope, ...detail }: RestaurantSearchCriteria) => {
     changeName(nameQuery ?? "", { wait: false });
-    setSearchAll(searchScope === "all");
+    // 検索する文字がないときの範囲は意味を持たないので、いまの選択を変えない。
+    if (nameQuery) setSearchAll(searchScope === "all");
     setDetailCriteria(detail);
-    recordHistory(saved.criteria);
   };
 
-  const removeDetailCondition = (patch: Partial<RestaurantSearchCriteria>) =>
-    setDetailCriteria((current) => normalizeCriteria({ ...current, ...patch }));
+  // ホームのショートカットから開いたときの条件。タブは作り直されないので、表示のたびに確かめる。
+  const applyRequest = useRef(applyCriteria);
+  useEffect(() => {
+    applyRequest.current = applyCriteria;
+  });
+  useFocusEffect(
+    useCallback(() => {
+      const requested = takeConditionRequest("search");
+      if (requested) applyRequest.current(requested);
+    }, []),
+  );
+
+  const applySaved = (saved: SavedSearch) => {
+    applyCriteria(saved.criteria);
+    recordHistory(saved.criteria);
+  };
 
   const clearAllConditions = () => {
     changeName("", { wait: false });
@@ -343,18 +328,11 @@ export default function SearchScreen() {
     });
     router.push({ pathname: "/decide/gacha", params: { request } });
   };
-  const inputSettled = nameInput.trim() === committedName.trim();
+  const inputSettled = nameInput.trim() === committedName.trim() && !isPlaceholderData;
 
   const activeDetailChips = useMemo(
-    () =>
-      buildDetailChips(
-        detailCriteria,
-        tags ?? [],
-        genreMaster ?? [],
-        areaMaster ?? [],
-        removeDetailCondition,
-      ),
-    [detailCriteria, tags, genreMaster, areaMaster],
+    () => listCriteriaParts(detailCriteria, lookups),
+    [detailCriteria, lookups],
   );
 
   // 店名入力は1打鍵ごとにこの画面を再レンダーする。renderItemの参照が毎回変わると
@@ -370,12 +348,12 @@ export default function SearchScreen() {
         selectionMode={bulkAction !== null}
         selected={selectedIds.has(item.id)}
         onToggleSelect={toggleSelect}
-        viewMode={viewMode}
+        viewMode={viewMode} fields={listFields}
         matchText={describeSearchMatch(item, matchQuery)}
         actions={rowActions}
       />
     ),
-    [bulkAction, selectedIds, toggleSelect, rowActions, viewMode, matchQuery],
+    [bulkAction, selectedIds, toggleSelect, rowActions, viewMode, listFields, matchQuery],
   );
 
   const confirmDeleteFavorite = (favorite: SavedSearch) =>
@@ -475,15 +453,15 @@ export default function SearchScreen() {
             <Pressable
               key={chip.key}
               style={styles.activeChip}
-              onPress={chip.onRemove}
+              onPress={() => setDetailCriteria(normalizeCriteria(chip.removed))}
               accessibilityRole="button"
               accessibilityLabel={`${chip.label}を解除`}
             >
-              <Text style={styles.activeChipLabel}>{chip.label}</Text>
+              <Text style={styles.activeChipLabel}>{chip.missing ? `要修正: ${chip.label}` : chip.label}</Text>
               <Ionicons name="close" size={13} color={colors.primaryDark} />
             </Pressable>
           ))}
-          <Pressable onPress={clearAllConditions} hitSlop={8} style={styles.clearAll}>
+          <Pressable onPress={clearAllConditions} hitSlop={14} style={styles.clearAll}>
             <Text style={styles.clearAllLabel}>すべて解除</Text>
           </Pressable>
         </View>
@@ -495,6 +473,18 @@ export default function SearchScreen() {
           <Text style={styles.saveFavoriteLabel}>この条件をお気に入りに保存</Text>
         </Pressable>
       )}
+      {!isEmptyCriteria(criteria) && (
+        <Pressable
+          style={styles.saveFavoriteLink}
+          onPress={() => {
+            useConditionRequestStore.setState({ shortcut: { criteria, target: "list" } });
+            router.push("/shortcut-form");
+          }}
+        >
+          <Ionicons name="flash-outline" size={14} color={colors.goldDeep} />
+          <Text style={styles.saveFavoriteLabel}>この条件をホームのショートカットにする</Text>
+        </Pressable>
+      )}
 
       {(favorites?.length ?? 0) > 0 && (
         <SavedSearchStrip
@@ -502,11 +492,7 @@ export default function SearchScreen() {
           items={favorites!}
           buildLabel={(item) =>
             item.name ??
-            describeCriteria(item.criteria, {
-              tags: tags ?? [],
-              genres: genreMaster ?? [],
-              areas: areaMaster ?? [],
-            })
+            describeCriteria(item.criteria, lookups)
           }
           icon="star"
           iconColor={colors.star}
@@ -521,11 +507,7 @@ export default function SearchScreen() {
           label="検索履歴"
           items={history!}
           buildLabel={(item) =>
-            describeCriteria(item.criteria, {
-              tags: tags ?? [],
-              genres: genreMaster ?? [],
-              areas: areaMaster ?? [],
-            })
+            describeCriteria(item.criteria, lookups)
           }
           icon="time-outline"
           iconColor={colors.sub}
@@ -545,7 +527,7 @@ export default function SearchScreen() {
         )}
         <View style={styles.countTools}>
           <ViewModeSwitch />
-        <Pressable style={styles.sortButton} onPress={() => setSortDialogVisible(true)} hitSlop={4}>
+        <Pressable style={styles.sortButton} onPress={() => setSortDialogVisible(true)} hitSlop={10}>
           <Ionicons
             name={sort.direction === "asc" ? "arrow-up" : "arrow-down"}
             size={13}
@@ -569,13 +551,46 @@ export default function SearchScreen() {
         ListEmptyComponent={
           isError ? (
             <LoadError onRetry={() => void refetch()} />
-          ) : isLoading ? null : (
+          ) : isLoading ? (
+            <Skeleton kind="row" />
+          ) : isPlaceholderData ? null : (
             <>
-          <Text style={styles.empty}>
-            {isEmptyCriteria(criteria)
-              ? "保存したお店はまだありません。"
-              : "条件に合うお店がありません。"}
-          </Text>
+          {!isEmptyCriteria(criteria) ? (
+            <Text style={styles.empty}>条件に合うお店がありません。</Text>
+          ) : (
+            !activeList && (
+              <View style={styles.relax}>
+                <Text style={styles.empty}>保存したお店はまだありません。</Text>
+                <Button
+                  label="お店を登録する"
+                  icon="add-circle-outline"
+                  onPress={() => router.push("/restaurant-form")}
+                />
+              </View>
+            )
+          )}
+          {!isEmptyCriteria(criteria) && (
+            <View style={styles.relax}>
+              <RelaxSuggestions
+                suggestions={relaxations ?? []}
+                current={criteria}
+                onChange={applyCriteria}
+              />
+              {relaxations?.length === 0 && (
+                <>
+                  <Text style={styles.relaxNote}>
+                    条件を1つ外しても見つかりません。条件をまとめて見直してみてください。
+                  </Text>
+                  <Button
+                    label="条件を編集"
+                    icon="options-outline"
+                    variant="secondary"
+                    onPress={() => setDialogVisible(true)}
+                  />
+                </>
+              )}
+            </View>
+          )}
           <ActiveListEmptyNotice />
         </>
           )
@@ -593,9 +608,8 @@ export default function SearchScreen() {
               onPress={confirmBulk}
               disabled={
                 selectedIds.size === 0 ||
-                bulkMutation.isPending ||
-                addToListMutation.isPending ||
-                addLabelsMutation.isPending
+                (archiveMutation.isPending || trash.isPending) ||
+                addToListMutation.isPending
               }
             />
           </View>
@@ -609,12 +623,15 @@ export default function SearchScreen() {
         onPick={(listId) => addToListMutation.mutate({ listId, ids: [...selectedIds] })}
       />
 
-      {labelSheetVisible && (
-        <BulkLabelSheet
-          count={selectedIds.size}
-          saving={addLabelsMutation.isPending}
-          onApply={(labels) => addLabelsMutation.mutate({ ids: [...selectedIds], labels })}
-          onClose={() => setLabelSheetVisible(false)}
+      {editSheetVisible && (
+        <BulkEditSheet
+          ids={[...selectedIds]}
+          showLists={isPro}
+          onDone={() => {
+            setEditSheetVisible(false);
+            exitBulk();
+          }}
+          onClose={() => setEditSheetVisible(false)}
         />
       )}
 
@@ -648,11 +665,7 @@ export default function SearchScreen() {
           <View style={styles.favoriteCard}>
             <Text style={styles.favoriteTitle}>お気に入り条件として保存</Text>
             <Text style={styles.favoriteCriteria}>
-              {describeCriteria(criteria, {
-                tags: tags ?? [],
-                genres: genreMaster ?? [],
-                areas: areaMaster ?? [],
-              })}
+              {describeCriteria(criteria, lookups)}
             </Text>
             <TextInput
               style={styles.favoriteInput}
@@ -684,7 +697,7 @@ export default function SearchScreen() {
 }
 
 /** ヘッダメニューから入るまとめて操作の種類。 */
-type BulkAction = "delete" | "archive" | "list" | "label";
+type BulkAction = "delete" | "archive" | "list" | "edit";
 
 const BULK_LABELS: Record<
   BulkAction,
@@ -693,10 +706,10 @@ const BULK_LABELS: Record<
   delete: { icon: "trash-outline", hint: "削除するお店を選択", action: "削除する" },
   archive: { icon: "archive-outline", hint: "アーカイブするお店を選択", action: "アーカイブする" },
   list: { icon: "albums-outline", hint: "リストに追加するお店を選択", action: "リストに追加" },
-  label: {
-    icon: "pricetags-outline",
-    hint: "タグ・エリアを付けるお店を選択",
-    action: "付けるものを選ぶ",
+  edit: {
+    icon: "create-outline",
+    hint: "まとめて編集するお店を選択",
+    action: "編集する",
   },
 };
 
@@ -839,106 +852,6 @@ function SavedSearchStrip({
   );
 }
 
-interface DetailChip {
-  key: string;
-  label: string;
-  onRemove: () => void;
-}
-
-/** 削除したラベルが条件に残っていても、見えないまま絞り込まず、外せるようにする。 */
-const DELETED_LABEL = "削除したラベル";
-
-/** 適用中の詳細条件をチップ化する。タップで個別解除。 */
-function buildDetailChips(
-  criteria: RestaurantSearchCriteria,
-  tags: { id: string; name: string }[],
-  genreMaster: { id: string; name: string }[],
-  areaMaster: { id: string; name: string }[],
-  remove: (patch: Partial<RestaurantSearchCriteria>) => void,
-): DetailChip[] {
-  const chips: DetailChip[] = [];
-  for (const areaId of criteria.areaIds ?? []) {
-    const name = areaMaster.find((a) => a.id === areaId)?.name ?? DELETED_LABEL;
-    chips.push({
-      key: `area-${areaId}`,
-      label: name,
-      onRemove: () =>
-        remove({ areaIds: (criteria.areaIds ?? []).filter((id) => id !== areaId) }),
-    });
-  }
-  for (const genreId of criteria.genreIds ?? []) {
-    const name = genreMaster.find((g) => g.id === genreId)?.name ?? DELETED_LABEL;
-    chips.push({
-      key: `genre-${genreId}`,
-      label: name,
-      onRemove: () =>
-        remove({ genreIds: (criteria.genreIds ?? []).filter((id) => id !== genreId) }),
-    });
-  }
-  for (const tagId of criteria.tagIds ?? []) {
-    const name = tags.find((candidate) => candidate.id === tagId)?.name ?? DELETED_LABEL;
-    chips.push({
-      key: `tag-${tagId}`,
-      label: name,
-      onRemove: () => remove({ tagIds: (criteria.tagIds ?? []).filter((id) => id !== tagId) }),
-    });
-  }
-  if (criteria.budgetMax !== undefined) {
-    const option = BUDGET_FILTER_OPTIONS.find((candidate) => candidate.max === criteria.budgetMax);
-    chips.push({
-      key: "budget",
-      label: option?.label ?? `〜${criteria.budgetMax}円`,
-      onRemove: () => remove({ budgetMax: undefined, excludeUnknownBudget: undefined }),
-    });
-    if (criteria.excludeUnknownBudget) {
-      chips.push({
-        key: "excludeUnknownBudget",
-        label: "予算未設定を除く",
-        onRemove: () => remove({ excludeUnknownBudget: undefined }),
-      });
-    }
-  }
-  if (criteria.visitedOnly) {
-    chips.push({
-      key: "visited",
-      label: "訪問済みのみ",
-      onRemove: () => remove({ visitedOnly: undefined }),
-    });
-  }
-  if (criteria.excludeVisited) {
-    chips.push({
-      key: "excludeVisited",
-      label: "訪問済みを除く",
-      onRemove: () => remove({ excludeVisited: undefined }),
-    });
-  }
-  if (criteria.hallOfFameOnly) {
-    chips.push({
-      key: "hallOfFame",
-      label: "殿堂入りのみ",
-      onRemove: () => remove({ hallOfFameOnly: undefined }),
-    });
-  }
-  if (criteria.favoriteOnly) {
-    chips.push({
-      key: "favoriteOnly",
-      label: "お気に入りのみ",
-      onRemove: () => remove({ favoriteOnly: undefined }),
-    });
-  }
-  for (const { label, minKey, maxKey } of RATING_RANGE_ENTRIES) {
-    const min = criteria[minKey];
-    const max = criteria[maxKey];
-    if (min === undefined && max === undefined) continue;
-    chips.push({
-      key: minKey,
-      label: `${label}${min ?? 0}〜${max ?? 5}`,
-      onRemove: () => remove({ [minKey]: undefined, [maxKey]: undefined }),
-    });
-  }
-  return chips;
-}
-
 const styles = themedStyles((c) =>
   StyleSheet.create({
     container: { flex: 1, padding: 20, gap: 12 },
@@ -976,6 +889,8 @@ const styles = themedStyles((c) =>
       top: -3,
       right: -3,
     },
+    relax: { gap: 10, marginTop: 16 },
+    relaxNote: { fontSize: 13, lineHeight: 20, color: c.sub },
     activeChips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
     activeChip: {
       flexDirection: "row",
@@ -1019,7 +934,13 @@ const styles = themedStyles((c) =>
     stripChipLabel: { fontSize: 13, fontWeight: "600", color: c.body, flexShrink: 1 },
     stripDeleteButton: { paddingHorizontal: 10, paddingVertical: 8 },
     count: { fontSize: 12, fontWeight: "700", color: c.sub },
-    countRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+    countRow: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: 8,
+      alignItems: "center",
+      justifyContent: "space-between",
+    },
     sortButton: {
       flexDirection: "row",
       alignItems: "center",
@@ -1065,7 +986,7 @@ const styles = themedStyles((c) =>
     headerRight: { flexDirection: "row", alignItems: "center", gap: 12, marginRight: 4 },
     list: { gap: 10, paddingBottom: 24 },
     listHeader: { gap: 12 },
-    countTools: { flexDirection: "row", alignItems: "center", gap: 8 },
+    countTools: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 },
     clearAll: { justifyContent: "center", paddingHorizontal: 4 },
     clearAllLabel: { fontSize: 13, fontWeight: "700", color: c.sub },
     scopeRow: { flexDirection: "row", gap: 8 },

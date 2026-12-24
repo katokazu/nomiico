@@ -14,19 +14,24 @@ import {
   View,
 } from "react-native";
 
+import { BACKUP_REMINDER_DAYS, BACKUP_REMINDER_NEW_RESTAURANTS } from "@/config/backup";
 import { NOTIFY_MAX_PER_DAY_OPTIONS, NOTIFY_TIME_OPTIONS } from "@/config/resurfacing";
 import { localSqliteRepository } from "@/data/sqlite";
 import type { UserSettings } from "@/domain/models";
 import { normalizeNotifyTimes } from "@/domain/resurfacingPlan";
 import { expoNotifier } from "@/services/notifications/expoNotifier";
 import { rescheduleReminders } from "@/services/notifications/runtime";
+import { setBackupReminderEnabled } from "@/services/backupReminder";
 import { submitFeedback } from "@/services/contact";
+import { setAppLockEnabled, useAppLockStore } from "@/services/lock/appLock";
 import { isPurchasesAvailable } from "@/services/purchases/revenueCat";
 import { usePreferences, useSetPreference } from "@/state/usePreferences";
+import { BackupReminderCard } from "@/ui/BackupReminderCard";
 import { Button } from "@/ui/Button";
 import { KeyboardAvoidingScreen } from "@/ui/KeyboardAvoidingScreen";
 import { useThemeMode } from "@/ui/ThemeContext";
 import { colors, themedStyles } from "@/ui/theme";
+import { showToast } from "@/ui/Toast";
 import { UnusedImagesRow } from "@/ui/UnusedImagesRow";
 
 /**
@@ -104,12 +109,32 @@ export default function SettingsScreen() {
             accessibilityLabel="動きを減らす"
           />
         </View>
+        <Pressable style={styles.row} onPress={() => router.push("/home-settings")}>
+          <Ionicons name="home-outline" size={20} color={colors.sub} />
+          <RowLabel>ホームのカスタマイズ</RowLabel>
+          <Ionicons name="chevron-forward" size={16} color={colors.faint} />
+        </Pressable>
+        <Pressable style={styles.row} onPress={() => router.push("/form-settings")}>
+          <Ionicons name="options-outline" size={20} color={colors.sub} />
+          <RowLabel>登録画面のカスタマイズ</RowLabel>
+          <Ionicons name="chevron-forward" size={16} color={colors.faint} />
+        </Pressable>
+        <Pressable style={styles.row} onPress={() => router.push("/list-display")}>
+          <Ionicons name="list-outline" size={20} color={colors.sub} />
+          <RowLabel>一覧の表示項目</RowLabel>
+          <Ionicons name="chevron-forward" size={16} color={colors.faint} />
+        </Pressable>
         <Text style={styles.section}>通知</Text>
         {settingsQuery.data && <NotificationSettings settings={settingsQuery.data} />}
         <Text style={styles.section}>データ</Text>
         <Pressable style={styles.row} onPress={() => router.push("/organize" as never)}>
           <Ionicons name="pricetags-outline" size={20} color={colors.sub} />
           <RowLabel>ラベルの整理（ジャンル・エリア・タグ）</RowLabel>
+          <Ionicons name="chevron-forward" size={16} color={colors.faint} />
+        </Pressable>
+        <Pressable style={styles.row} onPress={() => router.push("/pins" as never)}>
+          <Ionicons name="pin-outline" size={20} color={colors.sub} />
+          <RowLabel>ピンの管理</RowLabel>
           <Ionicons name="chevron-forward" size={16} color={colors.faint} />
         </Pressable>
         <Pressable style={styles.row} onPress={() => router.push("/lists")}>
@@ -127,7 +152,20 @@ export default function SettingsScreen() {
           <RowLabel>取り込み・書き出し</RowLabel>
           <Ionicons name="chevron-forward" size={16} color={colors.faint} />
         </Pressable>
+        <Pressable style={styles.row} onPress={() => router.push("/trash")}>
+          <Ionicons name="trash-outline" size={20} color={colors.sub} />
+          <RowLabel>ゴミ箱</RowLabel>
+          <Ionicons name="chevron-forward" size={16} color={colors.faint} />
+        </Pressable>
         <UnusedImagesRow />
+        <BackupReminderRow />
+        <Pressable style={styles.row} onPress={() => router.push("/diagnostics")}>
+          <Ionicons name="medkit-outline" size={20} color={colors.sub} />
+          <RowLabel>診断</RowLabel>
+          <Ionicons name="chevron-forward" size={16} color={colors.faint} />
+        </Pressable>
+        <Text style={styles.section}>プライバシー</Text>
+        <AppLockRow />
         <Text style={styles.section}>Pro</Text>
         <Pressable style={styles.row} onPress={() => router.push("/pro" as never)}>
           <Ionicons name="star-outline" size={20} color={colors.sub} />
@@ -189,6 +227,98 @@ export default function SettingsScreen() {
         </Pressable>
       </ScrollView>
     </KeyboardAvoidingScreen>
+  );
+}
+
+/** バックアップの案内 (docs/specs/follow-up/data-protection.md SAFE04)。既定はオフ。 */
+function BackupReminderRow() {
+  const queryClient = useQueryClient();
+  const preferences = usePreferences();
+  const enabled = preferences?.backupReminder?.enabled ?? false;
+  const permissionQuery = useQuery({
+    queryKey: ["notifPermission"],
+    queryFn: () => expoNotifier.getPermission(),
+  });
+  const mutation = useMutation({
+    mutationFn: async (next: boolean) => {
+      if (next && (await expoNotifier.getPermission()) === "undetermined") {
+        await expoNotifier.requestPermission();
+      }
+      await setBackupReminderEnabled(localSqliteRepository, next);
+    },
+    onError: () => Alert.alert("変更できませんでした", "もう一度お試しください。"),
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["preferences"] });
+      await queryClient.invalidateQueries({ queryKey: ["backupReminder"] });
+      await queryClient.invalidateQueries({ queryKey: ["notifPermission"] });
+      await rescheduleReminders();
+    },
+  });
+  return (
+    <>
+      <View style={styles.row}>
+        <Ionicons name="shield-checkmark-outline" size={20} color={colors.sub} />
+        <View style={styles.rowText}>
+          <RowLabel>バックアップの案内</RowLabel>
+          <Text style={styles.rowHint}>
+            前回の書き出しから{BACKUP_REMINDER_DAYS}日か、新しいお店が
+            {BACKUP_REMINDER_NEW_RESTAURANTS}件増えたらお知らせします
+            {enabled && permissionQuery.data !== "granted"
+              ? "。端末の通知が許可されていないため、ホームとこの画面だけに出ます"
+              : ""}
+          </Text>
+        </View>
+        <Switch
+          value={enabled}
+          onValueChange={(next) => mutation.mutate(next)}
+          disabled={!preferences || mutation.isPending}
+          trackColor={{ false: colors.border, true: colors.primary }}
+          thumbColor={colors.surface}
+          accessibilityLabel="バックアップの案内"
+        />
+      </View>
+      <BackupReminderCard />
+    </>
+  );
+}
+
+/** アプリロック (docs/specs/follow-up/pins-and-personalization.md PLUS03)。 */
+function AppLockRow() {
+  const enabled = useAppLockStore((state) => state.enabled);
+  const busy = useAppLockStore((state) => state.authenticating);
+  const change = async (next: boolean) => {
+    try {
+      const result = await setAppLockEnabled(next);
+      if (result === "unavailable") {
+        Alert.alert(
+          "端末の画面ロックが必要です",
+          "端末の設定で、パスコードや指紋・顔などの画面ロックを設定してから有効にしてください。",
+        );
+      } else if (result === "done") {
+        showToast(next ? "アプリロックを有効にしました" : "アプリロックを無効にしました");
+      }
+    } catch {
+      Alert.alert("変更できませんでした", "もう一度お試しください。");
+    }
+  };
+  return (
+    <View style={styles.row}>
+      <Ionicons name="lock-closed-outline" size={20} color={colors.sub} />
+      <View style={styles.rowText}>
+        <RowLabel>アプリロック</RowLabel>
+        <Text style={styles.rowHint}>
+          開くときと戻るときに、端末の指紋・顔・パスコードで確認します。通知とホーム画面のウィジェットに出るお店の名前は隠れません
+        </Text>
+      </View>
+      <Switch
+        value={enabled}
+        onValueChange={(next) => void change(next)}
+        disabled={busy}
+        trackColor={{ false: colors.border, true: colors.primary }}
+        thumbColor={colors.surface}
+        accessibilityLabel="アプリロック"
+      />
+    </View>
   );
 }
 
@@ -337,7 +467,7 @@ function OptionChip({
 
 function RowLabel({ children }: { children: string }) {
   return (
-    <Text style={styles.rowLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+    <Text style={styles.rowLabel}>
       {children}
     </Text>
   );

@@ -4,9 +4,10 @@ import type { GenreRepository } from "@/data/repository";
 import type { Genre } from "@/domain/models";
 
 import type { db as Database } from "./client";
+import { liveRestaurant } from "./conditions";
 import { toGenre } from "./mappers";
 import { getOwnerId, type OwnerIdProvider } from "./ownerId";
-import { genres, restaurantGenres } from "./schema";
+import { genres, restaurantGenres, restaurants } from "./schema";
 import { withTransaction } from "./transaction";
 import { newId, nowIso } from "./util";
 
@@ -53,6 +54,8 @@ export class SqliteGenreRepository implements GenreRepository {
     const counts = await this.db
       .select({ genreId: restaurantGenres.genreId, c: sql<number>`count(*)` })
       .from(restaurantGenres)
+      .innerJoin(restaurants, eq(restaurantGenres.restaurantId, restaurants.id))
+      .where(liveRestaurant(ownerId))
       .groupBy(restaurantGenres.genreId);
     const countMap = new Map(counts.map((row) => [row.genreId, Number(row.c)]));
     return rows.map((row) => ({ ...toGenre(row), restaurantCount: countMap.get(row.id) ?? 0 }));

@@ -1,14 +1,17 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useLocalSearchParams } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { useEffect } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { localSqliteRepository } from "@/data/sqlite";
+import { urlTitle } from "@/domain/urlLabels";
 import { priceRangeLabel } from "@/domain/priceRange";
 import { BusinessStatusLabel } from "@/ui/BusinessStatusLabel";
 import { formatDate, sinceLastVisitLabel } from "@/ui/dateLabels";
-import { ViewableImage } from "@/ui/ImageViewer";
+import { MemoText } from "@/ui/MemoText";
+import { Skeleton } from "@/ui/Skeleton";
+import { RestaurantPhotos } from "@/ui/RestaurantPhotos";
 import { LoadError } from "@/ui/LoadError";
 import { copyText, openLink } from "@/ui/openLink";
 import { describeLink } from "@/ui/serviceLinks";
@@ -16,6 +19,7 @@ import { StatusIcons } from "@/ui/RestaurantIndicators";
 import { StarRating } from "@/ui/StarRating";
 import { TagChip } from "@/ui/TagChip";
 import { colors, themedStyles } from "@/ui/theme";
+import { Button } from "@/ui/Button";
 
 /**
  * 店舗プレビュー(表示専用)。決定モードの候補・結果アイテムのタップ先。
@@ -44,7 +48,7 @@ export default function RestaurantPreviewScreen() {
   }, [restaurant?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (isLoading) {
-    return <View style={styles.empty} />;
+    return <Skeleton kind="detail" />;
   }
 
   if (isError && !restaurant) {
@@ -55,6 +59,7 @@ export default function RestaurantPreviewScreen() {
     return (
       <View style={styles.empty}>
         <Text style={styles.emptyText}>お店が見つかりませんでした。</Text>
+        <Button label="戻る" variant="secondary" onPress={() => router.back()} />
       </View>
     );
   }
@@ -72,7 +77,7 @@ export default function RestaurantPreviewScreen() {
 
   return (
     <ScrollView contentContainerStyle={styles.container}>
-      <ViewableImage uri={restaurant.thumbnailUrl} style={styles.image} iconSize={44} />
+      <RestaurantPhotos restaurant={restaurant} />
 
       <View style={styles.header}>
         <View style={styles.titleLine}>
@@ -122,7 +127,7 @@ export default function RestaurantPreviewScreen() {
 
       {!!restaurant.memo && (
         <View style={styles.memoBox}>
-          <Text style={styles.memoText}>{restaurant.memo}</Text>
+          <MemoText style={styles.memoText} text={restaurant.memo} />
         </View>
       )}
 
@@ -170,7 +175,9 @@ export default function RestaurantPreviewScreen() {
             >
               <Ionicons name={link.icon} size={18} color={colors.primaryDark} />
               <Text style={styles.linkText} numberOfLines={1}>
-                {[link.service, link.host].filter(Boolean).join("・")}
+                {[urlTitle(url, restaurant.urlLabels) ?? link.service, link.host]
+                  .filter(Boolean)
+                  .join("・")}
               </Text>
               <Ionicons name="open-outline" size={15} color={colors.primaryDark} />
             </Pressable>
@@ -183,9 +190,8 @@ export default function RestaurantPreviewScreen() {
 const styles = themedStyles((c) =>
   StyleSheet.create({
     container: { padding: 20, gap: 16 },
-    empty: { flex: 1, padding: 20, justifyContent: "center" },
+    empty: { flex: 1, padding: 20, gap: 16, justifyContent: "center" },
     emptyText: { fontSize: 14, color: c.sub, textAlign: "center" },
-    image: { width: "100%", height: 180, borderRadius: 16, backgroundColor: c.surfaceAlt },
     header: { gap: 6 },
     titleLine: { flexDirection: "row", alignItems: "center", gap: 8 },
     title: { fontSize: 24, fontWeight: "800", flexShrink: 1, color: c.ink },

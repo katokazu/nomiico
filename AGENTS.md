@@ -117,6 +117,13 @@ Android のときだけ描画処理を登録、表示内容は純粋関数`build
 `src/state/useSingleMutation.ts`、破棄確認＝`src/ui/useDiscardGuard.ts`、不要画像の整理＝`src/services/media/unusedImages.ts`、
 端末内の表示設定＝`user_settings.preferences`。`restaurants` を参照する表を足したら `restaurantMergeRepository.ts`、画像の列を
 足したら `imageReferenceRepository.ts` にも加えること（漏れると統合や画像整理でデータを失う）。
+後続58項目（[docs/specs/follow-up/INDEX.md](docs/specs/follow-up/INDEX.md)、課金の区分は変えない）は実装済みで、実機確認の残りは
+[進捗表](docs/specs/follow-up/implementation-progress.md)、判断は [docs/adr/follow-up/INDEX.md](docs/adr/follow-up/INDEX.md)。主な置き場所: ゴミ箱＝`trashRepository.ts`
+（店と訪問は必ず `conditions.ts` の `liveRestaurant`・`liveVisit` を通して読む）、色付きピン＝`pinRepository.ts`・`src/domain/pins.ts`、共通の条件＝
+`criteriaConditions.ts`・`criteriaParts.ts`、スマートリスト＝`src/domain/smartList.ts`、ショートカットとホームの並び＝`src/domain/shortcuts.ts`・
+`homeLayout.ts`、抽選の選び方＝`drawMethod.ts`、決定履歴と取り消し＝`decisionRepository.ts`、手渡し＝`src/services/handoff.ts`、アプリロック＝
+`src/services/lock/`、設定と履歴の復元＝`setupRepository.ts`。条件を保存する場所を足したら `conditionRepository.ts` にも加え、モーダルは
+`src/ui/AppModal.tsx`、日付の表示は `src/ui/dateLabels.ts` を使うこと。
 線引きは [docs/specs/pro-features.md](docs/specs/pro-features.md)、方針は
 [docs/adr/0009-billing-and-entitlement.md](docs/adr/0009-billing-and-entitlement.md)。保存/手動登録（共有シート受信・
 テキスト内 URL 抽出・共有/コピーテキストからの店名/住所解析＝`src/domain/sharedTextParse.ts`・

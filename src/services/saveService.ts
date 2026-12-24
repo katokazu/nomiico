@@ -1,5 +1,7 @@
 import type { RestaurantRepository } from "@/data/repository";
 import type { Restaurant, SourceType } from "@/domain/models";
+import type { RestaurantPhoto } from "@/domain/photos";
+import { pruneUrlLabels, type UrlLabels } from "@/domain/urlLabels";
 import { detectSourceType } from "@/domain/urlNormalize";
 
 /**
@@ -17,6 +19,11 @@ export interface ManualFormInput {
   sourceUrls?: string[];
   sourceType?: SourceType;
   thumbnailUrl?: string;
+  /** 写真の全体。渡したときは thumbnailUrl より優先し、先頭が表紙になる。 */
+  photos?: RestaurantPhoto[];
+  nickname?: string;
+  emoji?: string;
+  urlLabels?: UrlLabels;
   desireLevel?: number;
   favorite?: boolean;
   personalRating?: number;
@@ -39,14 +46,13 @@ function validatedManualPatch(input: ManualFormInput) {
   const urls = (input.sourceUrls ?? []).map((url) => url.trim()).filter(Boolean);
   const sourceUrl = urls[0];
   const extraUrls = urls.slice(1);
-  // thumbnailUrl/address/priceRangeは空でもキーごと渡す(undefined=クリア。
+  // address/priceRangeは空でもキーごと渡す(undefined=クリア。
   // RestaurantRepository.updateのNULL上書き規約)。
   return {
     name,
     sourceUrl,
     extraUrls,
     sourceType: input.sourceType,
-    thumbnailUrl: input.thumbnailUrl?.trim() || undefined,
     desireLevel: input.desireLevel,
     favorite: input.favorite,
     personalRating: input.personalRating,
@@ -54,6 +60,9 @@ function validatedManualPatch(input: ManualFormInput) {
     visited: input.visited,
     address: input.address?.trim() || undefined,
     // 渡されなかったときは既存の電話番号を消さない。
+    ...("nickname" in input ? { nickname: input.nickname?.trim() || undefined } : {}),
+    ...("emoji" in input ? { emoji: input.emoji || undefined } : {}),
+    ...("urlLabels" in input ? { urlLabels: pruneUrlLabels(urls, input.urlLabels) } : {}),
     ...("phone" in input ? { phone: input.phone?.trim() || undefined } : {}),
     priceRange: input.priceRange?.trim() || undefined,
     memo: input.memo?.trim() || undefined,
@@ -66,17 +75,21 @@ export async function saveManual(
   input: ManualFormInput,
 ): Promise<Restaurant> {
   const patch = validatedManualPatch(input);
+  const cover = input.photos ? undefined : input.thumbnailUrl?.trim() || undefined;
   const created = await restaurantRepository.create({
     name: patch.name,
     sourceUrl: patch.sourceUrl,
     sourceType:
       patch.sourceType ?? (patch.sourceUrl ? detectSourceType(patch.sourceUrl) : "manual"),
-    thumbnailUrl: patch.thumbnailUrl,
+    thumbnailUrl: cover,
     desireLevel: patch.desireLevel,
     createdAt: input.createdAt,
   });
 
+  const { nickname, emoji, urlLabels } = patch;
+  const added = { ...(input.photos && { photos: input.photos }), nickname, emoji, urlLabels };
   const hasExtras =
+    Object.values(added).some((value) => value !== undefined) ||
     patch.extraUrls.length > 0 ||
     patch.address !== undefined ||
     patch.phone !== undefined ||
@@ -88,6 +101,7 @@ export async function saveManual(
     patch.visited !== undefined;
   if (hasExtras) {
     const updated = await restaurantRepository.update(created.id, {
+      ...added,
       extraUrls: patch.extraUrls,
       address: patch.address,
       phone: patch.phone,
@@ -109,7 +123,13 @@ export async function updateManual(
   id: string,
   input: ManualFormInput,
 ): Promise<Restaurant> {
-  const patch = validatedManualPatch(input);
+  const patch = {
+    ...validatedManualPatch(input),
+    // 写真の全体が無ければ表紙だけを差し替える。undefined は表紙を外す。
+    ...(input.photos
+      ? { photos: input.photos }
+      : { thumbnailUrl: input.thumbnailUrl?.trim() || undefined }),
+  };
   const updated = await restaurantRepository.update(id, patch);
   return updated;
 }

@@ -174,9 +174,9 @@ describe("SqliteImportRepository", () => {
     const listsRepo = new SqliteListRepository(db, owner);
     const trip = await listsRepo.createList("京都旅行");
     await listsRepo.setActiveListId(trip.id);
-    const imports = new SqliteImportRepository(db, owner, () => listsRepo.getActiveListId());
+    const imports = new SqliteImportRepository(db, owner, () => listsRepo.getActiveList());
     const restaurantsRepo = new SqliteRestaurantRepository(db, owner, () =>
-      listsRepo.getActiveListId(),
+      listsRepo.getActiveList(),
     );
 
     const rows = await imports.parseCsv("Title,URL\n湯豆腐,https://tabelog.com/kyoto\n");

@@ -2,6 +2,8 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import type { Visit } from "@/domain/models";
 import { ViewableImage } from "@/ui/ImageViewer";
+import { formatDate } from "@/ui/dateLabels";
+import { MemoText } from "@/ui/MemoText";
 import { StarRating } from "@/ui/StarRating";
 import { cardSurface, themedStyles } from "@/ui/theme";
 
@@ -13,12 +15,12 @@ export function VisitCard({ visit, onPress }: { visit: Visit; onPress?: () => vo
   const body = (
     <>
       <View style={styles.header}>
-        <Text style={styles.date}>{dateLabel(visit.visitedAt)}</Text>
+        <Text style={styles.date}>{formatDate(visit.visitedAt)}</Text>
         {visit.rating !== undefined && <StarRating value={visit.rating} size={15} />}
       </View>
       {!!visit.photoUri && <ViewableImage uri={visit.photoUri} style={styles.photo} iconSize={24} />}
       {!!visit.companion && <Text style={styles.meta}>一緒に: {visit.companion}</Text>}
-      {!!visit.memo && <Text style={styles.memo}>{visit.memo}</Text>}
+      {!!visit.memo && <MemoText style={styles.memo} text={visit.memo} />}
       {!!visit.revisit && <Text style={styles.meta}>{revisitLabel(visit.revisit)}</Text>}
     </>
   );
@@ -31,11 +33,6 @@ export function VisitCard({ visit, onPress }: { visit: Visit; onPress?: () => vo
       {body}
     </Pressable>
   );
-}
-
-function dateLabel(iso: string): string {
-  const date = new Date(iso);
-  return `${date.getFullYear()}/${date.getMonth() + 1}/${date.getDate()}`;
 }
 
 function revisitLabel(revisit: Visit["revisit"]): string {

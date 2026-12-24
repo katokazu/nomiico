@@ -1,8 +1,9 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
+  AppState,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -27,11 +28,12 @@ import { buildSwipeQueue, uniformPick } from "@/domain/decisionEngine";
 import type { CandidateFilter, Restaurant, SwipeResult } from "@/domain/models";
 import { priceRangeLabel } from "@/domain/priceRange";
 import { scoreCandidates } from "@/domain/scoring";
+import { completeDecision, refreshDecisionQueries } from "@/state/decisionQueries";
 import { useSingleMutation } from "@/state/useSingleMutation";
 import { useDecisionSessionStore } from "@/state/decisionSessionStore";
 import { Button } from "@/ui/Button";
 import { CandidateFilterForm } from "@/ui/CandidateFilterForm";
-import { RestaurantImage } from "@/ui/RestaurantImage";
+import { RestaurantCover } from "@/ui/RestaurantImage";
 import { RatingBadges, RatingSummaryRows, StatusIcons } from "@/ui/RestaurantIndicators";
 import { RouletteSpinner } from "@/ui/RouletteSpinner";
 import { TagChip } from "@/ui/TagChip";
@@ -96,11 +98,10 @@ export default function SwipeScreen() {
     string
   >({
     mutationFn: async (restaurantId) => {
-      await localSqliteRepository.decisions.complete(sessionId!, restaurantId);
-      return { sessionId: sessionId!, restaurantId };
+      return { sessionId: await completeDecision(sessionId!, restaurantId), restaurantId };
     },
     onSuccess: (completed) => {
-      queryClient.invalidateQueries({ queryKey: ["restaurants"] });
+      refreshDecisionQueries(queryClient);
       reset();
       router.push({
         pathname: "/decide/result",
@@ -192,7 +193,6 @@ export default function SwipeScreen() {
     );
   }
 
-  const current = queue[0];
   const total = history.length + queue.length;
 
   return (
@@ -204,7 +204,7 @@ export default function SwipeScreen() {
         <Text style={styles.keptCount}>候補にした: {kept.length}店</Text>
       </View>
 
-      <SwipeDeck current={current} next={queue[1]} onSwipe={handleSwipe} />
+      <SwipeDeck queue={queue} onSwipe={handleSwipe} />
 
       <View style={styles.actions}>
         <Text style={styles.swipeHint}>カードを左右にフリックしても振り分けられます</Text>
@@ -222,16 +222,16 @@ export default function SwipeScreen() {
         </View>
         <View style={styles.linkRow}>
           {history.length > 0 && (
-            <Pressable onPress={handleUndo} hitSlop={8} style={styles.link}>
+            <Pressable onPress={handleUndo} accessibilityRole="button" style={styles.link}>
               <Text style={styles.linkText}>1つ戻す</Text>
             </Pressable>
           )}
           {kept.length > 0 && (
-            <Pressable onPress={() => setEnded(true)} hitSlop={8} style={styles.link}>
+            <Pressable onPress={() => setEnded(true)} accessibilityRole="button" style={styles.link}>
               <Text style={styles.linkText}>ここまでにして候補を見る</Text>
             </Pressable>
           )}
-          <Pressable onPress={handleRestart} hitSlop={8} style={styles.link}>
+          <Pressable onPress={handleRestart} accessibilityRole="button" style={styles.link}>
             <Text style={styles.linkText}>中断してやり直す</Text>
           </Pressable>
         </View>
@@ -261,6 +261,13 @@ function FinalistsView({
   onUndo: () => void;
   onRestart: () => void;
 }) {
+  // 最後の1枚を連打で振り分けたとき、その下に出た店を決定にしない (VIEW08)。
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setReady(true), 400);
+    return () => clearTimeout(timer);
+  }, []);
+  const locked = deciding || !ready;
   if (kept.length === 0) {
     return (
       <View style={styles.emptyContainer}>
@@ -269,7 +276,7 @@ function FinalistsView({
         <View style={styles.actions}>
           <Button label="条件を選び直す" onPress={onRestart} />
           {canUndo && (
-            <Pressable onPress={onUndo} hitSlop={8} style={styles.link}>
+            <Pressable onPress={onUndo} accessibilityRole="button" style={styles.link}>
               <Text style={styles.linkText}>1つ戻す</Text>
             </Pressable>
           )}
@@ -284,9 +291,9 @@ function FinalistsView({
         <Text style={styles.title}>最終候補はこの1店</Text>
         <RestaurantCard restaurant={kept[0]} />
         <View style={styles.actions}>
-          <Button label="ここにする" onPress={() => onDecide(kept[0].id)} disabled={deciding} />
+          <Button label="ここにする" onPress={() => onDecide(kept[0].id)} disabled={locked} />
           {canUndo && (
-            <Pressable onPress={onUndo} hitSlop={8} style={styles.link}>
+            <Pressable onPress={onUndo} accessibilityRole="button" style={styles.link}>
               <Text style={styles.linkText}>1つ戻す</Text>
             </Pressable>
           )}
@@ -298,7 +305,7 @@ function FinalistsView({
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.listContainer}>
       <Text style={styles.title}>最終候補 {kept.length}店</Text>
-      <Button label="ルーレットで決める" onPress={onRoulette} disabled={deciding} />
+      <Button label="ルーレットで決める" onPress={onRoulette} disabled={locked} />
       <Text style={styles.body}>店名をタップして、そのまま決めることもできます。</Text>
       {kept.map((restaurant) => {
         const meta = [
@@ -312,11 +319,11 @@ function FinalistsView({
           <Pressable
             key={restaurant.id}
             style={[styles.finalistRow, restaurant.hallOfFame && styles.rowHof]}
-            disabled={deciding}
+            disabled={locked}
             onPress={() => onDecide(restaurant.id)}
           >
-            <RestaurantImage
-              uri={restaurant.thumbnailUrl}
+            <RestaurantCover
+              restaurant={restaurant}
               style={styles.finalistThumb}
               iconSize={18}
               showLabel={false}
@@ -334,7 +341,7 @@ function FinalistsView({
         );
       })}
       {canUndo && (
-        <Pressable onPress={onUndo} hitSlop={8} style={styles.link}>
+        <Pressable onPress={onUndo} accessibilityRole="button" style={styles.link}>
           <Text style={styles.linkText}>1つ戻す</Text>
         </Pressable>
       )}
@@ -346,43 +353,56 @@ function FinalistsView({
 const SWIPE_DISTANCE_THRESHOLD = 110;
 const SWIPE_VELOCITY_THRESHOLD = 800;
 
+/** 今の1枚のほかに、写真を読み込んでおく枚数の案 (docs/specs/follow-up/quality.md PERF03)。 */
+const PREFETCH_COUNT = 2;
+
 /**
  * マッチングアプリ風のカード山。最前面の1枚だけ左右フリックで振り分けられ、
  * 次のカードを背後に薄く見せる。タップは店舗プレビュー(振り分けはフリックかボタン)。
+ *
+ * 次の数枚は、店ごとのカードを先に置いて写真を読み込んでおく。順番が来ても同じカードのまま
+ * 前に出すので、別の店の写真は映らない。振り分けた店・中断したときのカードは取り外して解放する。
  */
 function SwipeDeck({
-  current,
-  next,
+  queue,
   onSwipe,
 }: {
-  current: Restaurant;
-  next?: Restaurant;
+  queue: Restaurant[];
   onSwipe: (result: "kept" | "rejected") => void;
 }) {
+  const [prefetch, setPrefetch] = useState(PREFETCH_COUNT);
+  useEffect(() => {
+    // メモリが足りないと知らされたら、このスワイプの間は背後の1枚だけにする。
+    const subscription = AppState.addEventListener("memoryWarning", () => setPrefetch(1));
+    return () => subscription.remove();
+  }, []);
+  const cards = queue.slice(0, 1 + prefetch).map((restaurant, depth) => ({ restaurant, depth }));
   return (
     <View style={styles.deck}>
-      {next && (
-        <View style={[styles.deckBehind]} pointerEvents="none">
-          <SwipeCardContent restaurant={next} />
-        </View>
-      )}
-      <SwipeableCard key={current.id} restaurant={current} onSwipe={onSwipe} />
+      {cards.reverse().map(({ restaurant, depth }) => (
+        <SwipeableCard key={restaurant.id} restaurant={restaurant} depth={depth} onSwipe={onSwipe} />
+      ))}
     </View>
   );
 }
 
 function SwipeableCard({
   restaurant,
+  depth,
   onSwipe,
 }: {
   restaurant: Restaurant;
+  /** 0 が最前面。1 は背後に薄く見せ、2 以降は写真を読み込むだけで見せない。 */
+  depth: number;
   onSwipe: (result: "kept" | "rejected") => void;
 }) {
   const { width } = useWindowDimensions();
   const translateX = useSharedValue(0);
   const translateY = useSharedValue(0);
+  const front = depth === 0;
 
   const pan = Gesture.Pan()
+    .enabled(front)
     .onUpdate((event) => {
       translateX.value = event.translationX;
       translateY.value = event.translationY;
@@ -423,8 +443,16 @@ function SwipeableCard({
 
   return (
     <GestureDetector gesture={pan}>
-      <Animated.View style={[styles.deckTop, cardStyle]}>
-        <Pressable style={styles.flex} onPress={() => openPreview(restaurant.id)}>
+      <Animated.View
+        style={[styles.deckTop, cardStyle]}
+        pointerEvents={front ? "auto" : "none"}
+        accessibilityElementsHidden={!front}
+        importantForAccessibility={front ? "auto" : "no-hide-descendants"}
+      >
+        <Pressable
+          style={[styles.flex, depth === 1 && styles.behind, depth > 1 && styles.unseen]}
+          onPress={() => openPreview(restaurant.id)}
+        >
           <SwipeCardContent restaurant={restaurant} />
         </Pressable>
         <Animated.View style={[styles.swipeBadge, styles.swipeBadgeKeep, keepBadgeStyle]}>
@@ -451,7 +479,7 @@ function SwipeCardContent({ restaurant }: { restaurant: Restaurant }) {
 
   return (
     <View style={[styles.tallCard, restaurant.hallOfFame && styles.rowHof]}>
-      <RestaurantImage uri={restaurant.thumbnailUrl} style={styles.tallCardImage} iconSize={56} />
+      <RestaurantCover restaurant={restaurant} style={styles.tallCardImage} iconSize={56} />
       <View style={styles.cardBody}>
         <RatingSummaryRows restaurant={restaurant} />
         <View style={styles.cardTitleLine}>
@@ -487,7 +515,7 @@ function RestaurantCard({ restaurant }: { restaurant: Restaurant }) {
       style={[styles.card, restaurant.hallOfFame && styles.rowHof]}
       onPress={() => openPreview(restaurant.id)}
     >
-      <RestaurantImage uri={restaurant.thumbnailUrl} style={styles.cardImage} iconSize={44} />
+      <RestaurantCover restaurant={restaurant} style={styles.cardImage} iconSize={44} />
       <View style={styles.cardBody}>
         <RatingSummaryRows restaurant={restaurant} />
         <View style={styles.cardTitleLine}>
@@ -528,19 +556,15 @@ const styles = themedStyles((c) =>
     emptyContainer: { flex: 1, padding: 20, gap: 16, justifyContent: "center" },
     deck: { flex: 1 },
     deckTop: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 },
-    deckBehind: {
-      position: "absolute",
-      top: 0,
-      left: 0,
-      right: 0,
-      bottom: 0,
-      transform: [{ scale: 0.96 }],
-      opacity: 0.6,
-    },
+    behind: { transform: [{ scale: 0.96 }], opacity: 0.6 },
+    unseen: { opacity: 0 },
     tallCard: {
       flex: 1,
       backgroundColor: c.surface,
       borderRadius: 20,
+      // 幅を殿堂入りの枠線と揃える(理由はホームの hero と同じ)。
+      borderWidth: 1,
+      borderColor: c.surface,
       overflow: "hidden",
       shadowColor: "#000000",
       shadowOpacity: 0.12,
@@ -579,6 +603,9 @@ const styles = themedStyles((c) =>
     card: {
       backgroundColor: c.surface,
       borderRadius: 20,
+      // 幅を殿堂入りの枠線と揃える(理由はホームの hero と同じ)。
+      borderWidth: 1,
+      borderColor: c.surface,
       overflow: "hidden",
       shadowColor: "#000000",
       shadowOpacity: 0.12,
@@ -596,7 +623,7 @@ const styles = themedStyles((c) =>
     swipeButtons: { flexDirection: "row", gap: 10 },
     swipeButton: { flex: 1 },
     linkRow: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", columnGap: 24 },
-    link: { alignSelf: "center", paddingVertical: 6 },
+    link: { alignSelf: "center", minHeight: 48, justifyContent: "center", paddingHorizontal: 8 },
     linkText: { fontSize: 14, fontWeight: "600", color: c.sub },
     finalistRow: {
       ...cardSurface(c),

@@ -6,3 +6,5 @@
 
 - [F-0001 通常ピンの互換性と条件の評価範囲](0001-pin-and-rule-scope.md)
 - [F-0002 削除、画像保全、復元の境界](0002-trash-and-restore.md)
+- [F-0003 決定の訂正と、手渡し中の表示](0003-decision-correction-and-handoff.md)
+- [F-0004 条件をデータとして保存し、読むたびに評価する](0004-conditions-as-data.md)

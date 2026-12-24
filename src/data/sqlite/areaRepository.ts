@@ -4,9 +4,10 @@ import type { AreaRepository } from "@/data/repository";
 import type { Area } from "@/domain/models";
 
 import type { db as Database } from "./client";
+import { liveRestaurant } from "./conditions";
 import { toArea } from "./mappers";
 import { getOwnerId, type OwnerIdProvider } from "./ownerId";
-import { areas, restaurantAreas } from "./schema";
+import { areas, restaurantAreas, restaurants } from "./schema";
 import { newId, nowIso } from "./util";
 
 /** エリアマスタ (docs/database/schema.md `areas` / `restaurant_areas`)。 */
@@ -28,6 +29,8 @@ export class SqliteAreaRepository implements AreaRepository {
     const counts = await this.db
       .select({ areaId: restaurantAreas.areaId, c: sql<number>`count(*)` })
       .from(restaurantAreas)
+      .innerJoin(restaurants, eq(restaurantAreas.restaurantId, restaurants.id))
+      .where(liveRestaurant(ownerId))
       .groupBy(restaurantAreas.areaId);
     const countMap = new Map(counts.map((row) => [row.areaId, Number(row.c)]));
     return rows.map((row) => ({ ...toArea(row), restaurantCount: countMap.get(row.id) ?? 0 }));

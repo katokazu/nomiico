@@ -3,12 +3,15 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import type { Restaurant } from "@/domain/models";
 import { useReduceMotion } from "@/state/useReduceMotion";
-import { RestaurantImage } from "@/ui/RestaurantImage";
+import { RestaurantCover } from "@/ui/RestaurantImage";
 import { hofSurface, themedStyles } from "@/ui/theme";
 
 const ROULETTE_START_DELAY_MS = 60;
 const ROULETTE_DECELERATION = 1.18;
 const ROULETTE_END_DELAY_MS = 360;
+
+type RouletteCandidate = Pick<Restaurant, "name" | "genres"> &
+  Partial<Pick<Restaurant, "hallOfFame" | "thumbnailUrl" | "photos" | "emoji">>;
 
 /**
  * 決定モード共通の抽選演出(ガチャ・スワイプ・みんなでの同点)。候補カードを高速で切り替え、
@@ -22,7 +25,7 @@ export function RouletteSpinner({
   onDone,
 }: {
   title?: string;
-  candidates: Restaurant[];
+  candidates: RouletteCandidate[];
   onDone: () => void;
 }) {
   const [index, setIndex] = useState(0);
@@ -65,7 +68,7 @@ export function RouletteSpinner({
     >
       <Text style={styles.title}>{title}</Text>
       <View style={[styles.card, restaurant.hallOfFame && styles.rowHof]}>
-        <RestaurantImage uri={restaurant.thumbnailUrl} style={styles.image} iconSize={44} />
+        <RestaurantCover restaurant={restaurant} style={styles.image} iconSize={44} />
         <View style={styles.body}>
           <Text style={styles.name} numberOfLines={1}>
             {restaurant.name}
@@ -88,6 +91,9 @@ const styles = themedStyles((c) =>
     card: {
       backgroundColor: c.surface,
       borderRadius: 20,
+      // 幅を殿堂入りの枠線と揃える(理由はホームの hero と同じ)。
+      borderWidth: 1,
+      borderColor: c.surface,
       overflow: "hidden",
       shadowColor: "#000000",
       shadowOpacity: 0.12,

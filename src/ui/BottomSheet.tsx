@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
-import { Modal, Pressable, ScrollView, StyleSheet, Text } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text } from "react-native";
 
+import { Modal } from "@/ui/AppModal";
 import { themedStyles } from "@/ui/theme";
 
 /** 画面下から出す、見出しと中身だけの小さなシート。背景のタップか戻る操作で閉じる。 */

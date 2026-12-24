@@ -2,7 +2,7 @@ import { and, asc, desc, eq, sql } from "drizzle-orm";
 
 import type { DraftRepository } from "@/data/repository";
 import { DraftConflictError, EmptyDraftError, hasDraftContent, parseDraftForm } from "@/domain/draft";
-import type { Draft, SaveDraftInput } from "@/domain/models";
+import type { Draft, DraftForm, SaveDraftInput } from "@/domain/models";
 import { detectSourceType, tryNormalizeUrl } from "@/domain/urlNormalize";
 
 import type { db as Database } from "./client";
@@ -32,7 +32,7 @@ export class SqliteDraftRepository implements DraftRepository {
       urls: serializeUrls(input.urls),
       sourceType: input.sourceType ?? inferSourceType(input),
       listId: input.listId ?? null,
-      formData: input.form ? JSON.stringify(input.form) : null,
+      formData: serializeForm(input.form),
       createdAt: now,
       updatedAt: now,
     });
@@ -72,7 +72,11 @@ export class SqliteDraftRepository implements DraftRepository {
     if ("imageUri" in patch) values.imagePath = toStoredImagePath(patch.imageUri) ?? null;
     if ("urls" in patch) values.urls = serializeUrls(patch.urls);
     if ("listId" in patch) values.listId = patch.listId ?? null;
-    if ("form" in patch) values.formData = patch.form ? JSON.stringify(patch.form) : null;
+    if ("form" in patch) values.formData = serializeForm(patch.form);
+    else if ("imageUri" in patch && patch.imageUri !== current.imageUri && current.form?.coverFocus) {
+      // 別の写真に、前の写真の表示位置を当てない。
+      values.formData = serializeForm({ ...current.form, coverFocus: undefined });
+    }
     if (patch.sourceType) values.sourceType = patch.sourceType;
 
     // 読んでから書くまでに別の更新が入っても上書きしないよう、条件に更新日時を含める。
@@ -124,7 +128,7 @@ export class SqliteDraftRepository implements DraftRepository {
         urls: serializeUrls(draft.urls),
         sourceType: draft.sourceType,
         listId: draft.listId ?? null,
-        formData: draft.form ? JSON.stringify(draft.form) : null,
+        formData: serializeForm(draft.form),
         createdAt: draft.createdAt,
         updatedAt: draft.updatedAt,
       })
@@ -158,9 +162,27 @@ function toDraft(row: DraftRow, listName: string | undefined): Draft {
     sourceType: row.sourceType as Draft["sourceType"],
     listId: row.listId ?? undefined,
     listName,
-    form: row.formData ? parseDraftForm(JSON.parse(row.formData)) : undefined,
+    form: parseForm(row.formData),
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
+  };
+}
+
+/** 端末内の画像は、店舗写真と同じく相対パスで持つ。 */
+export function serializeForm(form: DraftForm | undefined): string | null {
+  if (!form) return null;
+  return JSON.stringify({
+    ...form,
+    photos: form.photos?.map((photo) => ({ ...photo, uri: toStoredImagePath(photo.uri) })),
+  });
+}
+
+function parseForm(data: string | null): DraftForm | undefined {
+  const form = data ? parseDraftForm(JSON.parse(data)) : undefined;
+  if (!form?.photos) return form;
+  return {
+    ...form,
+    photos: form.photos.map((photo) => ({ ...photo, uri: resolveImagePath(photo.uri)! })),
   };
 }
 

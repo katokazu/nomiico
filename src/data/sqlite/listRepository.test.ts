@@ -13,7 +13,7 @@ async function setup() {
   await seedTestOwner(db);
   const owner = async () => TEST_OWNER_ID;
   const lists = new SqliteListRepository(db, owner);
-  const restaurants = new SqliteRestaurantRepository(db, owner, () => lists.getActiveListId());
+  const restaurants = new SqliteRestaurantRepository(db, owner, () => lists.getActiveList());
   const decisions = new SqliteDecisionRepository(db, restaurants, owner);
   const kyoto = await restaurants.create({ name: "京都の店", sourceType: "manual" });
   const office = await restaurants.create({ name: "会社近くの店", sourceType: "manual" });
@@ -31,7 +31,7 @@ const names = (rows: { name: string }[]) => rows.map((row) => row.name).sort();
 describe("SqliteListRepository", () => {
   it("returns every restaurant while 'all' is active", async () => {
     const { lists, restaurants } = await setup();
-    expect(await lists.getActiveListId()).toBeNull();
+    expect(await lists.getActiveList()).toBeNull();
     expect(await restaurants.countCandidates({})).toBe(3);
     expect(await restaurants.list({ includeVisited: true })).toHaveLength(3);
   });
@@ -85,7 +85,7 @@ describe("SqliteListRepository", () => {
     await lists.setActiveListId(trip.id);
     await lists.deleteList(trip.id);
 
-    expect(await lists.getActiveListId()).toBeNull();
+    expect(await lists.getActiveList()).toBeNull();
     expect(await restaurants.countCandidates({})).toBe(3);
   });
 

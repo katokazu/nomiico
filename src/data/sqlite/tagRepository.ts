@@ -4,9 +4,10 @@ import type { TagRepository } from "@/data/repository";
 import type { Tag, TagCategory } from "@/domain/models";
 
 import type { db as Database } from "./client";
+import { liveRestaurant } from "./conditions";
 import { toTag } from "./mappers";
 import { getOwnerId, type OwnerIdProvider } from "./ownerId";
-import { restaurantTags, tags } from "./schema";
+import { restaurantTags, restaurants, tags } from "./schema";
 import { withTransaction } from "./transaction";
 import { newId, nowIso } from "./util";
 
@@ -54,6 +55,8 @@ export class SqliteTagRepository implements TagRepository {
     const counts = await this.db
       .select({ tagId: restaurantTags.tagId, c: sql<number>`count(*)` })
       .from(restaurantTags)
+      .innerJoin(restaurants, eq(restaurantTags.restaurantId, restaurants.id))
+      .where(liveRestaurant(ownerId))
       .groupBy(restaurantTags.tagId);
     const countMap = new Map(counts.map((row) => [row.tagId, Number(row.c)]));
     return rows.map((row) => ({ ...toTag(row), restaurantCount: countMap.get(row.id) ?? 0 }));

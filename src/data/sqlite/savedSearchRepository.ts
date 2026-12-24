@@ -1,4 +1,4 @@
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, sql } from "drizzle-orm";
 
 import type { SavedSearchRepository } from "@/data/repository";
 import {
@@ -17,7 +17,7 @@ import { newId, nowIso } from "./util";
 /** 履歴の保持上限。超過分は古い順に削除する (docs/specs/search-tab.md #検索履歴)。 */
 export const SEARCH_HISTORY_LIMIT = 10;
 
-const DECISION_CRITERIA_KEY_PREFIX = "decision:";
+export const DECISION_CRITERIA_KEY_PREFIX = "decision:";
 type SavedConditionScope = "search" | "decision";
 
 /**
@@ -127,7 +127,7 @@ export class SqliteSavedSearchRepository implements SavedSearchRepository {
       .select({ id: savedSearches.id, criteriaKey: savedSearches.criteriaKey })
       .from(savedSearches)
       .where(and(eq(savedSearches.ownerId, ownerId), eq(savedSearches.kind, "history")))
-      .orderBy(asc(savedSearches.updatedAt));
+      .orderBy(asc(savedSearches.updatedAt), sql`rowid`);
     const scopedRows = rows.filter((row) => matchesScope(row.criteriaKey, scope));
     for (const row of scopedRows.slice(0, Math.max(0, scopedRows.length - SEARCH_HISTORY_LIMIT))) {
       await this.db.delete(savedSearches).where(eq(savedSearches.id, row.id));
@@ -167,7 +167,8 @@ export class SqliteSavedSearchRepository implements SavedSearchRepository {
       .select()
       .from(savedSearches)
       .where(and(eq(savedSearches.ownerId, ownerId), eq(savedSearches.kind, kind)))
-      .orderBy(desc(savedSearches.updatedAt))
+      // 同じ時刻なら、あとから足した行を新しいとみなす。
+      .orderBy(desc(savedSearches.updatedAt), sql`rowid DESC`)
       .limit(100);
     const scoped = rows.filter((row) => matchesScope(row.criteriaKey, scope));
     return scoped.slice(0, kind === "history" ? SEARCH_HISTORY_LIMIT : 100).map((row) =>

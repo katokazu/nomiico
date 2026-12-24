@@ -11,6 +11,7 @@ import type {
 } from "@/domain/models";
 
 import type { db as Database } from "./client";
+import { liveRestaurant, liveVisit } from "./conditions";
 import { toRestaurantsWithTags } from "./mappers";
 import { getOwnerId, type OwnerIdProvider } from "./ownerId";
 import { areas, genres, restaurantAreas, restaurantGenres, restaurants, visits } from "./schema";
@@ -38,14 +39,14 @@ export class SqliteStatsRepository implements StatsRepository {
         hallOfFame: sql<number>`sum(case when ${restaurants.hallOfFame} = 1 then 1 else 0 end)`,
       })
       .from(restaurants)
-      .where(and(eq(restaurants.ownerId, ownerId), eq(restaurants.archived, 0)));
+      .where(and(liveRestaurant(ownerId), eq(restaurants.archived, 0)));
 
     // 訪問回数はアーカイブ済み店舗の記録を除くため restaurants と結合して数える。
     const [visitCount] = await this.db
       .select({ c: sql<number>`count(*)` })
       .from(visits)
       .innerJoin(restaurants, eq(visits.restaurantId, restaurants.id))
-      .where(and(eq(visits.ownerId, ownerId), eq(restaurants.archived, 0)));
+      .where(and(liveVisit(ownerId), eq(restaurants.archived, 0)));
 
     const savedCount = Number(restaurantCounts?.saved ?? 0);
     const visitedRestaurantCount = Number(restaurantCounts?.visited ?? 0);
@@ -66,7 +67,7 @@ export class SqliteStatsRepository implements StatsRepository {
       .from(restaurants)
       .where(
         and(
-          eq(restaurants.ownerId, ownerId),
+          liveRestaurant(ownerId),
           eq(restaurants.archived, 0),
           eq(restaurants.visited, 0),
           // 次の決定へ戻すための提案なので、閉業・休業の店は出さない。
@@ -93,7 +94,7 @@ export class SqliteStatsRepository implements StatsRepository {
       .innerJoin(restaurants, eq(visits.restaurantId, restaurants.id))
       .where(
         and(
-          eq(visits.ownerId, ownerId),
+          liveVisit(ownerId),
           eq(restaurants.archived, 0),
           gte(visits.visitedAt, since),
         ),
@@ -125,7 +126,7 @@ export class SqliteStatsRepository implements StatsRepository {
       .innerJoin(restaurants, eq(visits.restaurantId, restaurants.id))
       .innerJoin(restaurantGenres, eq(restaurantGenres.restaurantId, restaurants.id))
       .innerJoin(genres, eq(restaurantGenres.genreId, genres.id))
-      .where(and(eq(visits.ownerId, ownerId), eq(restaurants.archived, 0)))
+      .where(and(liveVisit(ownerId), eq(restaurants.archived, 0)))
       .groupBy(genres.id)
       .orderBy(desc(sql`count(*)`), asc(genres.name))
       .limit(limit);
@@ -146,7 +147,7 @@ export class SqliteStatsRepository implements StatsRepository {
       .innerJoin(restaurants, eq(visits.restaurantId, restaurants.id))
       .innerJoin(restaurantAreas, eq(restaurantAreas.restaurantId, restaurants.id))
       .innerJoin(areas, eq(restaurantAreas.areaId, areas.id))
-      .where(and(eq(visits.ownerId, ownerId), eq(restaurants.archived, 0)))
+      .where(and(liveVisit(ownerId), eq(restaurants.archived, 0)))
       .groupBy(areas.id)
       .orderBy(desc(sql`count(*)`), asc(areas.name))
       .limit(limit);
@@ -168,7 +169,7 @@ export class SqliteStatsRepository implements StatsRepository {
       .innerJoin(restaurants, eq(visits.restaurantId, restaurants.id))
       .where(
         and(
-          eq(visits.ownerId, ownerId),
+          liveVisit(ownerId),
           eq(restaurants.archived, 0),
           isNotNull(visits.photoUri),
         ),
@@ -195,12 +196,12 @@ export class SqliteStatsRepository implements StatsRepository {
     const [saved] = await this.db
       .select({ earliest: min(restaurants.createdAt) })
       .from(restaurants)
-      .where(and(eq(restaurants.ownerId, ownerId), eq(restaurants.archived, 0)));
+      .where(and(liveRestaurant(ownerId), eq(restaurants.archived, 0)));
     const [visited] = await this.db
       .select({ earliest: min(visits.visitedAt) })
       .from(visits)
       .innerJoin(restaurants, eq(visits.restaurantId, restaurants.id))
-      .where(and(eq(visits.ownerId, ownerId), eq(restaurants.archived, 0)));
+      .where(and(liveVisit(ownerId), eq(restaurants.archived, 0)));
     const candidates = [saved?.earliest, visited?.earliest].filter(
       (value): value is string => !!value,
     );
@@ -214,7 +215,7 @@ export class SqliteStatsRepository implements StatsRepository {
     const start = new Date(year, 0, 1).toISOString();
     const end = new Date(year + 1, 0, 1).toISOString();
     const inYear = and(
-      eq(visits.ownerId, ownerId),
+      liveVisit(ownerId),
       eq(restaurants.archived, 0),
       gte(visits.visitedAt, start),
       lt(visits.visitedAt, end),
@@ -240,7 +241,7 @@ export class SqliteStatsRepository implements StatsRepository {
         : await this.db
             .select({ restaurantId: visits.restaurantId, firstAt: min(visits.visitedAt) })
             .from(visits)
-            .where(and(eq(visits.ownerId, ownerId), inArray(visits.restaurantId, restaurantIds)))
+            .where(and(liveVisit(ownerId), inArray(visits.restaurantId, restaurantIds)))
             .groupBy(visits.restaurantId);
     const firstVisitAtByRestaurant: Record<string, string> = {};
     for (const row of firstVisitRows) {
@@ -252,7 +253,7 @@ export class SqliteStatsRepository implements StatsRepository {
       .from(restaurants)
       .where(
         and(
-          eq(restaurants.ownerId, ownerId),
+          liveRestaurant(ownerId),
           eq(restaurants.archived, 0),
           gte(restaurants.createdAt, start),
           lt(restaurants.createdAt, end),

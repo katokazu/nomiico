@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useQuery } from "@tanstack/react-query";
-import { useDeferredValue, useState } from "react";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useDeferredValue, useRef, useState } from "react";
 import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { localSqliteRepository } from "@/data/sqlite";
@@ -8,6 +8,7 @@ import { withRestaurants } from "@/state/visitTimeline";
 import { LoadError } from "@/ui/LoadError";
 import { TimelineVisitCard } from "@/ui/TimelineVisitCard";
 import { colors, themedStyles } from "@/ui/theme";
+import { useScrollToTopOnTabPress } from "@/ui/useScrollToTopOnTabPress";
 
 /**
  * 記録の検索 (docs/specs/choice-and-visit.md V7)。タイムラインに読み込んだ分だけでなく、
@@ -16,7 +17,12 @@ import { colors, themedStyles } from "@/ui/theme";
 export function RecordsSearch({ onClose }: { onClose: () => void }) {
   const [input, setInput] = useState("");
   const query = useDeferredValue(input.trim());
-  const { data, isError, refetch } = useQuery({
+  const listRef = useRef<FlatList>(null);
+  useScrollToTopOnTabPress((animated) =>
+    listRef.current?.scrollToOffset({ offset: 0, animated }),
+  );
+  const { data, isError, isPlaceholderData, refetch } = useQuery({
+    placeholderData: keepPreviousData,
     queryKey: ["visits", "search", query],
     queryFn: async () => withRestaurants(await localSqliteRepository.visits.searchVisits(query)),
     enabled: query.length > 0,
@@ -56,12 +62,13 @@ export function RecordsSearch({ onClose }: { onClose: () => void }) {
         <LoadError onRetry={() => void refetch()} />
       ) : (
         <FlatList
+          ref={listRef}
           data={query ? (data ?? []) : []}
           keyExtractor={(item) => item.visit.id}
           contentContainerStyle={styles.list}
           keyboardShouldPersistTaps="handled"
           renderItem={({ item }) => (
-            <TimelineVisitCard visit={item.visit} restaurant={item.restaurant} showYear />
+            <TimelineVisitCard visit={item.visit} restaurant={item.restaurant} />
           )}
           ListHeaderComponent={
             query && data && data.length > 0 ? (
@@ -69,7 +76,11 @@ export function RecordsSearch({ onClose }: { onClose: () => void }) {
             ) : null
           }
           ListEmptyComponent={
-            query && data ? <Text style={styles.empty}>当てはまる記録がありません。</Text> : null
+            query && data && !isPlaceholderData ? (
+              <Text style={styles.empty}>
+                当てはまる記録がありません。店名の一部や、メモの言葉でも探せます。
+              </Text>
+            ) : null
           }
         />
       )}

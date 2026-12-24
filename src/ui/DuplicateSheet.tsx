@@ -1,7 +1,8 @@
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import type { DuplicateCandidate } from "@/services/registration/registration";
 import type { Restaurant } from "@/domain/models";
+import { Modal } from "@/ui/AppModal";
 import { formatDate } from "@/ui/dateLabels";
 import { Button } from "@/ui/Button";
 import { radii, themedStyles } from "@/ui/theme";

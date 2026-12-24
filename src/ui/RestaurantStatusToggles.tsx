@@ -53,5 +53,5 @@ export function RestaurantStatusToggles({
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: "row", gap: 12, justifyContent: "center" },
+  row: { flexDirection: "row", flexWrap: "wrap", gap: 12, justifyContent: "center" },
 });

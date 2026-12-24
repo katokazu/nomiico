@@ -1,5 +1,7 @@
 import type { DraftLabel, Restaurant } from "./models";
+import type { RestaurantPhoto } from "./photos";
 import type { RestaurantFormValues } from "./restaurantForm";
+import { pruneUrlLabels, type UrlLabels } from "./urlLabels";
 import { tryNormalizeUrl, uniqueUrls } from "./urlNormalize";
 
 /**
@@ -12,8 +14,12 @@ export interface AppendPlan {
   addedMemo?: string; // 末尾に足す部分
   address?: string; // 既存が空のときだけ補う
   phone?: string;
+  nickname?: string;
+  emoji?: string;
+  urlLabels?: UrlLabels; // まとめたあとの全体。変わらなければ undefined
+  /** 写真はすべて足す。conflict は、どちらを表紙にするかを本人に選んでもらう。 */
   image: "none" | "add" | "conflict";
-  imageUri?: string;
+  newPhotos: RestaurantPhoto[];
   genreIds: string[]; // 新しく足す分だけ
   areaIds: string[];
   tagIds: string[];
@@ -45,6 +51,10 @@ export function planAppend(target: Restaurant, source: RestaurantFormValues): Ap
   if (target.address && differs(source.address, target.address)) {
     unsent.push(`住所「${source.address.trim()}」`);
   }
+  if (target.nickname && differs(source.nickname, target.nickname)) {
+    unsent.push(`愛称「${source.nickname.trim()}」`);
+  }
+  if (target.emoji && differs(source.emoji, target.emoji)) unsent.push(`絵文字「${source.emoji}」`);
   if (target.phone && differs(source.phone, target.phone)) {
     unsent.push(`電話番号「${source.phone.trim()}」`);
   }
@@ -56,18 +66,26 @@ export function planAppend(target: Restaurant, source: RestaurantFormValues): Ap
   if (source.favorite && !target.favorite) unsent.push("お気に入り");
   if (source.visited && !target.visited) unsent.push("訪問済み");
 
+  const knownPhotos = new Set([target.thumbnailUrl, ...(target.photos ?? []).map(({ uri }) => uri)]);
+  const newPhotos = source.photos.filter((photo) => !knownPhotos.has(photo.uri));
+  const allUrls = [target.sourceUrl, ...(target.extraUrls ?? []), ...newUrls].filter(
+    (url): url is string => !!url,
+  );
+  const addedLabels = pruneUrlLabels(newUrls, source.urlLabels);
+
   return {
     newUrls,
     memo: addedMemo ? [currentMemo, addedMemo].filter(Boolean).join("\n---\n") : undefined,
     addedMemo,
     address: target.address ? undefined : source.address.trim() || undefined,
     phone: target.phone ? undefined : source.phone.trim() || undefined,
-    image: !source.imageUri || source.imageUri === target.thumbnailUrl
-      ? "none"
-      : target.thumbnailUrl
-        ? "conflict"
-        : "add",
-    imageUri: source.imageUri,
+    nickname: target.nickname ? undefined : source.nickname.trim() || undefined,
+    emoji: target.emoji ? undefined : source.emoji || undefined,
+    urlLabels: addedLabels
+      ? pruneUrlLabels(allUrls, { ...addedLabels, ...target.urlLabels })
+      : undefined,
+    image: newPhotos.length === 0 ? "none" : target.thumbnailUrl ? "conflict" : "add",
+    newPhotos,
     genreIds: added(source.genreIds, target.genres),
     areaIds: added(source.areaIds, target.areas),
     tagIds: added(source.tagIds, target.tags),
@@ -82,6 +100,9 @@ export function isEmptyAppend(plan: AppendPlan): boolean {
     !plan.memo &&
     !plan.address &&
     !plan.phone &&
+    !plan.nickname &&
+    !plan.emoji &&
+    !plan.urlLabels &&
     plan.image === "none" &&
     plan.genreIds.length + plan.areaIds.length + plan.tagIds.length === 0
   );

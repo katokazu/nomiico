@@ -1,6 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { localSqliteRepository } from "@/data/sqlite";
+import type { RestaurantList } from "@/domain/models";
+
+const selectFixed = (lists: RestaurantList[]) => lists.filter((list) => !list.smart);
 
 /** ジャンル・エリア・タグ・リストのマスタ。フォームと追記の確認で共用する。 */
 export function useFormLabels() {
@@ -19,6 +22,8 @@ export function useFormLabels() {
   const lists = useQuery({
     queryKey: ["lists", "all"],
     queryFn: () => localSqliteRepository.lists.listLists(),
+    // 店を手で入れられるのは固定リストだけ。
+    select: selectFixed,
   });
   return {
     genres: genres.data ?? [],

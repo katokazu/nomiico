@@ -26,7 +26,6 @@ export function ViewModeSwitch() {
           key={mode}
           style={[styles.item, current === mode && styles.itemOn]}
           onPress={() => void setPreference("viewMode", mode)}
-          hitSlop={{ top: 6, bottom: 6 }}
           accessibilityRole="radio"
           accessibilityState={{ checked: current === mode }}
           accessibilityLabel={label}
@@ -52,7 +51,7 @@ const styles = themedStyles((c) =>
       backgroundColor: c.surface,
       overflow: "hidden",
     },
-    item: { width: 38, height: 32, alignItems: "center", justifyContent: "center" },
+    item: { width: 46, height: 46, alignItems: "center", justifyContent: "center" },
     itemOn: { backgroundColor: c.primarySoft },
   }),
 );

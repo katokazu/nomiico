@@ -39,7 +39,7 @@ export function ListMembershipChips({
         ))}
       </View>
       {!editable && (
-        <Pressable style={styles.lockRow} onPress={() => showProUpsell("lists")} hitSlop={4}>
+        <Pressable style={styles.lockRow} onPress={() => showProUpsell("lists")} hitSlop={14}>
           <Ionicons name="lock-closed-outline" size={13} color={colors.faint} />
           <Text style={styles.lockText}>リストへの出し入れは Pro の機能です</Text>
         </Pressable>

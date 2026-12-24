@@ -28,7 +28,11 @@ export type OwnerIdProvider = () => Promise<string>;
 
 export function getOwnerId(): Promise<string> {
   if (!cachedOwnerId) {
-    cachedOwnerId = resolveOwnerId();
+    // 失敗を覚えたままにすると、再試行しても開けない。
+    cachedOwnerId = resolveOwnerId().catch((error: unknown) => {
+      cachedOwnerId = null;
+      throw error;
+    });
   }
   return cachedOwnerId;
 }

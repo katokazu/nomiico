@@ -1,8 +1,9 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useState } from "react";
-import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { buildMonthGrid, parseLocalDate, toLocalDate, WEEKDAY_LABELS } from "@/domain/calendar";
+import { Modal } from "@/ui/AppModal";
 import { colors, themedStyles } from "@/ui/theme";
 
 /**
@@ -14,10 +15,11 @@ import { colors, themedStyles } from "@/ui/theme";
 interface DatePickerFieldProps {
   value: string; // YYYY-MM-DD
   onChange: (value: string) => void;
+  minDate?: string; // これより前の日は選択不可(YYYY-MM-DD)
   maxDate?: string; // これより後の日は選択不可(YYYY-MM-DD)。訪問記録は未来日を防ぐ
 }
 
-export function DatePickerField({ value, onChange, maxDate }: DatePickerFieldProps) {
+export function DatePickerField({ value, onChange, minDate, maxDate }: DatePickerFieldProps) {
   const [open, setOpen] = useState(false);
 
   return (
@@ -30,6 +32,7 @@ export function DatePickerField({ value, onChange, maxDate }: DatePickerFieldPro
       {open && (
         <CalendarModal
           value={value}
+          minDate={minDate}
           maxDate={maxDate}
           onClose={() => setOpen(false)}
           onSelect={(selected) => {
@@ -44,11 +47,13 @@ export function DatePickerField({ value, onChange, maxDate }: DatePickerFieldPro
 
 function CalendarModal({
   value,
+  minDate,
   maxDate,
   onClose,
   onSelect,
 }: {
   value: string;
+  minDate?: string;
   maxDate?: string;
   onClose: () => void;
   onSelect: (value: string) => void;
@@ -116,7 +121,7 @@ function CalendarModal({
                   return <View key={dayIndex} style={styles.dayCell} />;
                 }
                 const iso = toLocalDate(new Date(year, month, day));
-                const disabled = !!maxDate && iso > maxDate;
+                const disabled = (!!maxDate && iso > maxDate) || (!!minDate && iso < minDate);
                 const selected = iso === value;
                 const isToday = iso === today;
                 return (
@@ -145,7 +150,7 @@ function CalendarModal({
             </View>
           ))}
 
-          <Pressable style={styles.todayButton} hitSlop={4} onPress={() => onSelect(today)}>
+          <Pressable style={styles.todayButton} onPress={() => onSelect(today)}>
             <Text style={styles.todayButtonLabel}>今日にする</Text>
           </Pressable>
         </Pressable>
@@ -223,7 +228,7 @@ const styles = themedStyles((c) =>
     dayLabel: { fontSize: 14, color: c.ink },
     dayLabelDisabled: { color: c.ratingOff },
     dayLabelSelected: { color: c.onPrimary, fontWeight: "700" },
-    todayButton: { alignSelf: "center", paddingVertical: 10, paddingHorizontal: 16 },
+    todayButton: { alignSelf: "center", minHeight: 48, justifyContent: "center", paddingHorizontal: 16 },
     todayButtonLabel: { fontSize: 14, fontWeight: "700", color: c.primaryDark },
   }),
 );

@@ -16,6 +16,7 @@ import type { LabelVisitCount } from "@/domain/models";
 import { shareAnnualReviewImage } from "@/services/annualReview/shareImage";
 import { showProUpsell } from "@/services/entitlement/upsell";
 import { Button } from "@/ui/Button";
+import { formatDate } from "@/ui/dateLabels";
 import { LoadError } from "@/ui/LoadError";
 import { ProSection } from "@/ui/ProSection";
 import { RestaurantImage } from "@/ui/RestaurantImage";
@@ -178,7 +179,7 @@ export default function AnnualReviewScreen() {
                     style={styles.row}
                     onPress={() => openPreview(item.restaurantId)}
                   >
-                    <Text style={styles.rowName} numberOfLines={1}>
+                    <Text style={styles.rowName} numberOfLines={2}>
                       {item.restaurantName}
                     </Text>
                     <Text style={styles.rowMeta}>保存から{item.waitedDays}日</Text>
@@ -199,7 +200,7 @@ export default function AnnualReviewScreen() {
                 style={styles.row}
                 onPress={() => review.mostVisited && openPreview(review.mostVisited.restaurantId)}
               >
-                <Text style={styles.rowName} numberOfLines={1}>
+                <Text style={styles.rowName} numberOfLines={2}>
                   {review.mostVisited.restaurantName}
                 </Text>
                 <Text style={styles.rowMeta}>{review.mostVisited.count}回</Text>
@@ -250,12 +251,12 @@ export default function AnnualReviewScreen() {
                     onPress={() => openPreview(photo.restaurantId)}
                   >
                     <RestaurantImage
-                      uri={photo.photoUri}
+                      thumbnail uri={photo.photoUri}
                       style={styles.photo}
                       iconSize={18}
                       showLabel={false}
                     />
-                    <Text style={styles.photoName} numberOfLines={1}>
+                    <Text style={styles.photoName} numberOfLines={2}>
                       {photo.restaurantName}
                     </Text>
                   </Pressable>
@@ -273,7 +274,7 @@ export default function AnnualReviewScreen() {
 function asOfLabel(year: number): string {
   const now = new Date();
   if (year !== now.getFullYear()) return `${year}年1月〜12月`;
-  return `${now.getMonth() + 1}/${now.getDate()} 時点`;
+  return `${formatDate(now.toISOString())} 時点`;
 }
 
 function BigNumber({ label, value, unit }: { label: string; value: number; unit: string }) {
@@ -323,7 +324,7 @@ function LabelList({ title, items }: { title: string; items: LabelVisitCount[] }
       {items.map((item, index) => (
         <View key={item.id} style={styles.labelRow}>
           <Text style={styles.labelRank}>{index + 1}</Text>
-          <Text style={styles.labelName} numberOfLines={1}>
+          <Text style={styles.labelName} numberOfLines={2}>
             {item.name}
           </Text>
           <Text style={styles.labelCount}>{item.count}回</Text>

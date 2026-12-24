@@ -9,6 +9,7 @@ describe("dateLabels (C5)", () => {
     expect(sinceLastVisitLabel(undefined, now)).toBeUndefined();
     expect(sinceLastVisitLabel("不明", now)).toBeUndefined();
     expect(relativeDateTime(new Date(2026, 4, 9, 18, 5).toISOString(), now)).toBe("昨日 18:05");
-    expect(relativeDateTime(new Date(2026, 4, 7, 18, 5).toISOString(), now)).toBe("3日前");
+    expect(relativeDateTime(new Date(2026, 4, 7, 18, 5).toISOString(), now)).toBe("2026/5/7（3日前）");
+    expect(relativeDateTime("不明", now)).toBe("日付未設定");
   });
 });

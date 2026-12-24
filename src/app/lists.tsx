@@ -1,15 +1,19 @@
+import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Stack } from "expo-router";
-import { Alert, ScrollView, StyleSheet, Text } from "react-native";
+import { router, Stack } from "expo-router";
+import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { localSqliteRepository } from "@/data/sqlite";
+import { describeSmartCriteria, smartListNeedsFix } from "@/domain/smartList";
 import { showProUpsell } from "@/services/entitlement/upsell";
 import { switchActiveList } from "@/services/lists/activeList";
+import { useCriteriaLookups } from "@/state/useCriteriaLookups";
 import { Button } from "@/ui/Button";
 import { LabelManager, type LabelItem } from "@/ui/LabelManager";
+import { listIcon } from "@/ui/ListSwitcher";
 import { LoadError } from "@/ui/LoadError";
-import type { TagIconName } from "@/ui/tagIcons";
-import { themedStyles } from "@/ui/theme";
+import { DEFAULT_TAG_COLOR, type TagIconName } from "@/ui/tagIcons";
+import { colors, themedStyles } from "@/ui/theme";
 import { useListContext } from "@/ui/useListContext";
 
 /**
@@ -20,11 +24,12 @@ import { useListContext } from "@/ui/useListContext";
 export default function ListsScreen() {
   const queryClient = useQueryClient();
   const { isPro, activeList } = useListContext();
+  const lookups = useCriteriaLookups();
   const { data, isError, refetch } = useQuery({
     queryKey: ["lists", "withCounts"],
     queryFn: () => localSqliteRepository.lists.listListsWithCounts(),
   });
-  const items: LabelItem[] = (data ?? []).map((list) => ({ ...list, isSystem: false }));
+  const items: LabelItem[] = (data ?? []).filter((list) => !list.smart).map((list) => ({ ...list, isSystem: false }));
 
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: ["lists"] });
@@ -75,6 +80,8 @@ export default function ListsScreen() {
     ]);
   };
 
+  const smartLists = (data ?? []).filter((list) => list.smart);
+
   if (isError && !data) return <LoadError onRetry={() => void refetch()} />;
 
   return (
@@ -111,6 +118,39 @@ export default function ListsScreen() {
             ))}
           </>
         )}
+
+        <Text style={styles.title}>スマートリスト</Text>
+        <Text style={styles.lead}>
+          条件に合うお店が自動で集まるリストです。登録や編集、行った記録、日にちの経過で中身が変わります。
+        </Text>
+        <Button
+          label="スマートリストを作る"
+          icon="funnel-outline"
+          variant="secondary"
+          onPress={() => router.push("/smart-list")}
+        />
+        {smartLists.map((list) => (
+          <Pressable
+            key={list.id}
+            style={styles.smartRow}
+            onPress={() => router.push({ pathname: "/smart-list", params: { id: list.id } })}
+            accessibilityRole="button"
+          >
+            <Ionicons name={listIcon(list)} size={20} color={list.color ?? DEFAULT_TAG_COLOR} />
+            <View style={styles.smartText}>
+              <Text style={styles.smartName}>{list.name}</Text>
+              {smartListNeedsFix(list.smart!, lookups) ? (
+                <Text style={styles.fix}>要修正：条件を直すまで、お店は出ません</Text>
+              ) : (
+                <Text style={styles.condition}>
+                  {describeSmartCriteria(list.smart!.criteria, lookups) || "条件なし（全店舗）"}
+                </Text>
+              )}
+            </View>
+            <Text style={styles.condition}>{list.restaurantCount}店舗</Text>
+            <Ionicons name="chevron-forward" size={16} color={colors.faint} />
+          </Pressable>
+        ))}
       </ScrollView>
     </>
   );
@@ -121,6 +161,21 @@ const styles = themedStyles((c) =>
     body: { padding: 16, gap: 12 },
     lead: { fontSize: 13, color: c.sub, lineHeight: 20 },
     locked: { fontSize: 14, color: c.body, lineHeight: 21 },
+    title: { fontSize: 17, fontWeight: "800", color: c.ink, marginTop: 12 },
+    smartRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 10,
+      padding: 14,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: c.border,
+      backgroundColor: c.surface,
+    },
+    smartText: { flex: 1, gap: 2 },
+    smartName: { fontSize: 15, fontWeight: "700", color: c.ink },
+    condition: { fontSize: 12, lineHeight: 18, color: c.sub },
+    fix: { fontSize: 12, fontWeight: "700", color: c.danger },
     readonlyRow: { fontSize: 14, color: c.body, paddingVertical: 6 },
   }),
 );

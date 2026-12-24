@@ -1,5 +1,7 @@
 # LINE などへの店舗・候補共有
 
+> 後続で足した動き: 手渡し中の表示は [後続仕様](follow-up/decision.md) を優先する。状況は [進捗表](follow-up/implementation-progress.md)。
+
 **実装済み（実機確認の状況は [進捗表](implementation-progress.md)）／テキスト共有は無料**。[決定フロー](decide-flow.md) ／ [ガチャのキープと履歴](choice-and-visit.md)
 
 ## 目的

@@ -1,7 +1,8 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useState } from "react";
-import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 
+import { Modal } from "@/ui/AppModal";
 import { colors, themedStyles } from "@/ui/theme";
 
 /**
@@ -37,6 +38,7 @@ export function HeaderMenuButton({ items }: { items: HeaderMenuItem[] }) {
             {items.map((item) => (
               <Pressable
                 key={item.label}
+                accessibilityRole="button"
                 style={({ pressed }) => [styles.item, pressed && styles.itemPressed]}
                 onPress={() => {
                   setVisible(false);
@@ -82,6 +84,7 @@ const styles = themedStyles((c) =>
       alignItems: "center",
       gap: 10,
       paddingHorizontal: 16,
+      minHeight: 48,
       paddingVertical: 12,
     },
     itemPressed: { backgroundColor: c.surfaceAlt },

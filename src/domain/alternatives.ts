@@ -12,7 +12,9 @@ export interface Alternatives {
 
 export function listAlternatives(session: DecisionSession): Alternatives {
   const rest = session.candidates.filter(
-    (candidate) => candidate.restaurantId !== session.decidedRestaurantId,
+    // 取り消した決定では、決めた店が悪かったわけではないので候補に残す。
+    (candidate) =>
+      session.status === "undone" || candidate.restaurantId !== session.decidedRestaurantId,
   );
   if (session.mode === "swipe") {
     const ids = rest

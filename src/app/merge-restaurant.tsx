@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { localSqliteRepository } from "@/data/sqlite";
-import { planMerge, unusedPhoto, type MergeChoices, type MergeSide } from "@/domain/mergePlan";
+import { planMerge, type MergeChoices, type MergeSide } from "@/domain/mergePlan";
 import type { Restaurant } from "@/domain/models";
 import { rescheduleReminders } from "@/services/notifications/runtime";
 import {
@@ -116,7 +116,6 @@ function MergeConfirm({
   const [choices, setChoices] = useState<MergeChoices>({});
   const [keepUnrecordedVisits, setKeepUnrecordedVisits] = useState(true);
   const plan = planMerge(keep, drop);
-  const photo = unusedPhoto(keep, drop, plan, choices);
 
   const recorded = keepRefs.visits + dropRefs.visits;
   const unrecorded =
@@ -211,8 +210,8 @@ function MergeConfirm({
               </View>
             </View>
           ))}
-          {photo && (
-            <Text style={styles.sub}>選ばなかった写真は消さずに「あとで整理」へ移します。</Text>
+          {plan.conflicts.some(({ field }) => field === "thumbnailUrl") && (
+            <Text style={styles.sub}>写真は両方のお店の分が残ります。ここでは表紙を選びます。</Text>
           )}
         </View>
       )}

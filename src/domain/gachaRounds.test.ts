@@ -32,12 +32,13 @@ function at(ids: string[], keptIds: string[] = [], excludedIds: string[] = []): 
 const ids = (state: GachaRounds) => currentRound(state).ids;
 
 describe("gachaRounds", () => {
-  it.each([1, 2, 3, 4, 5])("母数%i件で、重複なく・固定位置を保って引き直す", (size) => {
-    const scored = pool(...["A", "B", "C", "D", "E"].slice(0, size));
+  const cases = [1, 2, 3, 4, 5, 6].flatMap((size) => [1, 2, 3, 4, 5].map((count) => [size, count]));
+  it.each(cases)("母数%i件から%i件を、重複なく・固定位置を保って引き直す", (size, count) => {
+    const scored = pool(...["A", "B", "C", "D", "E", "F"].slice(0, size));
     for (let seed = 1; seed <= 40; seed += 1) {
       const rng = seeded(seed);
-      let state = startRounds(scored, 3, rng);
-      expect(ids(state)).toHaveLength(Math.min(3, size));
+      let state = startRounds(scored, count, rng);
+      expect(ids(state)).toHaveLength(Math.min(count, size));
       const kept = ids(state)[0];
       state = toggleKeep(state, kept);
       for (let turn = 0; turn < 4; turn += 1) {
@@ -45,7 +46,7 @@ describe("gachaRounds", () => {
         state = reroll(state, scored, rng);
         expect(new Set(ids(state)).size).toBe(ids(state).length);
         expect(ids(state)[0]).toBe(kept);
-        if (size <= 3) expect(ids(state)).toEqual(before);
+        if (size <= count || count === 1) expect(ids(state)).toEqual(before);
         else expect(ids(state)).not.toEqual(before);
       }
     }

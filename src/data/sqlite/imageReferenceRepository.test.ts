@@ -33,9 +33,10 @@ describe("画像の参照 (U7)", () => {
       .flatMap((table) =>
         Object.values(getTableColumns(table)).map((column) => `${getTableName(table)}.${column.name}`),
       )
-      .filter((name) => /image|photo|thumbnail/.test(name));
+      .filter((name) => /\.(.*(image|photo|thumbnail).*|path)$/.test(name));
     expect(columns.sort()).toEqual([
       "drafts.image_path",
+      "restaurant_photos.path",
       "restaurants.thumbnail_url",
       "visits.photo_uri",
     ]);

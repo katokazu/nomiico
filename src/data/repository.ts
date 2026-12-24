@@ -1,4 +1,13 @@
+import type { SmartCriteria, SmartList } from "@/domain/smartList";
 import type { AnnualReviewSource } from "@/domain/annualReview";
+import type { BulkChange } from "@/domain/bulkEdit";
+import type { LabelKind } from "@/domain/criteriaParts";
+import type {
+  LabelMergePreview,
+  LabelMergeResolutions,
+  MergeableLabelKind,
+} from "@/domain/labelMerge";
+import type { PinChange, PinColor, PinCounts, PinType } from "@/domain/pins";
 import type { ScheduledReminder } from "@/domain/resurfacingPlan";
 import type { BackupBundle } from "@/services/backup/bundle";
 
@@ -8,10 +17,14 @@ import type {
   Area,
   CandidateFilter,
   CandidateQueryOptions,
+  DataCounts,
+  DecisionHistoryEntry,
   DecisionMode,
   DecisionSession,
   Draft,
   Genre,
+  ImageReference,
+  ImportPreview,
   ImportResult,
   LabelVisitCount,
   ListQuery,
@@ -32,10 +45,13 @@ import type {
   SwipeResult,
   Tag,
   TagCategory,
+  TrashedRestaurant,
+  TrashedVisit,
   UserSettings,
   ViewHistoryEntry,
   Visit,
   VisitPage,
+  UndoDecisionResult,
 } from "@/domain/models";
 
 /**
@@ -65,18 +81,24 @@ export interface RestaurantRepository {
   findByName(name: string): Promise<Restaurant[]>;
   list(query: ListQuery): Promise<Restaurant[]>;
   update(id: string, patch: Partial<Restaurant>): Promise<Restaurant>;
-  /** 複数の店へタグ・エリアを足す。いまの関連は残し、付いているものは重ねない。1コミットで行う。 */
-  addLabels(ids: string[], labels: { tagIds: string[]; areaIds: string[] }): Promise<void>;
   setArchived(id: string, archived: boolean): Promise<void>;
   /** 全リストのアーカイブ済みの店を、更新の新しい順に。 */
   listArchived(): Promise<Restaurant[]>;
   /** お気に入りだけを切り替える。更新日時は変えない(一覧の並びを動かさない)。 */
   setFavorite(id: string, favorite: boolean): Promise<void>;
-  /** ピン留めだけを切り替える。更新日時は変えない。留め済みへの再送では日時も変えない。 */
-  setPinned(id: string, pinned: boolean): Promise<void>;
-  /** いまのリストでピン留めした店を、新しく留めた順に。 */
-  listPinned(): Promise<Restaurant[]>;
-  countPinned(): Promise<number>;
+  /**
+   * いまのリストで有効なピンが付いた店を、新しく付けた順に。1店1行。
+   * pinIds を渡すと、そのいずれかが付いた店だけ(通常ピンは NORMAL_PIN_ID)。
+   */
+  /** いま選んでいるリストの条件に合い、一覧に出る店か。「すべて」なら true。 */
+  isInActiveList(id: string): Promise<boolean>;
+  /** ホームの「最近登録した店」「最近行った店」。いま選んでいるリストの中だけ。 */
+  listForHome(kind: HomeRestaurantKind, limit: number): Promise<Restaurant[]>;
+  listPinned(pinIds?: string[]): Promise<Restaurant[]>;
+  countPinned(): Promise<PinCounts>;
+  /** 登録の状況。バックアップの案内の目安に使う。since より後に登録した店も数える。 */
+  getRegistrationStats(since?: string): Promise<{ firstCreatedAt?: string; createdSince: number }>;
+  /** 完全に消す。登録の取り消し用で、画面からの削除は TrashRepository を使う。 */
   delete(id: string): Promise<void>;
   /** 決定用の候補集合。archived除外が既定。訪問済みは既定で含み、excludeVisited/visitedOnlyで絞る。 */
   pickCandidates(filter: CandidateFilter, options?: CandidateQueryOptions): Promise<Restaurant[]>;
@@ -85,6 +107,8 @@ export interface RestaurantRepository {
     filter: CandidateFilter,
     options?: Pick<CandidateQueryOptions, "restaurantIds" | "excludeIds">,
   ): Promise<number>;
+  /** search と同じ条件・いまのリストでの件数。 */
+  countSearch(criteria: RestaurantSearchCriteria): Promise<number>;
   /**
    * 探すタブの検索。未アーカイブ全店舗(訪問済み含む)からAND条件で絞る。
    * sort省略時は更新日時の降順。予算/最終訪問日の未設定行は昇降順に関わらず末尾。
@@ -122,6 +146,58 @@ export interface DraftRepository {
   restore(draft: Draft): Promise<void>;
   /** 正規化したURLが一致する下書き。 */
   findByNormalizedUrl(normalizedUrl: string): Promise<Draft | null>;
+}
+
+/** ラベルを参照している保存済みの条件。 */
+export interface ConditionUsage {
+  place: "favorite" | "lastGacha" | "smartList" | "shortcut";
+  name: string;
+}
+
+export interface ConditionRepository {
+  /** そのラベルを使っている条件。消す・まとめる前に影響を示すために使う。 */
+  listUsages(kind: LabelKind, id: string): Promise<ConditionUsage[]>;
+  /** 統合で変わる店・条件・下書き・テンプレートを数える。何も書き換えない。 */
+  previewLabelMerge(
+    kind: MergeableLabelKind,
+    fromId: string,
+    toId: string,
+  ): Promise<LabelMergePreview>;
+  /**
+   * 参照をすべて付け替えてから統合元を消す。過去の決定結果は変えない。必ず transaction に包む。
+   * 含むと除外が衝突する条件が決まっていなければ LabelMergeConflictError で止める。
+   */
+  mergeLabels(
+    kind: MergeableLabelKind,
+    fromId: string,
+    toId: string,
+    resolutions?: LabelMergeResolutions,
+  ): Promise<void>;
+}
+
+/** 選んだ店の一括編集 (docs/specs/follow-up/registration-and-search.md UX08)。 */
+export interface BulkEditRepository {
+  /**
+   * 変更前がいまの内容と同じかを確かめてから書く。違う店・消えた店があれば、
+   * 何も書かずに BulkEditStaleError で止める。必ず transaction に包む。
+   */
+  apply(changes: BulkChange[]): Promise<void>;
+}
+
+/** 色付きピンの種類と、店への付け外し (docs/specs/follow-up/pins-and-personalization.md)。 */
+export interface PinRepository {
+  listTypes(): Promise<PinType[]>;
+  createType(input: { name: string; color: PinColor; icon: string }): Promise<PinType>;
+  updateType(id: string, patch: Partial<Pick<PinType, "name" | "color" | "icon">>): Promise<void>;
+  reorderTypes(ids: string[]): Promise<void>;
+  /** 種類を消す。店からはその種類だけが外れ、店・通常ピン・ほかの色は残る。 */
+  deleteType(id: string): Promise<void>;
+  /** その種類が付いた店の数(アーカイブ・期限切れを含む。ゴミ箱は除く)。 */
+  countUsage(id: string): Promise<number>;
+  /** 次に期限が来る日時。画面を開いたまま期限を過ぎたときの読み直しに使う。 */
+  nextExpiry(): Promise<string | null>;
+  /** 渡したピンだけを変える。店の更新日時は変えない。複数文になるので transaction に包む。 */
+  setPins(restaurantId: string, changes: PinChange[]): Promise<void>;
 }
 
 /** 探すタブの検索履歴/お気に入り条件 (docs/specs/search-tab.md)。 */
@@ -174,15 +250,25 @@ export interface GenreRepository {
  * マスタ + 多対多に、いま選んでいるリスト(user_settings.active_list_id)を足したもの。
  * 候補抽出・一覧・検索への絞り込みは RestaurantRepository 側で効かせる。
  */
+export type HomeRestaurantKind = "recentlySaved" | "recentlyVisited";
+
 export interface ListRepository {
   /** 並び順(sort_order → 作成順)。 */
   listLists(): Promise<RestaurantList[]>;
   /** 各リストの店舗数(アーカイブ済みは数えない)付き。 */
   listListsWithCounts(): Promise<(RestaurantList & { restaurantCount: number })[]>;
-  createList(name: string, icon?: string, color?: string): Promise<RestaurantList>;
+  /** criteria を渡すと、条件で店が決まるスマートリストになる。 */
+  createList(
+    name: string,
+    icon?: string,
+    color?: string,
+    criteria?: SmartCriteria,
+  ): Promise<RestaurantList>;
+  /** 条件に合う店の数(アーカイブ済みは数えない)。保存する前の確認にも使う。 */
+  countSmartMatches(smart: SmartList): Promise<number>;
   updateList(
     id: string,
-    patch: { name?: string; icon?: string; color?: string },
+    patch: { name?: string; icon?: string; color?: string; criteria?: SmartCriteria },
   ): Promise<RestaurantList>;
   /** リストを消す。所属(restaurant_lists)は CASCADE で外れ、店は消えない。選んでいたら「すべて」に戻す。 */
   deleteList(id: string): Promise<void>;
@@ -194,6 +280,8 @@ export interface ListRepository {
   getActiveListId(): Promise<string | null>;
   /** いま選んでいるリスト。null = 「すべて」。 */
   getActiveList(): Promise<RestaurantList | null>;
+  /** 新しく保存した店を入れる先。スマートリストの店は条件で決まるので null。 */
+  getAutoAddList(): Promise<RestaurantList | null>;
   setActiveListId(listId: string | null): Promise<void>;
 }
 
@@ -239,7 +327,7 @@ export interface VisitRepository {
   listByRestaurant(restaurantId: string): Promise<Visit[]>;
   /** 任意項目はキーが渡されたら上書きし、undefinedはNULLへ戻す(記録編集でのクリア用)。 */
   updateVisit(id: string, patch: Partial<Visit>): Promise<Visit>;
-  /** 記録を削除し、restaurants.visited/visit_count/last_visited_atを残存記録から再計算する。 */
+  /** 記録を完全に消し、店の訪問集計を引き直す。画面からの削除は TrashRepository を使う。 */
   deleteVisit(id: string): Promise<void>;
   /**
    * ワンタップ記録の取り消し。記録を消し、店の訪問回数・最終訪問日・訪問済みを記録前に戻す。
@@ -316,6 +404,9 @@ export interface ImportRepository {
   parseCsv(fileContent: string): Promise<ParsedRow[]>;
   /** Google Takeout 形式(店名/URL/メモのみ)の取り込み。 */
   importBatch(rows: ParsedRow[], mapping: Record<string, string>): Promise<ImportResult>;
+  /** 復元の予定。復元と同じ判定で数え、何も書き込まない。 */
+  previewBackup(rows: ParsedRow[]): Promise<ImportPreview>;
+  previewFullBackup(bundle: BackupBundle): Promise<ImportPreview>;
   /**
    * 本アプリの書き出しCSV(全項目)からの復元。評価/殿堂入り/訪問フラグ/店舗メモや
    * ジャンル/エリア/タグ(名前で解決、無ければ作成)まで戻す。非破壊の追加。
@@ -349,14 +440,50 @@ export interface DecisionRepository {
   /** みんなで・順位制: 並べた順に加点をtallyへ加算。 */
   castRanking(sessionId: string, ranked: string[]): Promise<void>;
   dismissRecordPrompt(sessionId: string): Promise<void>;
-  complete(sessionId: string, decidedRestaurantId: string): Promise<void>;
+  /**
+   * 確定し、決定を記録したセッションの ID を返す。決め直しなら元の決定を差し替え済みにする。
+   * 取り消した決定から決め直したときは、新しいセッションになる。複数文なので transaction に包む。
+   */
+  complete(sessionId: string, decidedRestaurantId: string): Promise<string>;
+  /** 決めた日時の新しい順。抽選しただけ・中断したものは含めない。 */
+  listHistory(query: { limit: number; offset?: number }): Promise<DecisionHistoryEntry[]>;
+  /**
+   * 最新の確定を1回だけ取り消す (docs/specs/follow-up/decision.md PICK07)。訪問の記録は変えない。
+   * 複数文になるので、呼び出し側で transaction に包む。
+   */
+  undo(sessionId: string): Promise<UndoDecisionResult>;
   /**
    * 決めた店に行けなかったとき、残りの候補から決め直す (docs/specs/choice-and-visit.md G8)。
-   * 元の決定は履歴に残して記録うながしだけを止め、新しい決定を作ってその ID を返す。
+   * 元の決定は差し替え済みとして履歴に残し、新しい決定を作ってその ID を返す。
    * 複数文になるので、呼び出し側で transaction に包む。
    */
   decideAlternative(sessionId: string, restaurantId: string): Promise<string>;
   cancel(sessionId: string): Promise<void>;
+}
+
+/**
+ * 店舗と訪問記録のゴミ箱 (docs/specs/follow-up/data-protection.md SAFE01)。
+ * どの書き込みも複数文になるので、呼び出し側で transaction に包む。
+ */
+export interface TrashRepository {
+  /** 店と、いま残っている訪問をまとめてゴミ箱へ移す。戻り値は取り消しに使う削除の ID。 */
+  trashRestaurants(ids: string[]): Promise<string>;
+  /** 訪問だけをゴミ箱へ移し、店の訪問回数・最終訪問日を引き直す。 */
+  trashVisits(ids: string[]): Promise<string>;
+  /** 店と一緒にゴミ箱へ移る訪問の件数。削除の確認で見せる。 */
+  countVisits(restaurantIds: string[]): Promise<number>;
+  list(): Promise<{ restaurants: TrashedRestaurant[]; visits: TrashedVisit[] }>;
+  /** 店と、一緒に消した訪問だけを戻す。先に単独で消した記録は戻さない。 */
+  restoreRestaurants(ids: string[]): Promise<number>;
+  /** 店がゴミ箱にある記録は戻さない。 */
+  restoreVisits(ids: string[]): Promise<number>;
+  /** 1回の削除操作をまるごと取り消す。 */
+  restoreDeletion(deletionId: string): Promise<number>;
+  /** 完全に消す。ゴミ箱に無いものには触れない。画像は「使っていない画像の整理」に任せる。 */
+  purgeRestaurants(ids: string[]): Promise<number>;
+  purgeVisits(ids: string[]): Promise<number>;
+  /** 期限を過ぎたものだけを完全に消す(config/trash.ts で止めている間は呼ばない)。 */
+  purgeExpired(): Promise<{ restaurants: number; visits: number }>;
 }
 
 /** ある店を参照している記録の件数。 */
@@ -381,4 +508,16 @@ export interface RestaurantMergeRepository {
 export interface ImageReferenceRepository {
   /** 店舗・訪問・下書きが使っている画像。保存されている形(相対パスなど)のまま返す。 */
   listAll(): Promise<string[]>;
+  /** 写真を参照している自分の記録。欠けた写真を探して、該当する記録を開くために使う。 */
+  listReferences(): Promise<ImageReference[]>;
+  /** 写真を差し替える(undefined なら参照だけを外す)。別の写真に変わっていたら何もせず false。 */
+  replaceReference(reference: ImageReference, uri: string | undefined): Promise<boolean>;
+}
+
+/** アプリ内診断 (docs/specs/follow-up/data-protection.md SAFE06)。店名などの中身は返さない。 */
+export interface DiagnosticsRepository {
+  /** 適用済みの更新の数。 */
+  schemaVersion(): Promise<number>;
+  isHealthy(): Promise<boolean>;
+  counts(): Promise<DataCounts>;
 }

@@ -10,10 +10,10 @@ import { normalizeSearchText } from "@/domain/searchText";
 import { refreshRestaurantQueries } from "@/state/restaurantQueries";
 import { useSingleMutation } from "@/state/useSingleMutation";
 import { LoadError } from "@/ui/LoadError";
-import { RestaurantImage } from "@/ui/RestaurantImage";
+import { RestaurantCover } from "@/ui/RestaurantImage";
 import { cardSurface, colors, radii, themedStyles } from "@/ui/theme";
 import { showToast } from "@/ui/Toast";
-import { useListContext } from "@/ui/useListContext";
+import { Skeleton } from "@/ui/Skeleton";
 
 /**
  * アーカイブしたお店 (docs/specs/save-and-browse.md B8)。
@@ -22,7 +22,6 @@ import { useListContext } from "@/ui/useListContext";
 export default function ArchivedScreen() {
   const queryClient = useQueryClient();
   const [query, setQuery] = useState("");
-  const { activeList } = useListContext();
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ["restaurants", "archived"],
     queryFn: () => localSqliteRepository.restaurants.listArchived(),
@@ -40,21 +39,22 @@ export default function ArchivedScreen() {
     );
   }, [data, query]);
 
-  const restoreMutation = useSingleMutation<void, Restaurant>({
-    mutationFn: (restaurant) =>
-      localSqliteRepository.restaurants.setArchived(restaurant.id, false),
-    onSuccess: (_result, restaurant) => {
+  const restoreMutation = useSingleMutation<boolean, Restaurant>({
+    mutationFn: async (restaurant) => {
+      await localSqliteRepository.restaurants.setArchived(restaurant.id, false);
+      return localSqliteRepository.restaurants.isInActiveList(restaurant.id);
+    },
+    onSuccess: (inActiveList, restaurant) => {
       refreshRestaurantQueries(queryClient);
       void queryClient.invalidateQueries({ queryKey: ["visits"] });
       void queryClient.invalidateQueries({ queryKey: ["pendingRecordPrompt"] });
       // 戻しても、いまのリストに入っていない店は一覧に出ない。どこにあるかを伝える。
-      const hidden = activeList && !restaurant.lists.some((list) => list.id === activeList.id);
       const where =
         restaurant.lists.length > 0
           ? restaurant.lists.map((list) => `「${list.name}」`).join("")
           : "「すべて」";
       showToast(
-        hidden
+        !inActiveList
           ? `「${restaurant.name}」を戻しました。リストを${where}に切り替えると見られます`
           : `「${restaurant.name}」を戻しました`,
       );
@@ -90,8 +90,8 @@ export default function ArchivedScreen() {
               }
               accessibilityRole="button"
             >
-              <RestaurantImage
-                uri={item.thumbnailUrl}
+              <RestaurantCover
+                restaurant={item}
                 style={styles.thumbnail}
                 iconSize={16}
                 showLabel={false}
@@ -120,9 +120,11 @@ export default function ArchivedScreen() {
         ListEmptyComponent={
           isError ? (
             <LoadError onRetry={() => void refetch()} />
-          ) : isLoading ? null : (
+          ) : isLoading ? (
+            <Skeleton kind="row" />
+          ) : (
             <Text style={styles.empty}>
-              {query.trim() ? "見つかりませんでした。" : "アーカイブしたお店はありません。"}
+              {query.trim() ? "見つかりませんでした。" : "アーカイブしたお店はありません。お店の詳細の「アーカイブする」で、候補から外してここに残せます。"}
             </Text>
           )
         }

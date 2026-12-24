@@ -8,11 +8,12 @@ import {
   unorganizedReasons,
   type UnorganizedReason,
 } from "@/domain/unorganized";
-import { usePreferences } from "@/state/usePreferences";
+import { useListFields, usePreferences } from "@/state/usePreferences";
 import { LoadError } from "@/ui/LoadError";
 import { RestaurantListRow } from "@/ui/RestaurantListRow";
 import { themedStyles } from "@/ui/theme";
 import { useRestaurantRowActions } from "@/ui/useRestaurantRowActions";
+import { Skeleton } from "@/ui/Skeleton";
 
 const REASONS = Object.keys(UNORGANIZED_LABELS) as UnorganizedReason[];
 
@@ -24,6 +25,7 @@ const REASONS = Object.keys(UNORGANIZED_LABELS) as UnorganizedReason[];
 export default function UnorganizedScreen() {
   const [filter, setFilter] = useState<UnorganizedReason | null>(null);
   const viewMode = usePreferences()?.viewMode;
+  const listFields = useListFields();
   const actions = useRestaurantRowActions();
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ["restaurants", { includeVisited: true }],
@@ -70,7 +72,7 @@ export default function UnorganizedScreen() {
         renderItem={({ item }) => (
           <RestaurantListRow
             restaurant={item.restaurant}
-            viewMode={viewMode}
+            viewMode={viewMode} fields={listFields}
             matchText={item.reasons.map((reason) => UNORGANIZED_LABELS[reason]).join("・")}
             actions={actions}
           />
@@ -78,11 +80,13 @@ export default function UnorganizedScreen() {
         ListEmptyComponent={
           isError ? (
             <LoadError onRetry={() => void refetch()} />
-          ) : isLoading ? null : (
+          ) : isLoading ? (
+            <Skeleton kind="row" />
+          ) : (
             <Text style={styles.empty}>
               {filter
                 ? `「${UNORGANIZED_LABELS[filter]}」のお店はありません。`
-                : "未整理のお店はありません。"}
+                : "未整理のお店はありません。このまま決めるのに使えます。"}
             </Text>
           )
         }

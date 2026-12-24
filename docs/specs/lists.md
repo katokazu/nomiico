@@ -1,5 +1,7 @@
 # リスト分け（文脈の切り替え）
 
+> 後続で足した動き: 条件で店が決まるスマートリスト（PLUS01、固定リストの Pro 区分は変えない）は [後続仕様](follow-up/pins-and-personalization.md) を優先する。状況は [進捗表](follow-up/implementation-progress.md)。
+
 > 次期の [ピン留め一覧](pinned-restaurants.md) は保存タブで現在のリスト内を絞り込む。ピン留めを切り替えても、所属リストやアクティブなリストは変えない。
 
 ## 目的

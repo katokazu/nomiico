@@ -1,10 +1,9 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
-import { useMemo, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import {
   Alert,
-  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -13,6 +12,7 @@ import {
   View,
 } from "react-native";
 
+import { Modal } from "@/ui/AppModal";
 import { colors, themedStyles } from "@/ui/theme";
 
 import { localSqliteRepository } from "@/data/sqlite";
@@ -20,16 +20,17 @@ import {
   describeCandidateFilter,
   isEmptyCandidateFilter,
   normalizeCandidateFilter,
-  RECENT_VISIT_DAY_OPTIONS,
 } from "@/domain/candidateFilterCriteria";
+import { suggestRelaxations } from "@/domain/criteriaParts";
 import type { CandidateFilter, CandidateQueryOptions, SavedSearch } from "@/domain/models";
-import { BUDGET_FILTER_OPTIONS } from "@/domain/priceRange";
+import { toSearchCriteria } from "@/domain/shortcuts";
+import { useConditionRequestStore } from "@/state/conditionRequestStore";
+import { useCriteriaLookups } from "@/state/useCriteriaLookups";
 import { Button } from "@/ui/Button";
+import { CriteriaFields } from "@/ui/CriteriaFields";
 import { ActiveListEmptyNotice } from "@/ui/ListSwitcher";
 import { LoadError } from "@/ui/LoadError";
-import { RatingRangeFields } from "@/ui/RatingRangeFields";
-import { TagChip } from "@/ui/TagChip";
-import { UnknownBudgetSwitch } from "@/ui/UnknownBudgetSwitch";
+import { RelaxSuggestions } from "@/ui/RelaxSuggestions";
 
 /**
  * 決定モード共通の条件選択フォーム (docs/specs/decide-flow.md #共通-候補抽出)。
@@ -39,92 +40,6 @@ import { UnknownBudgetSwitch } from "@/ui/UnknownBudgetSwitch";
  * 訪問済みは既定で含み、「訪問済みを除く」または「訪問済みのみ」で絞れる。候補ゼロ時は各条件を1つ外した
  * 場合の件数を計算して緩和を提案し、保存導線へフォールバックする (#edge-cases)。
  */
-
-const SCENE_TAG_ORDER = ["商談", "デート", "友人", "家族", "記念日", "宴会", "一人で"];
-
-/** 候補ゼロ時に1つずつ外して件数を提案するフィルタ条件 (docs/specs/decide-flow.md #edge-cases)。 */
-type RelaxKey =
-  | "areaIds"
-  | "genreIds"
-  | "budgetMax"
-  | "tagIds"
-  | "hallOfFame"
-  | "favoriteOnly"
-  | "excludeVisited"
-  | "visitedOnly"
-  | "recentVisitDays"
-  | "desireRange"
-  | "ratingRange";
-
-/** 緩和候補ごとの表示名と、その条件だけを外したフィルタの作り方。 */
-const RELAX_RULES: Record<
-  RelaxKey,
-  { label: string; isActive: (filter: CandidateFilter) => boolean; strip: (filter: CandidateFilter) => CandidateFilter }
-> = {
-  areaIds: {
-    label: "エリア",
-    isActive: (filter) => (filter.areaIds?.length ?? 0) > 0,
-    strip: ({ areaIds: _a, ...rest }) => rest,
-  },
-  genreIds: {
-    label: "ジャンル",
-    isActive: (filter) => (filter.genreIds?.length ?? 0) > 0,
-    strip: ({ genreIds: _g, ...rest }) => rest,
-  },
-  budgetMax: {
-    label: "予算",
-    isActive: (filter) => filter.budgetMax !== undefined,
-    strip: ({ budgetMax: _budgetMax, excludeUnknownBudget: _unknown, ...rest }) => rest,
-  },
-  tagIds: {
-    label: "シーン/タグ",
-    isActive: (filter) => (filter.tagIds?.length ?? 0) > 0,
-    strip: ({ tagIds: _tagIds, ...rest }) => rest,
-  },
-  hallOfFame: {
-    label: "殿堂入り",
-    isActive: (filter) => filter.hallOfFame !== undefined,
-    strip: ({ hallOfFame: _hallOfFame, ...rest }) => rest,
-  },
-  favoriteOnly: {
-    label: "お気に入り",
-    isActive: (filter) => filter.favoriteOnly !== undefined,
-    strip: ({ favoriteOnly: _favoriteOnly, ...rest }) => rest,
-  },
-  excludeVisited: {
-    label: "訪問済みを除く",
-    isActive: (filter) => filter.excludeVisited !== undefined,
-    strip: ({ excludeVisited: _excludeVisited, ...rest }) => rest,
-  },
-  visitedOnly: {
-    label: "訪問済みのみ",
-    isActive: (filter) => filter.visitedOnly !== undefined,
-    strip: ({ visitedOnly: _visitedOnly, ...rest }) => rest,
-  },
-  recentVisitDays: {
-    label: "最近行った店を除く",
-    isActive: (filter) => filter.recentVisitDays !== undefined,
-    strip: ({ recentVisitDays: _recentVisitDays, ...rest }) => rest,
-  },
-  desireRange: {
-    label: "行きたい度",
-    isActive: (filter) =>
-      filter.desireLevelMin !== undefined || filter.desireLevelMax !== undefined,
-    strip: ({ desireLevelMin: _min, desireLevelMax: _max, ...rest }) => rest,
-  },
-  ratingRange: {
-    label: "個人的評価",
-    isActive: (filter) =>
-      filter.personalRatingMin !== undefined || filter.personalRatingMax !== undefined,
-    strip: ({ personalRatingMin: _min, personalRatingMax: _max, ...rest }) => rest,
-  },
-};
-
-interface RelaxSuggestion {
-  label: string;
-  count: number;
-  nextFilter: CandidateFilter;
-}
 
 interface CandidateFilterFormProps {
   filter: CandidateFilter;
@@ -155,30 +70,21 @@ export function CandidateFilterForm({
   const queryClient = useQueryClient();
   const [favoriteNameInput, setFavoriteNameInput] = useState<string | null>(null);
 
-  // エリア/ジャンルはマスタから複数選択で絞る。
-  const { data: genreMaster } = useQuery({
-    queryKey: ["genres"],
-    queryFn: () => localSqliteRepository.genres.listGenres(),
-  });
-  const { data: areaMaster } = useQuery({
-    queryKey: ["areas"],
-    queryFn: () => localSqliteRepository.areas.listAreas(),
-  });
+  const lookups = useCriteriaLookups();
 
   const {
     data: candidateCount,
     isLoading,
     isError,
+    isPlaceholderData,
     refetch,
   } = useQuery({
+    // 条件を続けて変えても、件数が消えたり0件の案内が点滅したりしない (PERF05)。
+    placeholderData: keepPreviousData,
     queryKey: ["restaurants", "candidates", filter, "count", scope],
     queryFn: () => localSqliteRepository.restaurants.countCandidates(filter, scope),
   });
 
-  const { data: tags } = useQuery({
-    queryKey: ["tags"],
-    queryFn: () => localSqliteRepository.tags.listTags(),
-  });
   const { data: history } = useQuery({
     queryKey: ["savedSearches", "decision", "history"],
     queryFn: () => localSqliteRepository.savedSearches.listDecisionHistory(),
@@ -207,21 +113,6 @@ export function CandidateFilterForm({
     onSuccess: () =>
       queryClient.invalidateQueries({ queryKey: ["savedSearches", "decision", "favorites"] }),
   });
-
-  const sceneTags = useMemo(
-    () =>
-      (tags ?? [])
-        .filter((tag) => tag.category === "situation")
-        .sort((a, b) => sceneOrder(a.name) - sceneOrder(b.name)),
-    [tags],
-  );
-  const generalTags = useMemo(
-    () =>
-      (tags ?? [])
-        .filter((tag) => tag.category !== "situation")
-        .sort((a, b) => a.name.localeCompare(b.name, "ja")),
-    [tags],
-  );
 
   const recordHistory = (target: CandidateFilter) => {
     if (!isEmptyCandidateFilter(target)) {
@@ -254,23 +145,10 @@ export function CandidateFilterForm({
   const { data: relaxSuggestions } = useQuery({
     queryKey: ["restaurants", "candidates", filter, "relax", scope],
     enabled: candidateCount === 0,
-    queryFn: async () => {
-      const suggestions: RelaxSuggestion[] = [];
-      for (const rule of Object.values(RELAX_RULES)) {
-        if (!rule.isActive(filter)) {
-          continue;
-        }
-        const nextFilter = rule.strip(filter);
-        const count = await localSqliteRepository.restaurants.countCandidates(
-          nextFilter,
-          scope,
-        );
-        if (count > 0) {
-          suggestions.push({ label: `${rule.label}条件を外す`, count, nextFilter });
-        }
-      }
-      return suggestions;
-    },
+    queryFn: () =>
+      suggestRelaxations(filter, (next) =>
+        localSqliteRepository.restaurants.countCandidates(next, scope),
+      ),
   });
 
   return (
@@ -292,11 +170,7 @@ export function CandidateFilterForm({
             items={favorites!}
             buildLabel={(item) =>
               item.name ??
-              describeCandidateFilter(item.criteria, {
-                tags: tags ?? [],
-                genres: genreMaster ?? [],
-                areas: areaMaster ?? [],
-              })
+              describeCandidateFilter(item.criteria, lookups)
             }
             icon="star"
             iconColor={colors.star}
@@ -310,11 +184,7 @@ export function CandidateFilterForm({
             label="条件履歴"
             items={history!}
             buildLabel={(item) =>
-              describeCandidateFilter(item.criteria, {
-                tags: tags ?? [],
-                genres: genreMaster ?? [],
-                areas: areaMaster ?? [],
-              })
+              describeCandidateFilter(item.criteria, lookups)
             }
             icon="time-outline"
             iconColor={colors.sub}
@@ -322,169 +192,7 @@ export function CandidateFilterForm({
           />
         )}
 
-      {(areaMaster?.length ?? 0) > 0 && (
-        <FilterSection label="エリア">
-          {areaMaster!.map((area) => (
-            <TagChip
-              key={area.id}
-              tag={area}
-              selected={(filter.areaIds ?? []).includes(area.id)}
-              onPress={() => {
-                const current = filter.areaIds ?? [];
-                const next = current.includes(area.id)
-                  ? current.filter((id) => id !== area.id)
-                  : [...current, area.id];
-                onChangeFilter({ ...filter, areaIds: next.length > 0 ? next : undefined });
-              }}
-            />
-          ))}
-        </FilterSection>
-      )}
-
-      {(genreMaster?.length ?? 0) > 0 && (
-        <FilterSection label="ジャンル">
-          {genreMaster!.map((genre) => (
-            <TagChip
-              key={genre.id}
-              tag={genre}
-              selected={(filter.genreIds ?? []).includes(genre.id)}
-              onPress={() => {
-                const current = filter.genreIds ?? [];
-                const next = current.includes(genre.id)
-                  ? current.filter((id) => id !== genre.id)
-                  : [...current, genre.id];
-                onChangeFilter({ ...filter, genreIds: next.length > 0 ? next : undefined });
-              }}
-            />
-          ))}
-        </FilterSection>
-      )}
-
-      {sceneTags.length > 0 && (
-        <FilterSection label="シーン">
-          {sceneTags.map((tag) => (
-            <TagChip
-              key={tag.id}
-              tag={tag}
-              selected={(filter.tagIds ?? []).includes(tag.id)}
-              onPress={() => {
-                const current = filter.tagIds ?? [];
-                const next = current.includes(tag.id)
-                  ? current.filter((id) => id !== tag.id)
-                  : [...current, tag.id];
-                onChangeFilter({ ...filter, tagIds: next.length > 0 ? next : undefined });
-              }}
-            />
-          ))}
-        </FilterSection>
-      )}
-
-      {generalTags.length > 0 && (
-        <FilterSection label="タグ">
-          {generalTags.map((tag) => (
-            <TagChip
-              key={tag.id}
-              tag={tag}
-              selected={(filter.tagIds ?? []).includes(tag.id)}
-              onPress={() => {
-                const current = filter.tagIds ?? [];
-                const next = current.includes(tag.id)
-                  ? current.filter((id) => id !== tag.id)
-                  : [...current, tag.id];
-                onChangeFilter({ ...filter, tagIds: next.length > 0 ? next : undefined });
-              }}
-            />
-          ))}
-        </FilterSection>
-      )}
-
-      <FilterSection label="予算">
-        {BUDGET_FILTER_OPTIONS.map((option) => (
-          <Chip
-            key={option.max}
-            label={option.label}
-            selected={filter.budgetMax === option.max}
-            onPress={() =>
-              onChangeFilter({
-                ...filter,
-                budgetMax: filter.budgetMax === option.max ? undefined : option.max,
-              })
-            }
-          />
-        ))}
-        {filter.budgetMax !== undefined && (
-          <UnknownBudgetSwitch
-            excluded={!!filter.excludeUnknownBudget}
-            onChange={(excludeUnknownBudget) => onChangeFilter({ ...filter, excludeUnknownBudget })}
-          />
-        )}
-      </FilterSection>
-
-      <FilterSection label="評価で絞る">
-        <RatingRangeFields
-          value={filter}
-          onChange={(patch) => onChangeFilter({ ...filter, ...patch })}
-        />
-      </FilterSection>
-
-      <FilterSection label="その他">
-        <Chip
-          label="訪問済みを除く"
-          selected={!!filter.excludeVisited}
-          onPress={() =>
-            onChangeFilter({
-              ...filter,
-              excludeVisited: filter.excludeVisited ? undefined : true,
-              visitedOnly: undefined,
-              recentVisitDays: undefined,
-            })
-          }
-        />
-        <Chip
-          label="訪問済みのみ"
-          selected={!!filter.visitedOnly}
-          onPress={() =>
-            onChangeFilter({
-              ...filter,
-              visitedOnly: filter.visitedOnly ? undefined : true,
-              excludeVisited: undefined,
-            })
-          }
-        />
-        <Chip
-          label="殿堂入りのみ"
-          selected={!!filter.hallOfFame}
-          onPress={() =>
-            onChangeFilter({ ...filter, hallOfFame: filter.hallOfFame ? undefined : true })
-          }
-        />
-        <Chip
-          label="お気に入りのみ"
-          selected={!!filter.favoriteOnly}
-          onPress={() =>
-            onChangeFilter({ ...filter, favoriteOnly: filter.favoriteOnly ? undefined : true })
-          }
-        />
-      </FilterSection>
-
-      {/* 「訪問済みを除く」を選んでいるときは、すでに含まれるので出さない。 */}
-      {!filter.excludeVisited && (
-        <FilterSection label="最近行った店を除く">
-          {RECENT_VISIT_DAY_OPTIONS.map((days) => (
-            <Chip
-              key={days}
-              label={`${days}日以内`}
-              selected={filter.recentVisitDays === days}
-              onPress={() =>
-                onChangeFilter({
-                  ...filter,
-                  recentVisitDays: filter.recentVisitDays === days ? undefined : days,
-                })
-              }
-            />
-          ))}
-        </FilterSection>
-      )}
+      <CriteriaFields mode="decision" value={filter} onChange={onChangeFilter} />
 
       {isError && <LoadError onRetry={() => void refetch()} />}
 
@@ -493,17 +201,11 @@ export function CandidateFilterForm({
           <Text style={styles.emptyTitle}>この条件に合う候補がありません</Text>
           {/* いま選んでいるリストのせいで足りないときは、「すべて」から探す道を出す(docs/specs/lists.md)。 */}
           {!scope?.restaurantIds && <ActiveListEmptyNotice buttonLabel="「すべて」から探す" />}
-          {(relaxSuggestions ?? []).map((suggestion) => (
-            <Pressable
-              key={suggestion.label}
-              style={styles.relaxRow}
-              onPress={() => onChangeFilter(suggestion.nextFilter)}
-            >
-              <Text style={styles.relaxText}>
-                {suggestion.label}と{suggestion.count}店
-              </Text>
-            </Pressable>
-          ))}
+          <RelaxSuggestions
+            suggestions={relaxSuggestions ?? []}
+            current={filter}
+            onChange={onChangeFilter}
+          />
           {relaxSuggestions?.length === 0 && !scope?.restaurantIds && (
             <>
               <Text style={styles.emptyBody}>保存済みの候補がまだ足りないようです。</Text>
@@ -519,6 +221,20 @@ export function CandidateFilterForm({
           <Text style={styles.saveFavoriteLabel}>この条件をお気に入りに保存</Text>
         </Pressable>
       )}
+      {!isEmptyCandidateFilter(filter) && !scope?.restaurantIds && (
+        <Pressable
+          style={styles.saveFavoriteLink}
+          onPress={() => {
+            useConditionRequestStore.setState({
+              shortcut: { criteria: toSearchCriteria(filter), target: "gacha" },
+            });
+            router.push("/shortcut-form");
+          }}
+        >
+          <Ionicons name="flash-outline" size={14} color={colors.goldDeep} />
+          <Text style={styles.saveFavoriteLabel}>この条件をホームのショートカットにする</Text>
+        </Pressable>
+      )}
 
       {aboveSubmit}
 
@@ -529,7 +245,7 @@ export function CandidateFilterForm({
         <Button
           label={submitLabel}
           onPress={handleSubmit}
-          disabled={!candidateCount || submitting}
+          disabled={!candidateCount || isPlaceholderData || submitting}
         />
       </View>
       </ScrollView>
@@ -544,11 +260,7 @@ export function CandidateFilterForm({
           <View style={styles.favoriteCard}>
             <Text style={styles.favoriteTitle}>お気に入り条件として保存</Text>
             <Text style={styles.favoriteCriteria}>
-              {describeCandidateFilter(filter, {
-                tags: tags ?? [],
-                genres: genreMaster ?? [],
-                areas: areaMaster ?? [],
-              })}
+              {describeCandidateFilter(filter, lookups)}
             </Text>
             <TextInput
               style={styles.favoriteInput}
@@ -636,36 +348,6 @@ function SavedFilterStrip({
   );
 }
 
-function FilterSection({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <View style={styles.section}>
-      <Text style={styles.sectionLabel}>{label}</Text>
-      <View style={styles.chips}>{children}</View>
-    </View>
-  );
-}
-
-function Chip({
-  label,
-  selected,
-  onPress,
-}: {
-  label: string;
-  selected: boolean;
-  onPress: () => void;
-}) {
-  return (
-    <Pressable onPress={onPress} style={[styles.chip, selected && styles.chipSelected]}>
-      <Text style={[styles.chipLabel, selected && styles.chipLabelSelected]}>{label}</Text>
-    </Pressable>
-  );
-}
-
-function sceneOrder(name: string): number {
-  const index = SCENE_TAG_ORDER.indexOf(name);
-  return index === -1 ? SCENE_TAG_ORDER.length : index;
-}
-
 const styles = themedStyles((c) =>
   StyleSheet.create({
     screen: { flex: 1 },
@@ -704,30 +386,9 @@ const styles = themedStyles((c) =>
       alignSelf: "flex-start",
     },
     saveFavoriteLabel: { fontSize: 13, fontWeight: "600", color: c.goldDeep },
-    section: { gap: 8 },
-    sectionLabel: { fontSize: 13, fontWeight: "700", color: c.body },
-    chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-    chip: {
-      paddingVertical: 8,
-      paddingHorizontal: 14,
-      borderRadius: 999,
-      borderWidth: 1,
-      borderColor: c.border,
-      backgroundColor: c.surface,
-    },
-    chipSelected: { borderColor: c.primary, backgroundColor: c.primarySoft },
-    chipLabel: { fontSize: 13, fontWeight: "600", color: c.body },
-    chipLabelSelected: { color: c.primaryDark },
     empty: { backgroundColor: c.surfaceAlt, borderRadius: 16, padding: 16, gap: 10 },
     emptyTitle: { fontSize: 15, fontWeight: "700", color: c.ink },
     emptyBody: { fontSize: 13, color: c.body },
-    relaxRow: {
-      backgroundColor: c.surface,
-      borderRadius: 10,
-      paddingVertical: 10,
-      paddingHorizontal: 14,
-    },
-    relaxText: { fontSize: 14, fontWeight: "700", color: c.primaryDark },
     footer: { gap: 8, marginTop: 8 },
     count: { fontSize: 13, fontWeight: "700", color: c.body, textAlign: "center" },
     favoriteBackdrop: {

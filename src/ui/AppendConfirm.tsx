@@ -37,8 +37,7 @@ export function AppendConfirm({
   const [replaceImage, setReplaceImage] = useState<boolean | null>(
     plan.image === "conflict" ? null : false,
   );
-  const unusedImage = plan.image === "conflict" && replaceImage === false;
-  const unsent = [...plan.unsent, ...(unusedImage ? ["新しい写真"] : [])];
+  const unsent = plan.unsent;
   const labelNames = [
     ...labels.genres.filter((label) => plan.genreIds.includes(label.id)),
     ...labels.areas.filter((label) => plan.areaIds.includes(label.id)),
@@ -107,12 +106,14 @@ export function AppendConfirm({
         ))}
         {!!plan.addedMemo && <Row label="メモの末尾に追加" value={plan.addedMemo} />}
         {!!plan.address && <Row label="住所" value={plan.address} />}
+        {!!plan.nickname && <Row label="愛称" value={plan.nickname} />}
+        {!!plan.emoji && <Row label="絵文字" value={plan.emoji} />}
         {!!plan.phone && <Row label="電話番号" value={plan.phone} />}
         {labelNames.length > 0 && <Row label="ジャンル・エリア・タグ" value={labelNames.join("、")} />}
         {plan.image === "add" && (
           <View style={styles.row}>
-            <Text style={styles.label}>写真</Text>
-            <ViewableImage uri={plan.imageUri} style={styles.image} />
+            <Text style={styles.label}>写真 {plan.newPhotos.length}枚</Text>
+            <ViewableImage uri={plan.newPhotos[0]?.uri} style={styles.image} />
           </View>
         )}
         {isEmptyAppend(plan) && (
@@ -122,7 +123,10 @@ export function AppendConfirm({
 
       {plan.image === "conflict" && (
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>どちらの写真を使いますか？</Text>
+          <Text style={styles.cardTitle}>どちらを表紙にしますか？</Text>
+          <Text style={styles.sub}>
+            新しい写真 {plan.newPhotos.length}枚を追加します。いまの写真も残ります。
+          </Text>
           <View style={styles.images}>
             <ImageChoice
               label="いまの写真"
@@ -132,7 +136,7 @@ export function AppendConfirm({
             />
             <ImageChoice
               label="新しい写真"
-              uri={plan.imageUri}
+              uri={plan.newPhotos[0]?.uri}
               selected={replaceImage === true}
               onPress={() => setReplaceImage(true)}
             />

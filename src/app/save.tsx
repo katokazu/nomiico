@@ -1,4 +1,4 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
 import { useShareIntentContext, type ShareIntent } from "expo-share-intent";
 import { useEffect, useRef, useState } from "react";
@@ -179,11 +179,16 @@ function SavedRestaurant({
   onClose: () => void;
 }) {
   const queryClient = useQueryClient();
-  const { activeList, isPro } = useListContext();
+  const { activeList, autoAddList, isPro } = useListContext();
   const [restaurant, setRestaurant] = useState(initial);
   // 今回の保存で入れたリスト。ここだけを付け替え、ほかの所属には触らない。
   const [savedList, setSavedList] = useState<{ id: string; name: string } | null>(list);
   const [picking, setPicking] = useState(false);
+  const { data: inActiveList } = useQuery({
+    queryKey: ["restaurants", restaurant.id, "inActiveList", activeList?.id, restaurant.updatedAt],
+    queryFn: () => localSqliteRepository.restaurants.isInActiveList(restaurant.id),
+    enabled: !!activeList?.smart,
+  });
 
   const updateMutation = useSingleMutation<Restaurant, Partial<Restaurant>>({
     mutationFn: (patch) => localSqliteRepository.restaurants.update(restaurant.id, patch),
@@ -268,13 +273,13 @@ function SavedRestaurant({
       );
       return;
     }
-    const movable = activeList && activeList.id !== savedList?.id;
+    const movable = autoAddList && autoAddList.id !== savedList?.id;
     Alert.alert("保存先のリスト", savedList ? `いまは「${savedList.name}」です。` : undefined, [
       ...(movable
         ? [
             {
-              text: `今のリスト（${activeList.name}）に移動`,
-              onPress: () => listMutation.mutate(activeList.id),
+              text: `今のリスト（${autoAddList.name}）に移動`,
+              onPress: () => listMutation.mutate(autoAddList.id),
             },
           ]
         : []),
@@ -300,6 +305,11 @@ function SavedRestaurant({
           </Text>
           <TextButton label="変更" onPress={changeList} disabled={busy} />
         </View>
+      )}
+      {activeList?.smart && inActiveList === false && (
+        <Text style={styles.listText}>
+          いま表示中の「{activeList.name}」の条件には合わないため、一覧には出ません
+        </Text>
       )}
       <ImageChoices
         images={images}

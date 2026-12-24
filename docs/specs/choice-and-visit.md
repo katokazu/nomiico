@@ -1,5 +1,7 @@
 # 店選びのやり直し・訪問記録・共通操作
 
+> 後続で足した動き: 抽選の件数と選び方・決定の取り消しは [後続仕様](follow-up/decision.md) を優先する。状況は [進捗表](follow-up/implementation-progress.md)。
+
 **実装済み（実機確認の状況は [進捗表](implementation-progress.md)）／原則無料**。[機能計画](feature-plan.md) ／ [決定フロー](decide-flow.md) ／ [ホームと記録](home-and-decision-ux.md)
 
 ## 目的

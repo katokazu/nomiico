@@ -18,7 +18,10 @@ export function refreshVisitQueries(queryClient: QueryClient): void {
     queryKey: ["visits"],
     predicate: (query) => query.queryKey[1] !== "timeline",
   });
-  // 振り返りと年間振り返りも訪問から集計している。
+  // スマートリストは訪問で中身が変わる。
+  void queryClient.invalidateQueries({ queryKey: ["lists"] });
+  // 決定履歴は「行った記録」の有無を出す。振り返りと年間振り返りも訪問から集計している。
+  void queryClient.invalidateQueries({ queryKey: ["decisionHistory"] });
   void queryClient.invalidateQueries({ queryKey: ["stats"] });
   void queryClient.invalidateQueries({ queryKey: ["annualReview"] });
 }

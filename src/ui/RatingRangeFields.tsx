@@ -114,7 +114,6 @@ function RatingBoundPicker({
       <Text style={styles.ratingBoundLabel}>{label}</Text>
       <Pressable
         onPress={() => onPick(0)}
-        hitSlop={4}
         accessibilityRole="button"
         accessibilityLabel={`${metric.label}${label}を0にする`}
         style={[styles.ratingZeroButton, selected === 0 && styles.ratingZeroButtonSelected]}
@@ -130,7 +129,6 @@ function RatingBoundPicker({
           <Pressable
             key={step}
             onPress={() => onPick(step)}
-            hitSlop={4}
             accessibilityRole="button"
             accessibilityLabel={`${metric.label}${label}を${step}にする`}
             style={styles.ratingIconButton}
@@ -156,13 +154,13 @@ const styles = themedStyles((c) =>
     ratingLabel: { fontSize: 13, fontWeight: "700", color: c.body },
     ratingSummary: { fontSize: 13, fontWeight: "700", color: c.primaryDark },
     ratingBoundRow: { flexDirection: "row", alignItems: "center", gap: 6 },
-    ratingBoundLabel: { width: 32, fontSize: 12, fontWeight: "600", color: c.sub },
+    ratingBoundLabel: { minWidth: 32, fontSize: 12, fontWeight: "600", color: c.sub },
     ratingZeroButton: {
-      width: 30,
-      height: 30,
+      width: 40,
+      height: 44,
       alignItems: "center",
       justifyContent: "center",
-      borderRadius: 15,
+      borderRadius: 12,
       borderWidth: 1,
       borderColor: c.border,
       backgroundColor: c.surface,
@@ -171,10 +169,11 @@ const styles = themedStyles((c) =>
       borderColor: c.primaryBorder,
       backgroundColor: c.primarySoft,
     },
-    ratingMeter: { flexDirection: "row", alignItems: "center", gap: 2 },
+    ratingMeter: { flex: 1, flexDirection: "row", alignItems: "center" },
     ratingIconButton: {
-      width: 28,
-      height: 30,
+      flex: 1,
+      maxWidth: 48,
+      height: 48,
       alignItems: "center",
       justifyContent: "center",
     },

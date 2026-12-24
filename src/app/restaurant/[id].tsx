@@ -18,17 +18,24 @@ import { colors, themedStyles } from "@/ui/theme";
 import { localSqliteRepository } from "@/data/sqlite";
 import type { BusinessStatus, Restaurant } from "@/domain/models";
 import { dialablePhone } from "@/domain/phone";
+import { visitCountLabel } from "@/domain/restaurantDisplay";
+import { urlTitle } from "@/domain/urlLabels";
 import { priceRangeLabel } from "@/domain/priceRange";
-import { refreshVisitQueries } from "@/state/visitQueries";
 import { refreshRestaurantQueries } from "@/state/restaurantQueries";
+import { completeDecision, refreshDecisionQueries } from "@/state/decisionQueries";
+import { usePinSheetStore } from "@/state/pins";
 import { useSingleMutation } from "@/state/useSingleMutation";
 import { Button } from "@/ui/Button";
 import { BUSINESS_STATUS_LABELS, BusinessStatusLabel } from "@/ui/BusinessStatusLabel";
 import { formatDate, sinceLastVisitLabel } from "@/ui/dateLabels";
 import { HeaderMenuButton } from "@/ui/HeaderMenuButton";
-import { ViewableImage } from "@/ui/ImageViewer";
+import { MemoText } from "@/ui/MemoText";
+import { Skeleton } from "@/ui/Skeleton";
 import { LoadError } from "@/ui/LoadError";
 import { copyText, openDialer, openLink, openRestaurantMap } from "@/ui/openLink";
+import { PinBadges } from "@/ui/PinBadges";
+import { RestaurantPhotos } from "@/ui/RestaurantPhotos";
+import { PinButton } from "@/ui/RestaurantListRow";
 import { RestaurantShareSheet } from "@/ui/RestaurantShareSheet";
 import { describeLink } from "@/ui/serviceLinks";
 import { showArchivedToast } from "@/ui/archiveToast";
@@ -40,6 +47,7 @@ import { ListMembershipChips } from "@/ui/ListMembershipChips";
 import { TagChip } from "@/ui/TagChip";
 import { showToast } from "@/ui/Toast";
 import { useListContext } from "@/ui/useListContext";
+import { useTrash } from "@/ui/useTrash";
 import { VisitCard } from "@/ui/VisitCard";
 
 /**
@@ -61,8 +69,8 @@ export default function RestaurantDetailScreen() {
   // 店舗メモの編集中の文。null なら表示だけ。
   const [memoDraft, setMemoDraft] = useState<string | null>(null);
   const [brokenImageUri, setBrokenImageUri] = useState<string>();
-  const { onTogglePin } = useRestaurantRowActions();
-  const { lists, isPro } = useListContext();
+  const rowActions = useRestaurantRowActions();
+  const { fixedLists: lists, isPro } = useListContext();
 
   const { data: restaurant, isLoading, isError, refetch } = useQuery({
     queryKey: ["restaurants", id],
@@ -103,6 +111,7 @@ export default function RestaurantDetailScreen() {
       >,
     ) => localSqliteRepository.restaurants.update(id, patch),
     onMutate: (patch) => {
+      void queryClient.cancelQueries({ queryKey: ["restaurants"] });
       queryClient.setQueryData<Restaurant | null>(["restaurants", id], (current) =>
         current ? { ...current, ...patch } : current,
       );
@@ -115,9 +124,11 @@ export default function RestaurantDetailScreen() {
       queryClient.invalidateQueries({ queryKey: ["viewHistory"] });
       queryClient.invalidateQueries({ queryKey: ["stats"] });
     },
-    onError: () => {
+    onError: (_error, patch) => {
       queryClient.invalidateQueries({ queryKey: ["restaurants", id] });
-      Alert.alert("変更に失敗しました", "しばらくしてからもう一度お試しください。");
+      showToast("変更を保存できませんでした", [
+        { label: "再試行", onPress: () => updateMutation.mutate(patch) },
+      ]);
     },
   });
 
@@ -126,6 +137,7 @@ export default function RestaurantDetailScreen() {
     mutationFn: (listIds: string[]) =>
       localSqliteRepository.lists.setRestaurantLists(id, listIds),
     onMutate: (listIds) => {
+      void queryClient.cancelQueries({ queryKey: ["restaurants"] });
       queryClient.setQueryData<Restaurant | null>(["restaurants", id], (current) =>
         current
           ? { ...current, lists: lists.filter((list) => listIds.includes(list.id)) }
@@ -175,20 +187,7 @@ export default function RestaurantDetailScreen() {
     },
   });
 
-  const deleteMutation = useSingleMutation({
-    lockAfterSuccess: true,
-    mutationFn: () => localSqliteRepository.restaurants.delete(id),
-    onSuccess: () => {
-      refreshRestaurantQueries(queryClient);
-      // 店舗削除は訪問記録もカスケードで消えるため、記録タブのページングを取り直す。
-      refreshVisitQueries(queryClient);
-      queryClient.invalidateQueries({ queryKey: ["pendingRecordPrompt"] });
-      router.back();
-    },
-    onError: () => {
-      Alert.alert("削除に失敗しました", "しばらくしてからもう一度お試しください。");
-    },
-  });
+  const trash = useTrash();
 
   const decideMutation = useSingleMutation<string, Restaurant>({
     mutationFn: async (current) => {
@@ -196,13 +195,13 @@ export default function RestaurantDetailScreen() {
       const session = await localSqliteRepository.decisions.startSession(
         "gacha",
         {},
-        { restaurantIds: [current.id] },
+        { restaurantIds: [current.id], origin: "detail" },
       );
-      await localSqliteRepository.decisions.complete(session.id, current.id);
-      return session.id;
+      return completeDecision(session.id, current.id);
     },
     onSuccess: (sessionId, current) => {
       invalidate();
+      refreshDecisionQueries(queryClient);
       router.push({
         pathname: "/decide/result",
         params: { sessionId, restaurantId: current.id },
@@ -214,7 +213,7 @@ export default function RestaurantDetailScreen() {
   });
 
   if (isLoading) {
-    return <View style={styles.container} />;
+    return <Skeleton kind="detail" />;
   }
 
   if (isError && !restaurant) {
@@ -224,20 +223,25 @@ export default function RestaurantDetailScreen() {
   if (!restaurant) {
     return (
       <View style={styles.empty}>
-        <Text style={styles.emptyText}>お店が見つかりませんでした。</Text>
+        <Text style={styles.emptyText}>
+          お店が見つかりませんでした。削除したお店は、ゴミ箱から戻せることがあります。
+        </Text>
+        <Button
+          label="ゴミ箱を見る"
+          variant="secondary"
+          onPress={() => router.push("/trash" as never)}
+        />
       </View>
     );
   }
 
   const confirmDelete = () =>
-    Alert.alert(
-      "お店を削除",
-      `「${restaurant.name}」を削除しますか？\n訪問記録も一緒に削除され、元に戻せません。`,
-      [
-        { text: "キャンセル", style: "cancel" },
-        { text: "削除", style: "destructive", onPress: () => deleteMutation.mutate() },
-      ],
-    );
+    void trash.confirm({
+      kind: "restaurants",
+      ids: [id],
+      name: restaurant.name,
+      onDone: () => router.back(),
+    }    );
 
   const openEdit = () =>
     router.push({ pathname: "/restaurant-form", params: { id: restaurant.id } });
@@ -288,12 +292,7 @@ export default function RestaurantDetailScreen() {
         options={{
           headerRight: () => (
             <View style={styles.headerActions}>
-              <HeaderIcon
-                icon={restaurant.pinnedAt ? "pin" : "pin-outline"}
-                color={restaurant.pinnedAt ? colors.primary : colors.body}
-                label={restaurant.pinnedAt ? "ピン留めを外す" : "ピン留めする"}
-                onPress={() => onTogglePin(restaurant)}
-              />
+              <PinButton restaurant={restaurant} actions={rowActions} />
               <HeaderIcon
                 icon="share-social-outline"
                 color={colors.body}
@@ -303,6 +302,25 @@ export default function RestaurantDetailScreen() {
               <HeaderMenuButton
                 items={[
                   { icon: "create-outline", label: "お店の情報を編集", onPress: openEdit },
+                  {
+                    icon: "pin-outline",
+                    label: "ピンを選ぶ",
+                    onPress: () => usePinSheetStore.getState().open(restaurant.id),
+                  },
+                  {
+                    icon: "copy-outline",
+                    label: "店名をコピー",
+                    onPress: () => void copyText("店名", restaurant.name),
+                  },
+                  ...(restaurant.address
+                    ? [
+                        {
+                          icon: "copy-outline" as const,
+                          label: "住所をコピー",
+                          onPress: () => void copyText("住所", restaurant.address!),
+                        },
+                      ]
+                    : []),
                   {
                     icon: "storefront-outline",
                     label: statusLabel ? `${statusLabel}を解除` : "閉業・休業にする",
@@ -336,10 +354,8 @@ export default function RestaurantDetailScreen() {
 
       <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
         {/* 登録画像(共有元サムネイル or 撮影/ギャラリーの写真)。 */}
-        <ViewableImage
-          uri={restaurant.thumbnailUrl}
-          style={styles.image}
-          iconSize={48}
+        <RestaurantPhotos
+          restaurant={restaurant}
           onError={() => setBrokenImageUri(restaurant.thumbnailUrl)}
         />
         {!!restaurant.thumbnailUrl && brokenImageUri === restaurant.thumbnailUrl && (
@@ -358,9 +374,14 @@ export default function RestaurantDetailScreen() {
             accessibilityRole="button"
             accessibilityHint="地図を開きます。長押しで店名をコピーします"
           >
-            <Text style={styles.title}>{restaurant.name}</Text>
+            <Text style={styles.title}>
+              {restaurant.emoji ? `${restaurant.emoji} ` : ""}
+              {restaurant.name}
+            </Text>
             <Ionicons name="map-outline" size={20} color={colors.primaryDark} style={styles.titleMapIcon} />
           </Pressable>
+          {!!restaurant.nickname && <Text style={styles.meta}>愛称: {restaurant.nickname}</Text>}
+          <PinBadges restaurant={restaurant} />
           {restaurant.businessStatus && (
             <View style={styles.statusRow}>
               <BusinessStatusLabel status={restaurant.businessStatus} />
@@ -416,7 +437,9 @@ export default function RestaurantDetailScreen() {
                 >
                   <Ionicons name={link.icon} size={16} color={colors.primaryDark} />
                   <Text style={styles.linkText} numberOfLines={1}>
-                    {[link.service, link.host].filter(Boolean).join("・")}
+                    {[urlTitle(url, restaurant.urlLabels) ?? link.service, link.host]
+                      .filter(Boolean)
+                      .join("・")}
                   </Text>
                   <Ionicons name="open-outline" size={14} color={colors.primaryDark} />
                 </Pressable>
@@ -425,6 +448,7 @@ export default function RestaurantDetailScreen() {
           <Text style={styles.dates}>
             {[
               `${formatDate(restaurant.createdAt)} に保存`,
+              visitCountLabel(restaurant.visitCount),
               sinceLastVisitLabel(restaurant.lastVisitedAt),
             ]
               .filter(Boolean)
@@ -433,7 +457,7 @@ export default function RestaurantDetailScreen() {
 
           {/* 行った後の評価・状態はその場で変えられる。それ以外の項目は編集フォームから。 */}
           <View style={styles.ratingRow}>
-            <Text style={styles.label}>行きたい度</Text>
+            <Text style={styles.label}>行きたい度 {restaurant.desireLevel}</Text>
             <StarRating
               value={restaurant.desireLevel}
               size={24}
@@ -508,7 +532,7 @@ export default function RestaurantDetailScreen() {
           ) : (
             !!restaurant.memo && (
               <View style={styles.memoBox}>
-                <Text style={styles.memoText}>{restaurant.memo}</Text>
+                <MemoText style={styles.memoText} text={restaurant.memo} />
               </View>
             )
           )}
@@ -517,7 +541,7 @@ export default function RestaurantDetailScreen() {
               <Text style={styles.label}>
                 前回の訪問メモ（{formatDate(lastVisitMemo.visitedAt)}）
               </Text>
-              <Text style={styles.memoText}>{lastVisitMemo.memo}</Text>
+              <MemoText style={styles.memoText} text={lastVisitMemo.memo!} />
             </View>
           )}
         </View>
@@ -568,7 +592,7 @@ export default function RestaurantDetailScreen() {
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>訪問履歴</Text>
           {recentVisits.length === 0 ? (
-            <Text style={styles.body}>まだ訪問記録はありません。</Text>
+            <Text style={styles.body}>まだ訪問記録はありません。下の「行った記録」から残せます。</Text>
           ) : (
             recentVisits.map((visit) => (
               <VisitCard
@@ -583,7 +607,7 @@ export default function RestaurantDetailScreen() {
           {hiddenVisitCount > 0 && (
             <Pressable
               style={styles.moreLink}
-              hitSlop={4}
+              accessibilityRole="button"
               onPress={() =>
                 router.push({
                   pathname: "/restaurant-visits" as never,
@@ -624,7 +648,7 @@ export default function RestaurantDetailScreen() {
               label="このお店を削除"
               color={colors.danger}
               onPress={confirmDelete}
-              disabled={deleteMutation.isPending}
+              disabled={trash.isPending}
               last
             />
           </View>
@@ -721,9 +745,8 @@ const styles = themedStyles((c) =>
   StyleSheet.create({
     screen: { flex: 1, backgroundColor: c.surface },
     container: { padding: 20, gap: 20, paddingBottom: 24 },
-    empty: { flex: 1, padding: 20, justifyContent: "center" },
+    empty: { flex: 1, padding: 20, justifyContent: "center", gap: 16 },
     emptyText: { fontSize: 14, color: c.sub, textAlign: "center" },
-    image: { width: "100%", height: 200, borderRadius: 16, backgroundColor: c.surfaceAlt },
     headerActions: { flexDirection: "row", alignItems: "center", gap: 18 },
     header: { gap: 8 },
     statusRow: { flexDirection: "row", alignItems: "center", gap: 8 },
@@ -765,7 +788,7 @@ const styles = themedStyles((c) =>
       alignItems: "center",
       justifyContent: "center",
       gap: 4,
-      paddingVertical: 6,
+      minHeight: 48,
     },
     moreLinkText: { fontSize: 14, fontWeight: "600", color: c.primaryDark },
     manageList: {

@@ -23,6 +23,15 @@ function sampleBundle(): BackupBundle {
         areas: [],
         lists: [],
         tags: [],
+        pins: [
+          {
+            name: "今週行く",
+            color: "red",
+            icon: "pin",
+            pinnedAt: "2026-07-01T00:00:00.000Z",
+            release: { kind: "week", expiresAt: "2026-07-08T00:00:00.000Z" },
+          },
+        ],
         desireLevel: 3,
         favorite: false,
         personalRating: 0,
@@ -34,6 +43,7 @@ function sampleBundle(): BackupBundle {
     ],
     visits: [],
     drafts: [],
+    pinTypes: [{ id: "p1", name: "今週行く", color: "red", icon: "pin" }],
     missingImages: 0,
     images: {},
   };

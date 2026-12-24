@@ -61,6 +61,8 @@ export function ToggleBadge({
       <Pressable
         onPress={handlePress}
         disabled={disabled}
+        accessibilityRole="switch"
+        accessibilityState={{ checked: active, disabled }}
         style={[
           styles.tile,
           active && {
@@ -92,8 +94,9 @@ export function ToggleBadge({
 const styles = themedStyles((c) =>
   StyleSheet.create({
     tile: {
-      width: 96,
-      height: 88,
+      minWidth: 96,
+      minHeight: 88,
+      paddingHorizontal: 6,
       alignItems: "center",
       justifyContent: "center",
       borderWidth: 1.5,

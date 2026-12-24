@@ -4,6 +4,7 @@ import type { ViewHistoryRepository } from "@/data/repository";
 import type { ViewHistoryEntry } from "@/domain/models";
 
 import type { db as Database } from "./client";
+import { liveRestaurant } from "./conditions";
 import { getOwnerId, type OwnerIdProvider } from "./ownerId";
 import { restaurants, viewHistory } from "./schema";
 import { toRestaurant, toRestaurantsWithTags } from "./mappers";
@@ -68,7 +69,7 @@ export class SqliteViewHistoryRepository implements ViewHistoryRepository {
       .select()
       .from(viewHistory)
       .innerJoin(restaurants, eq(viewHistory.restaurantId, restaurants.id))
-      .where(eq(viewHistory.ownerId, ownerId))
+      .where(and(eq(viewHistory.ownerId, ownerId), liveRestaurant(ownerId)))
       .orderBy(desc(viewHistory.viewedAt))
       .limit(VIEW_HISTORY_LIMIT);
 

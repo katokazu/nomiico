@@ -1,5 +1,7 @@
 # 探すタブ（保存済み店舗の検索）
 
+> 後続で足した動き: 条件の除外・一致方法・ピン・0件時の緩和・ショートカットは [後続仕様](follow-up/registration-and-search.md) を優先する。状況は [進捗表](follow-up/implementation-progress.md)。
+
 > [検索改善](save-and-browse.md) の B1〜B12 を実装済み。詳しい受け入れ条件はそちらを参照。
 
 関連: [ADR 0007](../adr/0007-search-tab.md) / [schema](../database/schema.md) `saved_searches` / [decide-flow](decide-flow.md)（属性フィルタの由来）。

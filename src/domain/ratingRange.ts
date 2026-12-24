@@ -19,15 +19,3 @@ export function copyRatingRanges(source: RatingRangeCriteria, target: RatingRang
     if (source[maxKey] !== undefined) target[maxKey] = source[maxKey];
   }
 }
-
-/** 表示ラベル用に「行きたい度3〜5」のような断片を追加する。 */
-export function describeRatingRanges(criteria: RatingRangeCriteria, parts: string[]): void {
-  for (const { label, minKey, maxKey } of RATING_RANGE_ENTRIES) {
-    const min = criteria[minKey];
-    const max = criteria[maxKey];
-    if (min === undefined && max === undefined) {
-      continue;
-    }
-    parts.push(`${label}${min ?? 0}〜${max ?? 5}`);
-  }
-}

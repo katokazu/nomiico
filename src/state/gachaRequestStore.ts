@@ -1,5 +1,6 @@
 import { create } from "zustand";
 
+import type { DrawSettings } from "@/domain/drawMethod";
 import type { CandidateFilter } from "@/domain/models";
 
 /**
@@ -10,11 +11,18 @@ import type { CandidateFilter } from "@/domain/models";
  * 画面には番号だけを渡す。再起動などで見つからないときは、全店に切り替えず元の画面へ案内する。
  */
 export interface GachaRequest {
-  source: "search" | "retry";
+  source: "search" | "retry" | "shortcut";
+  /** ショートカットの名前。 */
+  title?: string;
+  /** 開いたらすぐ抽選を始める。 */
+  autoStart?: boolean;
   /** この集合の外からは引かない。undefined は元の母集団がないとき。 */
   restaurantIds?: string[];
   excludeIds?: string[];
   filter?: CandidateFilter;
+  draw?: DrawSettings;
+  /** 決め直しのとき、元の決定。代わりが決まったら差し替え済みにする。 */
+  replacesSessionId?: string;
 }
 
 interface GachaRequestState {

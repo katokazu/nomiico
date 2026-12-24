@@ -67,6 +67,12 @@
       ],
       "expo-sqlite",
       "expo-status-bar",
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "アプリを開くときの本人確認に Face ID を使います。"
+        }
+      ],
       "expo-sharing",
       [
         "react-native-android-widget",

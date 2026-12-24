@@ -3,6 +3,13 @@ import { Platform } from "react-native";
 
 import type { PlannedReminder } from "@/domain/resurfacingPlan";
 import {
+  ACTION_BACKUP_LATER,
+  ACTION_BACKUP_NOW,
+  ACTION_BACKUP_STOP,
+  BACKUP_CATEGORY,
+  type BackupNotifier,
+} from "@/services/backupReminder";
+import {
   ACTION_ARCHIVE,
   ACTION_WANT,
   STILL_WANT_CATEGORY,
@@ -49,6 +56,23 @@ export async function configureNotifications(): Promise<void> {
       options: { opensAppToForeground: true, isDestructive: true },
     },
   ]);
+  await Notifications.setNotificationCategoryAsync(BACKUP_CATEGORY, [
+    {
+      identifier: ACTION_BACKUP_NOW,
+      buttonTitle: "今行う",
+      options: { opensAppToForeground: true },
+    },
+    {
+      identifier: ACTION_BACKUP_LATER,
+      buttonTitle: "後で",
+      options: { opensAppToForeground: true },
+    },
+    {
+      identifier: ACTION_BACKUP_STOP,
+      buttonTitle: "停止",
+      options: { opensAppToForeground: true },
+    },
+  ]);
 }
 
 function toState(status: Notifications.NotificationPermissionsStatus): NotificationPermissionState {
@@ -62,7 +86,7 @@ function toState(status: Notifications.NotificationPermissionsStatus): Notificat
   return status.canAskAgain ? "undetermined" : "denied";
 }
 
-export const expoNotifier: Notifier = {
+export const expoNotifier: Notifier & BackupNotifier = {
   async getPermission() {
     return toState(await Notifications.getPermissionsAsync());
   },
@@ -72,6 +96,17 @@ export const expoNotifier: Notifier = {
   },
   async cancelAllScheduled() {
     await Notifications.cancelAllScheduledNotificationsAsync();
+  },
+  async scheduleBackup(fireAt, title, body) {
+    await configureNotifications();
+    await Notifications.scheduleNotificationAsync({
+      content: { title, body, data: { kind: "backup" }, categoryIdentifier: BACKUP_CATEGORY },
+      trigger: {
+        type: Notifications.SchedulableTriggerInputTypes.DATE,
+        date: fireAt,
+        channelId: ANDROID_CHANNEL_ID,
+      },
+    });
   },
   async schedule(reminder: PlannedReminder, data: ReminderData) {
     await configureNotifications();

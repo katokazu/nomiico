@@ -18,6 +18,8 @@ export function Button({ label, onPress, variant = "primary", icon, disabled = f
     <Pressable
       onPress={onPress}
       disabled={disabled}
+      accessibilityRole="button"
+      accessibilityState={{ disabled }}
       style={({ pressed }) => [
         styles.base,
         isPrimary ? styles.primary : styles.secondary,
@@ -40,7 +42,8 @@ const styles = themedStyles((c) =>
       alignItems: "center",
       justifyContent: "center",
       gap: 8,
-      paddingVertical: 14,
+      minHeight: 48,
+      paddingVertical: 12,
       paddingHorizontal: 20,
       borderRadius: radii.md,
     },
@@ -69,6 +72,8 @@ const styles = themedStyles((c) =>
       opacity: 0.5,
     },
     label: {
+      flexShrink: 1,
+      textAlign: "center",
       color: c.onPrimary,
       fontSize: 16,
       fontWeight: "700",

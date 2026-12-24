@@ -140,7 +140,7 @@ describe("SqliteDecisionRepository", () => {
     );
   });
 
-  it("満席で決め直すと、元の決定は残して記録うながしだけを止め、残りの集計を引き継ぐ (G8)", async () => {
+  it("満席で決め直すと、元の決定は差し替え済みとして残し、残りの集計を引き継ぐ (G8)", async () => {
     const { restaurants, decisions } = await makeRepos();
     const a = await restaurants.create({ name: "A", sourceType: "manual" });
     const b = await restaurants.create({ name: "B", sourceType: "manual" });
@@ -156,11 +156,10 @@ describe("SqliteDecisionRepository", () => {
 
     const nextId = await decisions.decideAlternative(session.id, b.id);
     const previous = await decisions.getSession(session.id);
-    expect(previous).toMatchObject({ status: "completed", decidedRestaurantId: a.id });
-    expect(previous.recordPromptDismissedAt).toBeDefined();
+    expect(previous).toMatchObject({ status: "replaced", decidedRestaurantId: a.id });
 
     const next = await decisions.getSession(nextId);
-    expect(next).toMatchObject({ mode: "vote", status: "completed", decidedRestaurantId: b.id });
+    expect(next).toMatchObject({ mode: "vote", status: "completed", decidedRestaurantId: b.id, replacesSessionId: session.id });
     expect(next.candidates).toHaveLength(2);
     expect(listAlternatives(next).ids).toEqual([c.id]);
   });

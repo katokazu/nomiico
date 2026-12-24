@@ -51,7 +51,7 @@ describe("不要画像の削除 (U7)", () => {
       `images/${uuid(2)}`,
     ]);
     expect(result).toEqual({ count: 1, size: 1000 });
-    expect(jest.mocked(FileSystem.deleteAsync).mock.calls.map(([uri]) => uri)).toEqual([
+    expect(jest.mocked(FileSystem.deleteAsync).mock.calls.map(([uri]) => uri).filter((uri) => !uri.includes("thumbnails/"))).toEqual([
       `file:///app/images/${uuid(1)}`,
     ]);
   });

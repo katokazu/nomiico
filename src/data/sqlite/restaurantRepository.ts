@@ -3,48 +3,52 @@ import {
   asc,
   desc,
   eq,
-  gte,
+  exists,
   inArray,
   isNotNull,
   isNull,
-  lt,
-  lte,
   notInArray,
   or,
   sql,
   type SQL,
 } from "drizzle-orm";
 
-import type { RestaurantRepository } from "@/data/repository";
+import type { HomeRestaurantKind, RestaurantRepository } from "@/data/repository";
 import type {
   CandidateFilter,
   CandidateQueryOptions,
   ListQuery,
-  RatingRangeCriteria,
   Restaurant,
   RestaurantSearchCriteria,
   RestaurantSearchSort,
   SaveRestaurantInput,
 } from "@/domain/models";
+import { NORMAL_PIN_ID, type PinCounts } from "@/domain/pins";
+import { replaceCover, toPhoto } from "@/domain/photos";
 import { buildSearchText, normalizeSearchText } from "@/domain/searchText";
 import { tryNormalizeUrl } from "@/domain/urlNormalize";
 
 import type { db as Database } from "./client";
+import { liveRestaurant } from "./conditions";
+import {
+  buildCandidateFilterConditions,
+  buildKeywordCondition,
+  buildPinCondition,
+  buildSmartListConditions,
+  colorPinActive,
+  normalPinActive,
+} from "./criteriaConditions";
 import type { ActiveListProvider } from "./listRepository";
 import { getOwnerId, type OwnerIdProvider } from "./ownerId";
 import {
-  areas,
   decisionSessions,
-  genres,
-  restaurantAreas,
-  restaurantGenres,
   restaurantLists,
+  restaurantPins,
   restaurantTags,
   restaurants,
-  tags,
 } from "./schema";
 import { toRestaurant, toRestaurantsWithTags, toRestaurantWithTags } from "./mappers";
-import { withTransaction } from "./transaction";
+import { writePhotos } from "./photoRows";
 import { newId, nowIso } from "./util";
 import { toStoredImagePath } from "./imagePath";
 
@@ -59,14 +63,29 @@ export class SqliteRestaurantRepository implements RestaurantRepository {
   constructor(
     private readonly db: typeof Database,
     private readonly ownerId: OwnerIdProvider = getOwnerId,
-    private readonly activeListId: ActiveListProvider = async () => null,
+    private readonly activeList: ActiveListProvider = async () => null,
   ) {}
 
   /** いま選んでいるリストの店だけに絞る条件。「すべて」なら null。 */
   private async activeListCondition(): Promise<SQL | null> {
-    const listId = await this.activeListId();
-    if (!listId) return null;
-    return sql`EXISTS (SELECT 1 FROM ${restaurantLists} WHERE ${restaurantLists.restaurantId} = ${restaurants.id} AND ${restaurantLists.listId} = ${listId})`;
+    const list = await this.activeList();
+    if (!list) return null;
+    if (list.smart) {
+      const ownerId = await this.ownerId();
+      const conditions = await buildSmartListConditions(this.db, ownerId, list.smart, new Date());
+      return and(...conditions) ?? null;
+    }
+    return sql`EXISTS (SELECT 1 FROM ${restaurantLists} WHERE ${restaurantLists.restaurantId} = ${restaurants.id} AND ${restaurantLists.listId} = ${list.id})`;
+  }
+
+  async isInActiveList(id: string): Promise<boolean> {
+    const condition = await this.activeListCondition();
+    if (!condition) return true;
+    const rows = await this.db
+      .select({ id: restaurants.id })
+      .from(restaurants)
+      .where(and(eq(restaurants.id, id), liveRestaurant(await this.ownerId()), condition));
+    return rows.length > 0;
   }
 
   async create(input: SaveRestaurantInput): Promise<Restaurant> {
@@ -91,7 +110,9 @@ export class SqliteRestaurantRepository implements RestaurantRepository {
       })
       .returning();
 
-    return toRestaurant(row, []);
+    if (!input.thumbnailUrl) return toRestaurant(row, []);
+    await writePhotos(this.db, id, [toPhoto(input.thumbnailUrl)]);
+    return toRestaurantWithTags(this.db, row);
   }
 
   async findById(id: string): Promise<Restaurant | null> {
@@ -99,7 +120,7 @@ export class SqliteRestaurantRepository implements RestaurantRepository {
     const [row] = await this.db
       .select()
       .from(restaurants)
-      .where(and(eq(restaurants.id, id), eq(restaurants.ownerId, ownerId)));
+      .where(and(eq(restaurants.id, id), liveRestaurant(ownerId)));
     if (!row) {
       return null;
     }
@@ -114,7 +135,7 @@ export class SqliteRestaurantRepository implements RestaurantRepository {
     const rows = await this.db
       .select()
       .from(restaurants)
-      .where(and(eq(restaurants.ownerId, ownerId), inArray(restaurants.id, ids)));
+      .where(and(liveRestaurant(ownerId), inArray(restaurants.id, ids)));
     // タグ/ジャンル/エリアは件数によらず3クエリで解決する。
     return toRestaurantsWithTags(this.db, rows);
   }
@@ -124,7 +145,7 @@ export class SqliteRestaurantRepository implements RestaurantRepository {
     const [row] = await this.db
       .select()
       .from(restaurants)
-      .where(and(eq(restaurants.ownerId, ownerId), eq(restaurants.normalizedUrl, normalizedUrl)));
+      .where(and(liveRestaurant(ownerId), eq(restaurants.normalizedUrl, normalizedUrl)));
     if (row) {
       return toRestaurantWithTags(this.db, row);
     }
@@ -132,7 +153,7 @@ export class SqliteRestaurantRepository implements RestaurantRepository {
     const extras = await this.db
       .select({ id: restaurants.id, extraUrls: restaurants.extraUrls })
       .from(restaurants)
-      .where(and(eq(restaurants.ownerId, ownerId), isNotNull(restaurants.extraUrls)))
+      .where(and(liveRestaurant(ownerId), isNotNull(restaurants.extraUrls)))
       .orderBy(asc(restaurants.createdAt), asc(restaurants.id));
     const match = extras.find((entry) =>
       parseUrlList(entry.extraUrls).some((url) => tryNormalizeUrl(url) === normalizedUrl),
@@ -147,14 +168,14 @@ export class SqliteRestaurantRepository implements RestaurantRepository {
     const rows = await this.db
       .select()
       .from(restaurants)
-      .where(and(eq(restaurants.ownerId, ownerId), eq(restaurants.searchName, key)))
+      .where(and(liveRestaurant(ownerId), eq(restaurants.searchName, key)))
       .orderBy(asc(restaurants.createdAt), asc(restaurants.id));
     return toRestaurantsWithTags(this.db, rows);
   }
 
   async list(query: ListQuery): Promise<Restaurant[]> {
     const ownerId = await this.ownerId();
-    const conditions = [eq(restaurants.ownerId, ownerId)];
+    const conditions = [liveRestaurant(ownerId)];
     if (!query.includeArchived) {
       conditions.push(eq(restaurants.archived, 0));
     }
@@ -205,7 +226,14 @@ export class SqliteRestaurantRepository implements RestaurantRepository {
     }
     // 任意メタ(画像/住所/予算)はキーが渡されたら値で上書きし、undefinedならNULLへ
     // 戻す。編集フォームで「削除/未選択に戻す」を成立させるため(lastSuggestedAtと同じ規約)。
-    if ("thumbnailUrl" in patch) values.thumbnailUrl = toStoredImagePath(patch.thumbnailUrl) ?? null;
+    if ("urlLabels" in patch) {
+      values.urlLabels = patch.urlLabels ? JSON.stringify(patch.urlLabels) : null;
+    }
+    if ("nickname" in patch) {
+      values.nickname = patch.nickname ?? null;
+      values.searchNickname = normalizeSearchText(patch.nickname);
+    }
+    if ("emoji" in patch) values.emoji = patch.emoji ?? null;
     if (patch.nearestStation !== undefined) values.nearestStation = patch.nearestStation;
     if ("address" in patch) values.address = patch.address ?? null;
     if ("priceRange" in patch) values.priceRange = patch.priceRange ?? null;
@@ -233,7 +261,17 @@ export class SqliteRestaurantRepository implements RestaurantRepository {
     await this.db
       .update(restaurants)
       .set(values)
-      .where(and(eq(restaurants.id, id), eq(restaurants.ownerId, ownerId)));
+      .where(and(eq(restaurants.id, id), liveRestaurant(ownerId)));
+    if ("photos" in patch || "thumbnailUrl" in patch) {
+      const current = await this.findById(id);
+      if (!current) throw new Error(`restaurant not found: ${id}`);
+      // photos を渡せば全体を、thumbnailUrl だけなら表紙を差し替える。
+      await writePhotos(
+        this.db,
+        id,
+        patch.photos ?? replaceCover(current.photos ?? [], patch.thumbnailUrl),
+      );
+    }
 
     const updated = await this.findById(id);
     if (!updated) {
@@ -251,7 +289,7 @@ export class SqliteRestaurantRepository implements RestaurantRepository {
     const [current] = await this.db
       .select({ address: restaurants.address, memo: restaurants.memo })
       .from(restaurants)
-      .where(and(eq(restaurants.id, id), eq(restaurants.ownerId, ownerId)));
+      .where(and(eq(restaurants.id, id), liveRestaurant(ownerId)));
     return buildSearchText({
       address: "address" in patch ? patch.address : current?.address,
       memo: "memo" in patch ? patch.memo : current?.memo,
@@ -263,7 +301,7 @@ export class SqliteRestaurantRepository implements RestaurantRepository {
     const rows = await this.db
       .select()
       .from(restaurants)
-      .where(and(eq(restaurants.ownerId, ownerId), eq(restaurants.archived, 1)))
+      .where(and(liveRestaurant(ownerId), eq(restaurants.archived, 1)))
       .orderBy(desc(restaurants.updatedAt), asc(restaurants.id));
     return toRestaurantsWithTags(this.db, rows);
   }
@@ -273,79 +311,98 @@ export class SqliteRestaurantRepository implements RestaurantRepository {
     await this.db
       .update(restaurants)
       .set({ favorite: favorite ? 1 : 0 })
-      .where(and(eq(restaurants.id, id), eq(restaurants.ownerId, ownerId)));
+      .where(and(eq(restaurants.id, id), liveRestaurant(ownerId)));
   }
 
-  async setPinned(id: string, pinned: boolean): Promise<void> {
-    const ownerId = await this.ownerId();
-    const conditions = [eq(restaurants.id, id), eq(restaurants.ownerId, ownerId)];
-    // 留め済みの店への再送では、並び順の基準になる日時を動かさない。
-    if (pinned) conditions.push(isNull(restaurants.pinnedAt));
-    await this.db
-      .update(restaurants)
-      .set({ pinnedAt: pinned ? nowIso() : null })
-      .where(and(...conditions));
-  }
-
-  private async pinnedConditions(): Promise<SQL[]> {
+  private async pinnedConditions(pinIds?: string[]): Promise<SQL[]> {
+    const now = nowIso();
     const conditions: SQL[] = [
-      eq(restaurants.ownerId, await this.ownerId()),
+      liveRestaurant(await this.ownerId()),
       eq(restaurants.archived, 0),
-      isNotNull(restaurants.pinnedAt),
+      pinIds
+        ? buildPinCondition(this.db, pinIds, now)
+        : or(normalPinActive(now), exists(this.activeColorPins(now)))!,
     ];
     const listCondition = await this.activeListCondition();
     if (listCondition) conditions.push(listCondition);
     return conditions;
   }
 
-  async listPinned(): Promise<Restaurant[]> {
+  private activeColorPins(now: string) {
+    return this.db
+      .select({ pinnedAt: restaurantPins.pinnedAt })
+      .from(restaurantPins)
+      .where(and(eq(restaurantPins.restaurantId, restaurants.id), colorPinActive(now)));
+  }
+
+  async listPinned(pinIds?: string[]): Promise<Restaurant[]> {
+    if (pinIds?.length === 0) return [];
     const rows = await this.db
       .select()
       .from(restaurants)
-      .where(and(...(await this.pinnedConditions())))
-      .orderBy(desc(restaurants.pinnedAt), asc(restaurants.id));
-    return toRestaurantsWithTags(this.db, rows);
+      .where(and(...(await this.pinnedConditions(pinIds))));
+    const matched = await toRestaurantsWithTags(this.db, rows);
+    // 選んだ種類の中で最も新しく付けた日時の順。同時刻は ID で固定する。
+    const latest = (restaurant: Restaurant) =>
+      [
+        !pinIds || pinIds.includes(NORMAL_PIN_ID) ? restaurant.pinnedAt : undefined,
+        ...(restaurant.pins ?? [])
+          .filter((pin) => !pinIds || pinIds.includes(pin.type.id))
+          .map((pin) => pin.pinnedAt),
+      ]
+        .filter((at): at is string => !!at)
+        .sort()
+        .at(-1) ?? "";
+    return matched
+      .map((restaurant) => ({ restaurant, at: latest(restaurant) }))
+      .sort((a, b) =>
+        a.at === b.at
+          ? a.restaurant.id.localeCompare(b.restaurant.id)
+          : b.at.localeCompare(a.at),
+      )
+      .map(({ restaurant }) => restaurant);
   }
 
-  async countPinned(): Promise<number> {
-    const [row] = await this.db
-      .select({ count: sql<number>`count(*)` })
-      .from(restaurants)
-      .where(and(...(await this.pinnedConditions())));
-    return Number(row?.count ?? 0);
+  async countPinned(): Promise<PinCounts> {
+    const now = nowIso();
+    const conditions = await this.pinnedConditions();
+    const [[row], byType] = await Promise.all([
+      this.db
+        .select({
+          all: sql<number>`count(*)`,
+          normal: sql<number>`coalesce(sum(CASE WHEN ${normalPinActive(now)} THEN 1 ELSE 0 END), 0)`,
+        })
+        .from(restaurants)
+        .where(and(...conditions)),
+      this.db
+        .select({ typeId: restaurantPins.pinTypeId, count: sql<number>`count(*)` })
+        .from(restaurantPins)
+        .innerJoin(restaurants, eq(restaurantPins.restaurantId, restaurants.id))
+        .where(and(...conditions, colorPinActive(now)))
+        .groupBy(restaurantPins.pinTypeId),
+    ]);
+    return {
+      all: Number(row?.all ?? 0),
+      byPinId: {
+        [NORMAL_PIN_ID]: Number(row?.normal ?? 0),
+        ...Object.fromEntries(byType.map(({ typeId, count }) => [typeId, Number(count)])),
+      },
+    };
   }
 
-  async addLabels(
-    ids: string[],
-    { tagIds, areaIds }: { tagIds: string[]; areaIds: string[] },
-  ): Promise<void> {
-    const owned = await this.findOwnedIds(ids);
-    await withTransaction(this.db, async () => {
-      // 1文あたりの変数の数を抑えるため、店ごとに書き込む。
-      for (const restaurantId of owned) {
-        if (tagIds.length > 0) {
-          await this.db
-            .insert(restaurantTags)
-            .values(tagIds.map((tagId) => ({ restaurantId, tagId })))
-            .onConflictDoNothing();
-        }
-        if (areaIds.length > 0) {
-          await this.db
-            .insert(restaurantAreas)
-            .values(areaIds.map((areaId) => ({ restaurantId, areaId })))
-            .onConflictDoNothing();
-        }
-      }
-    });
-  }
-
-  private async findOwnedIds(ids: string[]): Promise<string[]> {
-    if (ids.length === 0) return [];
+  async listForHome(kind: HomeRestaurantKind, limit: number): Promise<Restaurant[]> {
+    const conditions = [liveRestaurant(await this.ownerId()), eq(restaurants.archived, 0)];
+    const listCondition = await this.activeListCondition();
+    if (listCondition) conditions.push(listCondition);
+    if (kind === "recentlyVisited") conditions.push(isNotNull(restaurants.lastVisitedAt));
+    const column = kind === "recentlyVisited" ? restaurants.lastVisitedAt : restaurants.createdAt;
     const rows = await this.db
-      .select({ id: restaurants.id })
+      .select()
       .from(restaurants)
-      .where(and(eq(restaurants.ownerId, await this.ownerId()), inArray(restaurants.id, ids)));
-    return rows.map((row) => row.id);
+      .where(and(...conditions))
+      .orderBy(desc(column), asc(restaurants.id))
+      .limit(limit);
+    return toRestaurantsWithTags(this.db, rows);
   }
 
   async setArchived(id: string, archived: boolean): Promise<void> {
@@ -353,7 +410,20 @@ export class SqliteRestaurantRepository implements RestaurantRepository {
     await this.db
       .update(restaurants)
       .set({ archived: archived ? 1 : 0, updatedAt: nowIso() })
-      .where(and(eq(restaurants.id, id), eq(restaurants.ownerId, ownerId)));
+      .where(and(eq(restaurants.id, id), liveRestaurant(ownerId)));
+  }
+
+  async getRegistrationStats(
+    since?: string,
+  ): Promise<{ firstCreatedAt?: string; createdSince: number }> {
+    const [row] = await this.db
+      .select({
+        first: sql<string | null>`min(${restaurants.createdAt})`,
+        createdSince: sql<number>`coalesce(sum(${restaurants.createdAt} > ${since ?? ""}), 0)`,
+      })
+      .from(restaurants)
+      .where(liveRestaurant(await this.ownerId()));
+    return { firstCreatedAt: row.first ?? undefined, createdSince: row.createdSince };
   }
 
   async delete(id: string): Promise<void> {
@@ -371,7 +441,7 @@ export class SqliteRestaurantRepository implements RestaurantRepository {
       );
     await this.db
       .delete(restaurants)
-      .where(and(eq(restaurants.id, id), eq(restaurants.ownerId, ownerId)));
+      .where(and(eq(restaurants.id, id), liveRestaurant(ownerId)));
   }
 
   async pickCandidates(
@@ -424,93 +494,36 @@ export class SqliteRestaurantRepository implements RestaurantRepository {
     sort?: RestaurantSearchSort,
     options: { ignoreActiveList?: boolean } = {},
   ): Promise<Restaurant[]> {
-    const ownerId = await this.ownerId();
-    const conditions = [eq(restaurants.ownerId, ownerId), eq(restaurants.archived, 0)];
-    const listCondition = options.ignoreActiveList ? undefined : await this.activeListCondition();
-    if (listCondition) conditions.push(listCondition);
-    const nameQuery = normalizeSearchText(criteria.nameQuery);
-    if (nameQuery) {
-      // lower(name)を毎回計算せず、保存時に作る検索用カラムへ部分一致する。
-      const nameMatch = sql`instr(${restaurants.searchName}, ${nameQuery}) > 0`;
-      if (criteria.searchScope === "all") {
-        const labeledIds = await this.restaurantIdsMatchingLabels(ownerId, nameQuery);
-        conditions.push(
-          or(
-            nameMatch,
-            sql`instr(${restaurants.searchText}, ${nameQuery}) > 0`,
-            labeledIds.length > 0 ? inArray(restaurants.id, labeledIds) : undefined,
-          )!,
-        );
-      } else {
-        conditions.push(nameMatch);
-      }
-    }
-    if (criteria.areaIds && criteria.areaIds.length > 0) {
-      const ids = await this.restaurantIdsWithAnyArea(criteria.areaIds);
-      if (ids.length === 0) return [];
-      conditions.push(inArray(restaurants.id, ids));
-    }
-    if (criteria.genreIds && criteria.genreIds.length > 0) {
-      const ids = await this.restaurantIdsWithAnyGenre(criteria.genreIds);
-      if (ids.length === 0) return [];
-      conditions.push(inArray(restaurants.id, ids));
-    }
-    if (criteria.budgetMax !== undefined) {
-      conditions.push(buildBudgetCondition(criteria.budgetMax, criteria.excludeUnknownBudget));
-    }
-    if (criteria.tagIds && criteria.tagIds.length > 0) {
-      const taggedIds = await this.restaurantIdsWithAnyTag(criteria.tagIds);
-      if (taggedIds.length === 0) {
-        return [];
-      }
-      conditions.push(inArray(restaurants.id, taggedIds));
-    }
-    if (criteria.visitedOnly) {
-      conditions.push(eq(restaurants.visited, 1));
-    } else if (criteria.excludeVisited) {
-      conditions.push(eq(restaurants.visited, 0));
-    }
-    if (criteria.hallOfFameOnly) {
-      conditions.push(eq(restaurants.hallOfFame, 1));
-    }
-    if (criteria.favoriteOnly) {
-      conditions.push(eq(restaurants.favorite, 1));
-    }
-    conditions.push(...buildRatingRangeConditions(criteria));
-
     const rows = await this.db
       .select()
       .from(restaurants)
-      .where(and(...conditions))
+      .where(and(...(await this.searchConditions(criteria, options))))
       .orderBy(...buildSearchOrderBy(sort));
-
     return toRestaurantsWithTags(this.db, rows);
   }
 
-  /** 名前がキーワードを含むタグ・ジャンル・エリアの付いた店。表記揺れはJS側で吸収する。 */
-  private async restaurantIdsMatchingLabels(ownerId: string, key: string): Promise<string[]> {
-    const matching = (rows: { id: string; name: string }[]) =>
-      rows.filter((row) => normalizeSearchText(row.name).includes(key)).map((row) => row.id);
-    const [tagRows, genreRows, areaRows] = await Promise.all([
-      this.db.select({ id: tags.id, name: tags.name }).from(tags).where(eq(tags.ownerId, ownerId)),
-      this.db
-        .select({ id: genres.id, name: genres.name })
-        .from(genres)
-        .where(eq(genres.ownerId, ownerId)),
-      this.db
-        .select({ id: areas.id, name: areas.name })
-        .from(areas)
-        .where(eq(areas.ownerId, ownerId)),
-    ]);
-    const tagIds = matching(tagRows);
-    const genreIds = matching(genreRows);
-    const areaIds = matching(areaRows);
-    const found = await Promise.all([
-      tagIds.length > 0 ? this.restaurantIdsWithAnyTag(tagIds) : [],
-      genreIds.length > 0 ? this.restaurantIdsWithAnyGenre(genreIds) : [],
-      areaIds.length > 0 ? this.restaurantIdsWithAnyArea(areaIds) : [],
-    ]);
-    return [...new Set(found.flat())];
+  async countSearch(criteria: RestaurantSearchCriteria): Promise<number> {
+    const [row] = await this.db
+      .select({ count: sql<number>`count(*)` })
+      .from(restaurants)
+      .where(and(...(await this.searchConditions(criteria))));
+    return Number(row?.count ?? 0);
+  }
+
+  private async searchConditions(
+    criteria: RestaurantSearchCriteria,
+    options: { ignoreActiveList?: boolean } = {},
+  ): Promise<SQL[]> {
+    const ownerId = await this.ownerId();
+    const conditions = [liveRestaurant(ownerId), eq(restaurants.archived, 0)];
+    const listCondition = options.ignoreActiveList ? undefined : await this.activeListCondition();
+    if (listCondition) conditions.push(listCondition);
+    const keyword = await buildKeywordCondition(this.db, ownerId, criteria);
+    if (keyword) conditions.push(keyword);
+    const { hallOfFameOnly, ...filter } = criteria;
+    if (hallOfFameOnly) conditions.push(eq(restaurants.hallOfFame, 1));
+    conditions.push(...buildCandidateFilterConditions(this.db, ownerId, filter, new Date()));
+    return conditions;
   }
 
   private async restaurantIdsWithAnyTag(tagIds: string[]): Promise<string[]> {
@@ -521,22 +534,6 @@ export class SqliteRestaurantRepository implements RestaurantRepository {
     return [...new Set(rows.map((row) => row.restaurantId))];
   }
 
-  private async restaurantIdsWithAnyGenre(genreIds: string[]): Promise<string[]> {
-    const rows = await this.db
-      .select({ restaurantId: restaurantGenres.restaurantId })
-      .from(restaurantGenres)
-      .where(inArray(restaurantGenres.genreId, genreIds));
-    return [...new Set(rows.map((row) => row.restaurantId))];
-  }
-
-  private async restaurantIdsWithAnyArea(areaIds: string[]): Promise<string[]> {
-    const rows = await this.db
-      .select({ restaurantId: restaurantAreas.restaurantId })
-      .from(restaurantAreas)
-      .where(inArray(restaurantAreas.areaId, areaIds));
-    return [...new Set(rows.map((row) => row.restaurantId))];
-  }
-
   private async buildCandidateConditions(
     ownerId: string,
     filter: CandidateFilter,
@@ -544,7 +541,7 @@ export class SqliteRestaurantRepository implements RestaurantRepository {
   ): Promise<SQL[] | null> {
     // 閉業・休業の店は、決定・今日の一店・通知・ウィジェットのどれにも出さない(C6)。
     const conditions: SQL[] = [
-      eq(restaurants.ownerId, ownerId),
+      liveRestaurant(ownerId),
       eq(restaurants.archived, 0),
       isNull(restaurants.businessStatus),
     ];
@@ -557,90 +554,9 @@ export class SqliteRestaurantRepository implements RestaurantRepository {
     }
     const listCondition = await this.activeListCondition();
     if (listCondition) conditions.push(listCondition);
-    // 訪問済みは既定で含む。visitedOnlyは訪問済みだけ、excludeVisitedは未訪問だけに絞る。
-    // 殿堂入り指定時は既存挙動を保ち、訪問済み除外を適用しない(殿堂入りは訪問済みが前提)。
-    if (filter.visitedOnly) {
-      conditions.push(eq(restaurants.visited, 1));
-    } else if (filter.excludeVisited && !filter.hallOfFame) {
-      conditions.push(eq(restaurants.visited, 0));
-    }
-    if (filter.hallOfFame) {
-      conditions.push(eq(restaurants.hallOfFame, 1));
-    }
-    if (filter.favoriteOnly) {
-      conditions.push(eq(restaurants.favorite, 1));
-    }
-    if (filter.areaIds && filter.areaIds.length > 0) {
-      const ids = await this.restaurantIdsWithAnyArea(filter.areaIds);
-      if (ids.length === 0) return null;
-      conditions.push(inArray(restaurants.id, ids));
-    }
-    if (filter.genreIds && filter.genreIds.length > 0) {
-      const ids = await this.restaurantIdsWithAnyGenre(filter.genreIds);
-      if (ids.length === 0) return null;
-      conditions.push(inArray(restaurants.id, ids));
-    }
-    if (filter.budgetMax !== undefined) {
-      conditions.push(buildBudgetCondition(filter.budgetMax, filter.excludeUnknownBudget));
-    }
-    if (filter.recentVisitDays !== undefined) {
-      // 訪問日が分からない店は除外しない。
-      conditions.push(
-        or(
-          isNull(restaurants.lastVisitedAt),
-          lt(restaurants.lastVisitedAt, recentVisitCutoff(filter.recentVisitDays, new Date())),
-        )!,
-      );
-    }
-    if (filter.tagIds && filter.tagIds.length > 0) {
-      const taggedIds = await this.restaurantIdsWithAnyTag(filter.tagIds);
-      if (taggedIds.length === 0) {
-        return null;
-      }
-      conditions.push(inArray(restaurants.id, taggedIds));
-    }
-    conditions.push(...buildRatingRangeConditions(filter));
+    conditions.push(...buildCandidateFilterConditions(this.db, ownerId, filter, new Date()));
     return conditions;
   }
-}
-
-/**
- * 予算上限の条件。price_rangeは自由文字列(例"3000円")のため先頭の数値をベストエフォートで
- * 抽出する(SQLiteのCASTは先頭の数値以外を無視し、数値が無ければ0になる)。
- * 既定では未入力・数値化できない店も残し、excludeUnknown指定時だけ外す。
- */
-function buildBudgetCondition(budgetMax: number, excludeUnknown: boolean | undefined): SQL {
-  const amount = sql`CAST(${restaurants.priceRange} AS INTEGER)`;
-  if (excludeUnknown) {
-    return and(isNotNull(restaurants.priceRange), sql`${amount} > 0`, sql`${amount} <= ${budgetMax}`)!;
-  }
-  return or(isNull(restaurants.priceRange), sql`${amount} <= ${budgetMax}`)!;
-}
-
-/** 今日を含む直近days暦日の始まり(端末のローカル0時)をUTC ISOで返す。 */
-export function recentVisitCutoff(days: number, now: Date): string {
-  return new Date(now.getFullYear(), now.getMonth(), now.getDate() - (days - 1)).toISOString();
-}
-
-/**
- * 評価レンジ(0..5、両端含む)の条件。決定モードの候補抽出と探すタブの検索で共有する。
- * 0は未評価(personal_rating=0)も含むため、下限0は呼び出し側で未指定として渡ってくる。
- */
-function buildRatingRangeConditions(criteria: RatingRangeCriteria): SQL[] {
-  const conditions: SQL[] = [];
-  if (criteria.desireLevelMin !== undefined) {
-    conditions.push(gte(restaurants.desireLevel, criteria.desireLevelMin));
-  }
-  if (criteria.desireLevelMax !== undefined) {
-    conditions.push(lte(restaurants.desireLevel, criteria.desireLevelMax));
-  }
-  if (criteria.personalRatingMin !== undefined) {
-    conditions.push(gte(restaurants.personalRating, criteria.personalRatingMin));
-  }
-  if (criteria.personalRatingMax !== undefined) {
-    conditions.push(lte(restaurants.personalRating, criteria.personalRatingMax));
-  }
-  return conditions;
 }
 
 /**

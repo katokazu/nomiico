@@ -2,11 +2,11 @@ import { Ionicons } from "@expo/vector-icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Clipboard from "expo-clipboard";
 import { Stack, router, useLocalSearchParams } from "expo-router";
-import { useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   ActivityIndicator,
   Alert,
-  Modal,
+  AppState,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -18,13 +18,25 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { localSqliteRepository } from "@/data/sqlite";
 import { DraftConflictError, hasDraftContent } from "@/domain/draft";
-import type { Draft, Restaurant, SourceType } from "@/domain/models";
+import type { AppPreferences, Draft, Restaurant, SourceType } from "@/domain/models";
 import {
   autoFillFromOcr,
   clearOcrFilled,
   type OcrField,
   type OcrFieldValues,
 } from "@/domain/ocrAssist";
+import { lastEmoji } from "@/domain/emoji";
+import {
+  applyPreset,
+  diffPreset,
+  formSectionLabel,
+  resolveFormLayout,
+  sectionHasValue,
+  type FormSectionId,
+  type FormSectionMode,
+  type PresetKey,
+} from "@/domain/formPresets";
+import { toPhoto, type RestaurantPhoto } from "@/domain/photos";
 import { PRICE_RANGE_OPTIONS } from "@/domain/priceRange";
 import {
   draftInputFromForm,
@@ -48,21 +60,23 @@ import { refreshRestaurantQueries } from "@/state/restaurantQueries";
 import { useFormLabels } from "@/state/useFormLabels";
 import { usePreferences } from "@/state/usePreferences";
 import { useSingleMutation } from "@/state/useSingleMutation";
-import { refreshVisitQueries } from "@/state/visitQueries";
+import { Modal } from "@/ui/AppModal";
 import { AppendConfirm } from "@/ui/AppendConfirm";
 import { Button } from "@/ui/Button";
 import { DuplicateSheet } from "@/ui/DuplicateSheet";
-import { ImagePickerField } from "@/ui/ImagePickerField";
 import { KeyboardAvoidingScreen } from "@/ui/KeyboardAvoidingScreen";
 import { ListMembershipChips } from "@/ui/ListMembershipChips";
 import { OcrPanel } from "@/ui/OcrPanel";
+import { PhotosField } from "@/ui/PhotosField";
 import { showDraftSavedToast, showRegisteredToast } from "@/ui/registrationActions";
 import { StarRating } from "@/ui/StarRating";
 import { TagChip } from "@/ui/TagChip";
+import { TemplateSheet } from "@/ui/TemplateSheet";
 import { TagSelector, type CreateTagDraft } from "@/ui/TagSelector";
 import { showToast } from "@/ui/Toast";
 import { RestaurantStatusToggles } from "@/ui/RestaurantStatusToggles";
 import { colors, radii, themedStyles } from "@/ui/theme";
+import { useTrash } from "@/ui/useTrash";
 import { UrlFields } from "@/ui/UrlFields";
 import { useDiscardGuard } from "@/ui/useDiscardGuard";
 import { useListContext } from "@/ui/useListContext";
@@ -75,6 +89,17 @@ import { useListContext } from "@/ui/useListContext";
  * - draftId: 「あとで整理」からの登録。確定すると店舗の作成と同時に下書きが消える
  * - ocr=1: 開いたときに画像の文字を読み取る。撮影・画像選択からの新規でも読み取る
  */
+
+/** フォームの値と、テンプレートの項目の対応。 */
+const PRESET_KEY_OF: Record<string, PresetKey | undefined> = {
+  desireLevel: "desireLevel",
+  priceRange: "priceRange",
+  memo: "memo",
+  genreIds: "genres",
+  areaIds: "areas",
+  tagIds: "tags",
+  listIds: "lists",
+};
 
 const SCENE_TAG_ORDER = ["商談", "デート", "友人", "家族", "記念日", "宴会", "一人で"];
 
@@ -103,25 +128,43 @@ export default function RestaurantFormScreen() {
     refetchOnMount: "always",
   });
   const labels = useFormLabels();
-  const { activeList, isLoading: listsLoading } = useListContext();
+  const preferences = usePreferences();
+  const defaults = preferences?.formDefaults;
+  const { autoAddList: activeList, isLoading: listsLoading } = useListContext();
 
   // 初期値は開いたときの1回だけ作る。開いている間の再取得で入力を巻き戻さない。
   const [initial, setInitial] = useState<FormInitial | null>(null);
   const failed = existingQuery.isError || draftQuery.isError;
   const ready =
     !failed &&
+    !!preferences &&
+    (!defaults || labels.isReady) &&
     (!id || existingQuery.isFetchedAfterMount) &&
     (!draftId || (draftQuery.isFetchedAfterMount && labels.isReady && !listsLoading));
   if (!initial && ready && !(id && !existingQuery.data) && !(draftId && !draftQuery.data)) {
+    // 初期値は新しい登録の空欄だけに入れる。入力途中で残した下書きは、消した項目を復活させない。
+    const withDefaults = (values: RestaurantFormValues) =>
+      defaults ? applyPreset(values, diffPreset(values, defaults, labels).diffs) : values;
     if (existingQuery.data) {
       setInitial({ values: formValuesFromRestaurant(existingQuery.data), missingLabels: [] });
     } else if (draftQuery.data) {
+      const { values, missingLabels } = formValuesFromDraft(
+        draftQuery.data,
+        labels,
+        activeList?.id ?? null,
+      );
       setInitial({
-        ...formValuesFromDraft(draftQuery.data, labels, activeList?.id ?? null),
+        values: draftQuery.data.form ? values : withDefaults(values),
+        missingLabels,
         draft: draftQuery.data,
       });
     } else {
-      setInitial({ values: emptyFormValues({ imageUri: thumbnailUrl }), missingLabels: [] });
+      setInitial({
+        values: withDefaults(
+          emptyFormValues({ photos: thumbnailUrl ? [toPhoto(thumbnailUrl)] : [] }),
+        ),
+        missingLabels: [],
+      });
     }
   }
 
@@ -196,26 +239,39 @@ function RestaurantFormBody({
   const [values, setValues] = useState(initial.values);
   // 比較の基準。画像を選んで開いた新規では、その画像も「入力済み」として扱う。
   const [baseline, setBaseline] = useState(() =>
-    id || initial.draft ? initial.values : emptyFormValues(),
+    id || initial.draft ? initial.values : { ...initial.values, photos: [] },
   );
   const draft = initial.draft;
   // 「保存して次を登録」で入力欄を作り直すための番号。
   const [round, setRound] = useState(0);
-  const set = (patch: Partial<RestaurantFormValues>) =>
+  // 本人が触った項目。空に戻しても、テンプレートで勝手に埋め直さない。
+  const [touched, setTouched] = useState<ReadonlySet<PresetKey>>(new Set());
+  const touch = (keys: string[]) =>
+    setTouched((current) => new Set([...current, ...keys.flatMap((key) => PRESET_KEY_OF[key] ?? [])]));
+  const set = (patch: Partial<RestaurantFormValues>) => {
+    touch(Object.keys(patch));
     setValues((current) => ({ ...current, ...patch }));
-  const toggle = (key: "genreIds" | "areaIds" | "tagIds", labelId: string) =>
+  };
+  const toggle = (key: "genreIds" | "areaIds" | "tagIds", labelId: string) => {
+    touch([key]);
     setValues((current) => ({
       ...current,
       [key]: current[key].includes(labelId)
         ? current[key].filter((item) => item !== labelId)
         : [...current[key], labelId],
     }));
+  };
 
   const labels = useFormLabels();
-  const recentTagIds = usePreferences()?.recentTagIds;
+  const preferences = usePreferences();
+  const recentTagIds = preferences?.recentTagIds;
+  const layout = resolveFormLayout(preferences?.formLayout);
+  const [showAll, setShowAll] = useState(false);
+  const [showFolded, setShowFolded] = useState(false);
+  const [choosingTemplate, setChoosingTemplate] = useState(false);
   // 所属リスト(docs/specs/lists.md #新規保存時)。null = まだ触っていない。新規は、いま選んでいる
   // リストを初期チェックにする(読み込みが後から来ても反映されるよう、触るまでは導出値で持つ)。
-  const { lists, activeList, isPro } = useListContext();
+  const { fixedLists: lists, autoAddList: activeList, isPro } = useListContext();
   const selectedListIds = values.listIds ?? (activeList ? [activeList.id] : []);
 
   const sceneTags = labels.tags
@@ -226,7 +282,9 @@ function RestaurantFormBody({
   // --- 画像の文字認識 (docs/specs/screenshot-ocr.md) ---
   const [ocrFilled, setOcrFilled] = useState<Partial<OcrFieldValues>>({});
   const touchedRef = useRef<Set<OcrField>>(new Set());
-  const ocr = useImageOcr(values.imageUri, {
+  // 文字を読むのは、最初に入れた写真。表紙や順番を変えても読み直さない。
+  const [ocrUri, setOcrUri] = useState<string | undefined>(initial.values.photos[0]?.uri);
+  const ocr = useImageOcr(ocrUri, {
     auto: autoOcr,
     onResult: (candidates) => {
       const result = autoFillFromOcr(values, touchedRef.current, candidates);
@@ -238,9 +296,19 @@ function RestaurantFormBody({
     touchedRef.current.add(field);
     set({ [field]: value });
   };
-  const changeImage = (imageUri: string | undefined) => {
-    set({ imageUri, ...clearOcrFilled(values, ocrFilled) });
+  const changePhotos = (update: (photos: RestaurantPhoto[]) => RestaurantPhoto[]) => {
+    const photos = update(values.photos);
+    if (photos.some((photo) => photo.uri === ocrUri)) {
+      setValues((current) => ({ ...current, photos: update(current.photos) }));
+      return;
+    }
+    setValues((current) => ({
+      ...current,
+      ...clearOcrFilled(current, ocrFilled),
+      photos: update(current.photos),
+    }));
     setOcrFilled({});
+    setOcrUri(photos[0]?.uri);
   };
 
   // --- 保存 ---
@@ -278,6 +346,32 @@ function RestaurantFormBody({
     onSaveDraft:
       !id && hasDraftContent(draftInput()) ? () => saveDraftMutation.mutate() : undefined,
   });
+
+  // 写真選びや地図へ移っている間に OS が終了させても、入力を失わない (PERF09)。
+  const snapshot = useRef<() => AppPreferences["unsavedForm"]>(() => undefined);
+  useEffect(() => {
+    snapshot.current = () => {
+      const input = !id && dirty ? draftInput() : undefined;
+      return input && hasDraftContent(input) ? { draftId: draft?.id, input } : undefined;
+    };
+  });
+  useEffect(() => {
+    let kept = false;
+    const keep = (unsaved: AppPreferences["unsavedForm"]) => {
+      // 自分が残した控えだけを消す。前回の起動の控えは、回収されるまで触らない。
+      if (!unsaved && !kept) return;
+      kept = !!unsaved;
+      localSqliteRepository.settings.setPreference("unsavedForm", unsaved).catch(() => {});
+    };
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state !== "inactive") keep(state === "background" ? snapshot.current() : undefined);
+    });
+    return () => {
+      subscription.remove();
+      // 保存か破棄で閉じたあとに、控えを残さない。
+      keep(undefined);
+    };
+  }, []);
 
   const [duplicates, setDuplicates] = useState<{
     candidates: DuplicateCandidate[];
@@ -321,7 +415,7 @@ function RestaurantFormBody({
       const receipt = { restaurant: result.restaurant, draft };
       if (next) {
         startNext();
-        showRegisteredToast(queryClient, receipt, "保存しました。続けて登録できます");
+        void showRegisteredToast(queryClient, receipt, "保存しました。続けて登録できます");
         return;
       }
       leave(() => {
@@ -330,7 +424,7 @@ function RestaurantFormBody({
           showToast("変更を保存しました");
           return;
         }
-        showRegisteredToast(queryClient, receipt);
+        void showRegisteredToast(queryClient, receipt);
         // 新規保存できた後にだけ、文脈付きで通知許可を尋ねる(docs/specs/resurfacing.md)。
         void promptNotificationPermissionAfterSave();
       });
@@ -353,7 +447,12 @@ function RestaurantFormBody({
 
   /** 続けて登録する(A6)。いまのリスト以外は既定値に戻す。 */
   const startNext = () => {
+    // 前のお店の内容は残さず、初期値だけを入れ直す。
     const empty = emptyFormValues();
+    const defaults = preferences?.formDefaults;
+    if (defaults) Object.assign(empty, applyPreset(empty, diffPreset(empty, defaults, labels).diffs));
+    setTouched(new Set());
+    setOcrUri(undefined);
     setValues(empty);
     setBaseline(empty);
     setOcrFilled({});
@@ -439,34 +538,292 @@ function RestaurantFormBody({
     localSqliteRepository.tags.createTag(item.name, "custom", item.icon, item.color),
   );
 
-  const deleteMutation = useSingleMutation({
-    lockAfterSuccess: true,
-    mutationFn: () => localSqliteRepository.restaurants.delete(id!),
-    onSuccess: () => {
-      refreshRestaurantQueries(queryClient);
-      // 店舗削除は訪問記録もカスケードで消えるため、記録タブのページングを取り直す。
-      refreshVisitQueries(queryClient);
-      queryClient.invalidateQueries({ queryKey: ["pendingRecordPrompt"] });
-      // フォーム(モーダル)と背後の店舗詳細をまとめて畳み、一覧まで戻る。
-      leave(() => router.dismissAll());
-    },
-    onError: () => {
-      Alert.alert("削除に失敗しました", "しばらくしてからもう一度お試しください。");
-    },
-  });
+  const trash = useTrash();
 
   const confirmDelete = () =>
-    Alert.alert(
-      "お店を削除",
-      `「${initial.values.name}」を削除しますか？\n訪問記録も一緒に削除され、元に戻せません。`,
-      [
-        { text: "キャンセル", style: "cancel" },
-        { text: "削除", style: "destructive", onPress: () => deleteMutation.mutate() },
-      ],
-    );
+    void trash.confirm({
+      kind: "restaurants",
+      ids: [id!],
+      name: initial.values.name,
+      // フォーム(モーダル)と背後の店舗詳細をまとめて畳み、一覧まで戻る。
+      onDone: () => leave(() => router.dismissAll()),
+    }    );
 
   const saving =
-    saveMutation.isPending || saveDraftMutation.isPending || deleteMutation.isPending || creating;
+    saveMutation.isPending || saveDraftMutation.isPending || trash.isPending || creating;
+
+  const sections: Record<FormSectionId, ReactNode> = {
+    photos: (
+    <View style={styles.field}>
+      <Text style={styles.label}>
+        写真 <Text style={styles.optional}>任意・複数登録可</Text>
+      </Text>
+      <PhotosField photos={values.photos} onChange={changePhotos} />
+      {!!ocrUri && (
+        <OcrPanel
+          state={ocr.state}
+          filled={ocrFilled}
+          current={values}
+          onStart={ocr.start}
+          onPick={typeOcrField}
+        />
+      )}
+    </View>
+    ),
+    name: (
+    <View style={styles.field}>
+      <Text style={styles.label}>店名</Text>
+      <TextInput
+        ref={nameRef}
+        style={styles.input}
+        value={values.name}
+        onChangeText={(name) => typeOcrField("name", name)}
+        placeholder="例: 大衆酒場 ことぶき"
+        placeholderTextColor={colors.faint}
+        accessibilityLabel="店名"
+        // 画像を見ながら始める登録では、キーボードで画像と候補を隠さない。
+        autoFocus={!id && !draft && values.photos.length === 0}
+        returnKeyType="next"
+        submitBehavior="submit"
+        onSubmitEditing={() => addressRef.current?.focus()}
+      />
+    </View>
+    ),
+    nickname: (
+      <View style={styles.field}>
+        <Text style={styles.label}>
+          愛称・絵文字 <Text style={styles.optional}>任意・自分の一覧だけに出ます</Text>
+        </Text>
+        <View style={styles.nickname}>
+          <TextInput
+            style={[styles.input, styles.emoji]}
+            value={values.emoji}
+            onChangeText={(text) => set({ emoji: lastEmoji(text) })}
+            placeholder="🍜"
+            placeholderTextColor={colors.faint}
+            accessibilityLabel="絵文字"
+          />
+          <TextInput
+            style={[styles.input, styles.flex]}
+            value={values.nickname}
+            onChangeText={(nickname) => set({ nickname })}
+            placeholder="例: いつもの角の店"
+            placeholderTextColor={colors.faint}
+            accessibilityLabel="愛称"
+          />
+        </View>
+        <Text style={styles.hint}>
+          絵文字は、写真がないときに一覧で使います。共有・地図・手渡しには正式な店名だけを使います。
+        </Text>
+      </View>
+    ),
+    address: (
+    <View style={styles.field}>
+      <Text style={styles.label}>
+        住所 <Text style={styles.optional}>任意</Text>
+      </Text>
+      <TextInput
+        ref={addressRef}
+        style={styles.input}
+        value={values.address}
+        onChangeText={(address) => typeOcrField("address", address)}
+        placeholder="例: 東京都新宿区西新宿1-2-3"
+        placeholderTextColor={colors.faint}
+        accessibilityLabel="住所"
+        returnKeyType="next"
+        submitBehavior="submit"
+        onSubmitEditing={() => urlRef.current?.focus()}
+      />
+    </View>
+    ),
+    urls: (
+    <View style={styles.field}>
+      <Text style={styles.label}>
+        URL <Text style={styles.optional}>任意・複数登録可。空欄は保存時に除きます</Text>
+      </Text>
+      <UrlFields
+        ref={urlRef}
+        urls={values.urls}
+        onChange={(urls) => set({ urls })}
+        labels={values.urlLabels}
+        onChangeLabels={(urlLabels) => set({ urlLabels })}
+      />
+    </View>
+    ),
+    phone: (
+    <View style={styles.field}>
+      <Text style={styles.label}>
+        電話番号 <Text style={styles.optional}>任意</Text>
+      </Text>
+      <TextInput
+        style={styles.input}
+        value={values.phone}
+        onChangeText={(phone) => set({ phone })}
+        placeholder="例: 03-1234-5678"
+        placeholderTextColor={colors.faint}
+        accessibilityLabel="電話番号"
+        keyboardType="phone-pad"
+      />
+    </View>
+    ),
+    desireLevel: (
+    <View style={styles.field}>
+      <Text style={styles.label}>行きたい度</Text>
+      <StarRating
+        value={values.desireLevel}
+        onChange={(desireLevel) => set({ desireLevel })}
+        symbol="walk"
+      />
+    </View>
+    ),
+    personalRating: (
+    <View style={styles.field}>
+      <Text style={styles.label}>
+        個人的評価 <Text style={styles.optional}>自分にとっての総合点。同じ星をタップで解除</Text>
+      </Text>
+      <StarRating
+        value={values.personalRating}
+        onChange={(personalRating) => set({ personalRating })}
+        allowClear
+      />
+    </View>
+    ),
+    status: (
+    <View style={styles.field}>
+      <RestaurantStatusToggles
+        value={values}
+        onToggle={(key) => setValues((current) => ({ ...current, [key]: !current[key] }))}
+      />
+    </View>
+    ),
+    genres: (
+    <View style={styles.field}>
+      <Text style={styles.label}>
+        ジャンル <Text style={styles.optional}>任意・複数選択可</Text>
+      </Text>
+      <TagSelector
+        tags={labels.genres.slice().sort(byName)}
+        selectedIds={values.genreIds}
+        onToggle={(labelId) => toggle("genreIds", labelId)}
+        onCreate={createGenre}
+        creating={creating}
+        placeholder="ジャンルを検索、なければ新規作成"
+      />
+    </View>
+    ),
+    areas: (
+    <View style={styles.field}>
+      <Text style={styles.label}>
+        エリア <Text style={styles.optional}>任意・複数選択可</Text>
+      </Text>
+      <TagSelector
+        tags={labels.areas.slice().sort(byName)}
+        selectedIds={values.areaIds}
+        onToggle={(labelId) => toggle("areaIds", labelId)}
+        onCreate={createArea}
+        creating={creating}
+        placeholder="エリアを検索、なければ新規作成"
+      />
+    </View>
+    ),
+    budget: (
+    <View style={styles.field}>
+      <Text style={styles.label}>
+        予算 <Text style={styles.optional}>任意・1人あたりの目安</Text>
+      </Text>
+      <View style={styles.chips}>
+        {PRICE_RANGE_OPTIONS.map((option) => {
+          const selected = values.priceRange === option.value;
+          return (
+            <Pressable
+              key={option.value}
+              onPress={() => set({ priceRange: selected ? "" : option.value })}
+              style={[styles.chip, selected && styles.chipOn]}
+            >
+              <Text style={[styles.chipLabel, selected && styles.chipLabelOn]}>
+                {option.label}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
+    ),
+    scenes: sceneTags.length > 0 && (
+          <View style={styles.field}>
+            <Text style={styles.label}>
+              シーン <Text style={styles.optional}>複数選択可</Text>
+            </Text>
+            <View style={styles.chips}>
+              {sceneTags.map((tag) => (
+                <TagChip
+                  key={tag.id}
+                  tag={tag}
+                  selected={values.tagIds.includes(tag.id)}
+                  onPress={() => toggle("tagIds", tag.id)}
+                />
+              ))}
+            </View>
+          </View>
+        ),
+    memo: (
+    <View style={styles.field}>
+      <Text style={styles.label}>
+        メモ <Text style={styles.optional}>任意</Text>
+      </Text>
+      <TextInput
+        style={[styles.input, styles.memo]}
+        value={values.memo}
+        onChangeText={(memo) => set({ memo })}
+        placeholder="おすすめメニュー、誰に教えてもらったかなど"
+        placeholderTextColor={colors.faint}
+        accessibilityLabel="メモ"
+        multiline
+      />
+    </View>
+    ),
+    tags: (
+    <View style={styles.field}>
+      <Text style={styles.label}>
+        タグ <Text style={styles.optional}>任意・複数選択可</Text>
+      </Text>
+      <TagSelector
+        tags={generalTags}
+        selectedIds={values.tagIds}
+        onToggle={(labelId) => toggle("tagIds", labelId)}
+        onCreate={createTag}
+        creating={creating}
+        recentIds={recentTagIds}
+      />
+    </View>
+    ),
+    lists: ((isPro && lists.length > 0) || selectedListIds.length > 0) && (
+          <View style={styles.field}>
+            <Text style={styles.label}>
+              リスト <Text style={styles.optional}>任意・複数選択可</Text>
+            </Text>
+            <ListMembershipChips
+              lists={lists}
+              selectedIds={selectedListIds}
+              editable={isPro}
+              onToggle={(listId) =>
+                set({
+                  listIds: selectedListIds.includes(listId)
+                    ? selectedListIds.filter((existing) => existing !== listId)
+                    : [...selectedListIds, listId],
+                })
+              }
+            />
+          </View>
+        ),
+  };
+  const sceneIds = new Set(sceneTags.map((tag) => tag.id));
+  const filled = (ids: FormSectionId[]) => ids.filter((id) => sectionHasValue(id, values, sceneIds));
+  const inMode = (mode: FormSectionMode) =>
+    layout.filter((section) => section.mode === mode).map((section) => section.id);
+  const [folded, hidden] = [inMode("folded"), inMode("hidden")];
+  const visible = showAll ? layout.map((section) => section.id) : inMode("open");
+  const renderSection = (id: FormSectionId) => <Fragment key={id}>{sections[id]}</Fragment>;
 
   return (
     <KeyboardAvoidingScreen style={styles.flex}>
@@ -513,222 +870,48 @@ function RestaurantFormBody({
           </Pressable>
         )}
 
-        <View style={styles.field}>
-          <Text style={styles.label}>
-            写真 <Text style={styles.optional}>任意</Text>
-          </Text>
-          <ImagePickerField value={values.imageUri} onChange={changeImage} />
-          {!!values.imageUri && (
-            <OcrPanel
-              state={ocr.state}
-              filled={ocrFilled}
-              current={values}
-              onStart={ocr.start}
-              onPick={typeOcrField}
-            />
-          )}
-        </View>
-
-        <View style={styles.field}>
-          <Text style={styles.label}>店名</Text>
-          <TextInput
-            ref={nameRef}
-            style={styles.input}
-            value={values.name}
-            onChangeText={(name) => typeOcrField("name", name)}
-            placeholder="例: 大衆酒場 ことぶき"
-            placeholderTextColor={colors.faint}
-            accessibilityLabel="店名"
-            // 画像を見ながら始める登録では、キーボードで画像と候補を隠さない。
-            autoFocus={!id && !draft && !values.imageUri}
-            returnKeyType="next"
-            submitBehavior="submit"
-            onSubmitEditing={() => addressRef.current?.focus()}
+        {!id && (preferences?.formTemplates?.length ?? 0) > 0 && (
+          <Button
+            label="テンプレートを使う"
+            icon="copy-outline"
+            variant="secondary"
+            onPress={() => setChoosingTemplate(true)}
           />
-        </View>
-
-        <View style={styles.field}>
-          <Text style={styles.label}>
-            住所 <Text style={styles.optional}>任意</Text>
-          </Text>
-          <TextInput
-            ref={addressRef}
-            style={styles.input}
-            value={values.address}
-            onChangeText={(address) => typeOcrField("address", address)}
-            placeholder="例: 東京都新宿区西新宿1-2-3"
-            placeholderTextColor={colors.faint}
-            accessibilityLabel="住所"
-            returnKeyType="next"
-            submitBehavior="submit"
-            onSubmitEditing={() => urlRef.current?.focus()}
-          />
-        </View>
-
-        <View style={styles.field}>
-          <Text style={styles.label}>
-            URL <Text style={styles.optional}>任意・複数登録可。空欄は保存時に除きます</Text>
-          </Text>
-          <UrlFields ref={urlRef} urls={values.urls} onChange={(urls) => set({ urls })} />
-        </View>
-
-        <View style={styles.field}>
-          <Text style={styles.label}>
-            電話番号 <Text style={styles.optional}>任意</Text>
-          </Text>
-          <TextInput
-            style={styles.input}
-            value={values.phone}
-            onChangeText={(phone) => set({ phone })}
-            placeholder="例: 03-1234-5678"
-            placeholderTextColor={colors.faint}
-            accessibilityLabel="電話番号"
-            keyboardType="phone-pad"
-          />
-        </View>
-
-        <View style={styles.field}>
-          <Text style={styles.label}>行きたい度</Text>
-          <StarRating
-            value={values.desireLevel}
-            onChange={(desireLevel) => set({ desireLevel })}
-            symbol="walk"
-          />
-        </View>
-
-        <View style={styles.field}>
-          <Text style={styles.label}>
-            個人的評価 <Text style={styles.optional}>自分にとっての総合点。同じ星をタップで解除</Text>
-          </Text>
-          <StarRating
-            value={values.personalRating}
-            onChange={(personalRating) => set({ personalRating })}
-            allowClear
-          />
-        </View>
-
-        <View style={styles.field}>
-          <RestaurantStatusToggles
-            value={values}
-            onToggle={(key) => setValues((current) => ({ ...current, [key]: !current[key] }))}
-          />
-        </View>
-
-        <View style={styles.field}>
-          <Text style={styles.label}>
-            ジャンル <Text style={styles.optional}>任意・複数選択可</Text>
-          </Text>
-          <TagSelector
-            tags={labels.genres.slice().sort(byName)}
-            selectedIds={values.genreIds}
-            onToggle={(labelId) => toggle("genreIds", labelId)}
-            onCreate={createGenre}
-            creating={creating}
-            placeholder="ジャンルを検索、なければ新規作成"
-          />
-        </View>
-
-        <View style={styles.field}>
-          <Text style={styles.label}>
-            エリア <Text style={styles.optional}>任意・複数選択可</Text>
-          </Text>
-          <TagSelector
-            tags={labels.areas.slice().sort(byName)}
-            selectedIds={values.areaIds}
-            onToggle={(labelId) => toggle("areaIds", labelId)}
-            onCreate={createArea}
-            creating={creating}
-            placeholder="エリアを検索、なければ新規作成"
-          />
-        </View>
-
-        <View style={styles.field}>
-          <Text style={styles.label}>
-            予算 <Text style={styles.optional}>任意・1人あたりの目安</Text>
-          </Text>
-          <View style={styles.chips}>
-            {PRICE_RANGE_OPTIONS.map((option) => {
-              const selected = values.priceRange === option.value;
-              return (
-                <Pressable
-                  key={option.value}
-                  onPress={() => set({ priceRange: selected ? "" : option.value })}
-                  style={[styles.chip, selected && styles.chipOn]}
-                >
-                  <Text style={[styles.chipLabel, selected && styles.chipLabelOn]}>
-                    {option.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-        </View>
-
-        {sceneTags.length > 0 && (
-          <View style={styles.field}>
-            <Text style={styles.label}>
-              シーン <Text style={styles.optional}>複数選択可</Text>
-            </Text>
-            <View style={styles.chips}>
-              {sceneTags.map((tag) => (
-                <TagChip
-                  key={tag.id}
-                  tag={tag}
-                  selected={values.tagIds.includes(tag.id)}
-                  onPress={() => toggle("tagIds", tag.id)}
-                />
-              ))}
-            </View>
-          </View>
         )}
 
-        <View style={styles.field}>
-          <Text style={styles.label}>
-            メモ <Text style={styles.optional}>任意</Text>
-          </Text>
-          <TextInput
-            style={[styles.input, styles.memo]}
-            value={values.memo}
-            onChangeText={(memo) => set({ memo })}
-            placeholder="おすすめメニュー、誰に教えてもらったかなど"
-            placeholderTextColor={colors.faint}
-            accessibilityLabel="メモ"
-            multiline
-          />
-        </View>
-
-        <View style={styles.field}>
-          <Text style={styles.label}>
-            タグ <Text style={styles.optional}>任意・複数選択可</Text>
-          </Text>
-          <TagSelector
-            tags={generalTags}
-            selectedIds={values.tagIds}
-            onToggle={(labelId) => toggle("tagIds", labelId)}
-            onCreate={createTag}
-            creating={creating}
-            recentIds={recentTagIds}
-          />
-        </View>
-
-        {((isPro && lists.length > 0) || selectedListIds.length > 0) && (
-          <View style={styles.field}>
-            <Text style={styles.label}>
-              リスト <Text style={styles.optional}>任意・複数選択可</Text>
-            </Text>
-            <ListMembershipChips
-              lists={lists}
-              selectedIds={selectedListIds}
-              editable={isPro}
-              onToggle={(listId) =>
-                set({
-                  listIds: selectedListIds.includes(listId)
-                    ? selectedListIds.filter((existing) => existing !== listId)
-                    : [...selectedListIds, listId],
-                })
-              }
+        {visible.map(renderSection)}
+        {!showAll && folded.length > 0 && (
+          <Pressable
+            style={styles.fold}
+            onPress={() => setShowFolded((current) => !current)}
+            accessibilityRole="button"
+            accessibilityState={{ expanded: showFolded }}
+          >
+            <Ionicons
+              name={showFolded ? "chevron-up" : "chevron-down"}
+              size={18}
+              color={colors.primary}
             />
-          </View>
+            <Text style={[styles.pasteLabel, styles.flex]}>
+              詳しい項目{filled(folded).length > 0 ? `（入力あり: ${filled(folded).map(formSectionLabel).join("、")}）` : ""}
+            </Text>
+          </Pressable>
+        )}
+        {!showAll && showFolded && folded.map(renderSection)}
+        {!showAll && hidden.length > 0 && (
+          <Pressable
+            style={styles.fold}
+            onPress={() => setShowAll(true)}
+            accessibilityRole="button"
+          >
+            <Ionicons name="eye-outline" size={18} color={colors.primary} />
+            <Text style={[styles.pasteLabel, styles.flex]}>
+              すべて表示
+              {filled(hidden).length > 0
+                ? `（非表示の項目に入力あり: ${filled(hidden).map(formSectionLabel).join("、")}）`
+                : ""}
+            </Text>
+          </Pressable>
         )}
 
         <Text style={styles.hint}>
@@ -782,6 +965,19 @@ function RestaurantFormBody({
         )}
       </ScrollView>
 
+      {choosingTemplate && (
+        <TemplateSheet
+          templates={preferences?.formTemplates ?? []}
+          values={values}
+          labels={labels}
+          touched={touched}
+          onApply={(next) => {
+            setValues(next);
+            setChoosingTemplate(false);
+          }}
+          onClose={() => setChoosingTemplate(false)}
+        />
+      )}
       {duplicates && (
         <DuplicateSheet
           candidates={duplicates.candidates}
@@ -879,6 +1075,9 @@ const styles = themedStyles((c) =>
       color: c.ink,
       backgroundColor: c.surface,
     },
+    nickname: { flexDirection: "row", gap: 8 },
+    emoji: { width: 64, textAlign: "center", paddingHorizontal: 4 },
+    fold: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 48 },
     memo: { minHeight: 88, textAlignVertical: "top" },
     chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
     chip: {
@@ -899,11 +1098,12 @@ const styles = themedStyles((c) =>
       alignItems: "center",
       justifyContent: "center",
       gap: 8,
-      minHeight: 44,
+      minHeight: 48,
+      paddingHorizontal: 12,
       borderRadius: radii.sm,
       backgroundColor: c.primarySoft,
     },
-    pasteLabel: { fontSize: 14, fontWeight: "700", color: c.primary },
+    pasteLabel: { flexShrink: 1, fontSize: 14, fontWeight: "700", color: c.primary },
     subActions: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: 8 },
     subAction: {
       flexDirection: "row",

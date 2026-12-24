@@ -21,6 +21,7 @@ import { Button } from "@/ui/Button";
 import { LoadError } from "@/ui/LoadError";
 import { ProSection } from "@/ui/ProSection";
 import { RestaurantImage } from "@/ui/RestaurantImage";
+import { Skeleton } from "@/ui/Skeleton";
 import { StarRating } from "@/ui/StarRating";
 import { cardSurface, colors, hofSurface, themedStyles } from "@/ui/theme";
 
@@ -67,7 +68,7 @@ export default function StatsScreen() {
 
   if (isError && !data) return <LoadError onRetry={() => void refetch()} />;
   if (isLoading || !data) {
-    return <View style={styles.center} />;
+    return <Skeleton kind="detail" />;
   }
 
   // 保存が1件も無いうちは振り返る対象が存在しない。数字を並べず保存へ誘導する。
@@ -237,7 +238,7 @@ function DormantSection({ restaurants }: { restaurants: Restaurant[] }) {
             }
           >
             <View style={styles.dormantBody}>
-              <Text style={styles.dormantName} numberOfLines={1}>
+              <Text style={styles.dormantName} numberOfLines={2}>
                 {restaurant.name}
               </Text>
               <Text style={styles.dormantMeta}>保存から{daysSince(restaurant.createdAt)}日</Text>
@@ -307,7 +308,7 @@ function LabelRanking({ title, items }: { title: string; items: LabelVisitCount[
       ) : (
         items.map((item) => (
           <View key={item.id} style={styles.trendRow}>
-            <Text style={styles.trendName} numberOfLines={1}>
+            <Text style={styles.trendName} numberOfLines={2}>
               {item.name}
             </Text>
             <View style={styles.trendTrack}>
@@ -350,12 +351,12 @@ function HighlightSection({ highlights }: { highlights: MemoryHighlight[] }) {
           }
         >
           <RestaurantImage
-            uri={highlight.photoUri}
+            thumbnail uri={highlight.photoUri}
             style={styles.highlightImage}
             iconSize={18}
             showLabel={false}
           />
-          <Text style={styles.highlightName} numberOfLines={1}>
+          <Text style={styles.highlightName} numberOfLines={2}>
             {highlight.restaurantName}
           </Text>
         </Pressable>
@@ -463,7 +464,7 @@ const styles = themedStyles((c) =>
       paddingVertical: 12,
     },
     chartColumn: { flex: 1, alignItems: "center", gap: 3 },
-    chartValue: { fontSize: 10, fontWeight: "700", color: c.sub, height: 13 },
+    chartValue: { fontSize: 10, fontWeight: "700", color: c.sub, minHeight: 13 },
     chartTrack: { height: CHART_HEIGHT, justifyContent: "flex-end" },
     chartBar: { width: 12, borderRadius: 3, backgroundColor: c.primary },
     chartLabel: { fontSize: 10, color: c.faint, fontWeight: "700" },

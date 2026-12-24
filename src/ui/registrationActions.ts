@@ -12,12 +12,16 @@ import { refreshRestaurantQueries } from "@/state/restaurantQueries";
 import { showToast } from "@/ui/Toast";
 
 /** 新規登録の完了表示。直前に作った分だけを取り消せる (docs/specs/save-and-browse.md A4)。 */
-export function showRegisteredToast(
+export async function showRegisteredToast(
   queryClient: QueryClient,
   receipt: RegistrationReceipt,
   message = "保存しました",
-): void {
-  showToast(message, [
+): Promise<void> {
+  const hiddenBy = await findHidingSmartList(receipt.restaurant.id).catch(() => null);
+  const note = hiddenBy
+    ? `。いま表示中の「${hiddenBy}」の条件には合わないため、一覧には出ません`
+    : "";
+  showToast(message + note, [
     {
       label: "開く",
       onPress: () =>
@@ -41,6 +45,14 @@ export function showRegisteredToast(
       },
     },
   ]);
+}
+
+/** 選んでいるスマートリストの条件に合わず、保存しても一覧に出ない店なら、そのリスト名を返す。 */
+export async function findHidingSmartList(restaurantId: string): Promise<string | null> {
+  const list = await localSqliteRepository.lists.getActiveList();
+  if (!list?.smart) return null;
+  const visible = await localSqliteRepository.restaurants.isInActiveList(restaurantId);
+  return visible ? null : list.name;
 }
 
 /** とりあえず保存の完了表示。created が false(既存の下書きの更新)なら取り消しは出さない。 */

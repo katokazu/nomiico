@@ -1,10 +1,11 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useState } from "react";
-import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { localSqliteRepository } from "@/data/sqlite";
 import { enableNotificationsFromPrompt } from "@/services/notifications/runtime";
 import { useNotificationPromptStore } from "@/state/notificationPromptStore";
+import { Modal } from "@/ui/AppModal";
 import { Button } from "@/ui/Button";
 import { colors, themedStyles } from "@/ui/theme";
 

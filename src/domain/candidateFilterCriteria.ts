@@ -1,6 +1,6 @@
-import type { Area, CandidateFilter, Genre, Tag } from "@/domain/models";
-import { BUDGET_FILTER_OPTIONS } from "@/domain/priceRange";
-import { copyRatingRanges, describeRatingRanges } from "@/domain/ratingRange";
+import { copyLabelCriteria, listCriteriaParts, type CriteriaLookups } from "@/domain/criteriaParts";
+import type { CandidateFilter } from "@/domain/models";
+import { copyRatingRanges } from "@/domain/ratingRange";
 
 /** 最近行った店の除外で選べる日数 (docs/specs/choice-and-visit.md G9)。 */
 export const RECENT_VISIT_DAY_OPTIONS = [7, 30, 90] as const;
@@ -40,6 +40,7 @@ export function normalizeCandidateFilter(filter: CandidateFilter): CandidateFilt
   if (filter.hallOfFame) normalized.hallOfFame = true;
   if (filter.favoriteOnly) normalized.favoriteOnly = true;
   copyRatingRanges(filter, normalized);
+  copyLabelCriteria(filter, normalized);
   return normalized;
 }
 
@@ -72,46 +73,10 @@ export function candidateFilterKey(filter: CandidateFilter): string {
   return JSON.stringify(normalizeCandidateFilter(filter));
 }
 
-/** 決定条件の表示ラベル。タグ/ジャンル/エリア名は現在の一覧から引く(削除済みは無視)。 */
-export function describeCandidateFilter(
-  filter: CandidateFilter,
-  lookups: { tags: Tag[]; genres: Genre[]; areas: Area[] },
-): string {
-  const normalized = normalizeCandidateFilter(filter);
-  const { tags, genres, areas } = lookups;
-  const parts: string[] = [];
-  if (normalized.genreIds) {
-    parts.push(
-      ...normalized.genreIds
-        .map((id) => genres.find((g) => g.id === id)?.name)
-        .filter((n): n is string => !!n),
-    );
-  }
-  if (normalized.areaIds) {
-    parts.push(
-      ...normalized.areaIds
-        .map((id) => areas.find((a) => a.id === id)?.name)
-        .filter((n): n is string => !!n),
-    );
-  }
-  if (normalized.tagIds) {
-    const names = normalized.tagIds
-      .map((tagId) => tags.find((tag) => tag.id === tagId)?.name)
-      .filter((name): name is string => !!name);
-    parts.push(...names);
-  }
-  if (normalized.budgetMax !== undefined) {
-    const option = BUDGET_FILTER_OPTIONS.find((o) => o.max === normalized.budgetMax);
-    parts.push(option?.label ?? `〜${normalized.budgetMax}円`);
-    if (normalized.excludeUnknownBudget) parts.push("予算未設定を除く");
-  }
-  if (normalized.excludeVisited) parts.push("訪問済みを除く");
-  if (normalized.visitedOnly) parts.push("訪問済みのみ");
-  if (normalized.recentVisitDays !== undefined) {
-    parts.push(`${normalized.recentVisitDays}日以内に行った店を除く`);
-  }
-  if (normalized.hallOfFame) parts.push("殿堂入り");
-  if (normalized.favoriteOnly) parts.push("お気に入り");
-  describeRatingRanges(normalized, parts);
+/** 決定条件の表示ラベル。タグ/ジャンル/エリア名は現在の一覧から引く。 */
+export function describeCandidateFilter(filter: CandidateFilter, lookups: CriteriaLookups): string {
+  const parts = listCriteriaParts(normalizeCandidateFilter(filter), lookups).map(
+    (part) => part.label,
+  );
   return parts.length > 0 ? parts.join(" / ") : "条件なし";
 }

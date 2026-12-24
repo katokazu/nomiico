@@ -14,7 +14,8 @@
 
 - テーブル: snake_case 複数形。カラム: snake_case。
 - 外部キーは `<entity>_id`。
-- ソフトデリートは使わず、`archived`（店舗）/ セッション `status` で状態を表現する。
+- 状態は `archived`（店舗）/ セッション `status` で表す。店舗と訪問の削除だけは、ゴミ箱として `deleted_at` で論理削除する
+  （[ADR F-0002](../adr/follow-up/0002-trash-and-restore.md)）。読み取りは必ず `conditions.ts` の `liveRestaurant`・`liveVisit` を通す。
 
 ## テーブル
 
@@ -46,7 +47,7 @@
 | presets_seeded_at       | TEXT    | NULL可                      | プリセット(システムタグ/ジャンル)を初回一度だけシードするためのマーカー。NULL のときのみ起動時にシードし、完了後に現在時刻を記録する。以降は再シードしない |
 | resurfacing_plan        | TEXT    | NULL可                      | 先行スケジュール済みリサーフェシング通知の計画（JSON 配列: restaurantId/kind/fireAt/title/body/notificationId）。次回起動時に発火済み分を `restaurants.last_suggested_at` へ反映する（[resurfacing](../specs/resurfacing.md)） |
 | active_list_id          | TEXT    | NULL可                      | いま選んでいるリスト（[lists](../specs/lists.md)）。NULL =「すべて」。FK は張らず、指す先のリストが無ければ NULL として扱う |
-| preferences | TEXT | NULL可 | 端末内の表示設定（JSON、`AppPreferences`）。並び順・表示形式・最近使ったタグ・動きの軽減・最終書き出し日時・前回のガチャ条件など。未設定のキーは既定の動き |
+| preferences | TEXT | NULL可 | 端末内の表示設定（JSON、`AppPreferences`）。並び順・表示形式・最近使ったタグ・動きの軽減・最終書き出し日時・前回のガチャ条件、登録フォームの並び（`formLayout`）・初期値（`formDefaults`）・テンプレート（`formTemplates`）、一覧の表示項目（`listFields`）、ホームの並び（`homeLayout`）、ショートカット（`shortcuts`）、手渡しの設定と手渡し中の印（`handoff`・`handoffActive`）、登録中に裏へ回ったときの入力の控え（`unsavedForm`）など。未設定のキーは既定の動き |
 | updated_at              | TEXT    | NOT NULL                    | 更新日時(UTC)                                                                                               |
 
 - `notif_permission_status = unasked` の間は、初回保存完了後に文脈付き許可シートを出す。`deferred`（あとで）はシート再提示を抑制し、設定からはいつでもオンにできる。
@@ -69,7 +70,17 @@
 | phone | TEXT | NULL可 | 電話番号（入力した表記のまま） |
 | business_status | TEXT | NULL可 | `closed`=閉業 / `suspended`=休業。NULL=営業中または未確認。候補・通知・ウィジェットから外す |
 | pinned_at | TEXT | NULL可 | ピン留めした日時（[ADR 0017](../adr/0017-pinned-restaurants.md)）。NULL=未ピン |
-| thumbnail_url     | TEXT    | NULL可                                          | ユーザーが撮影・選択したローカル画像URI等                                  |
+| pin_release_kind | TEXT | NULL可 | 通常ピンの解除方法（`PIN_RELEASE_KINDS`）。NULL=手動 |
+| pin_expires_at | TEXT | NULL可 | 通常ピンが外れる日時（UTC）。この時刻以降は未ピンとして読む |
+| pins_changed_at | TEXT | NULL可 | ピンを最後に変えた日時。訪問の取り消しで、外れたピンを戻してよいかの判定に使う |
+| deleted_at | TEXT | NULL可 | ゴミ箱に入れた日時。NULL の行だけを通常の画面・集計・抽選で読む |
+| deletion_id | TEXT | NULL可 | 1回の削除操作のまとまり。店を戻すとき、一緒に消した訪問だけを戻す |
+| restore_until | TEXT | NULL可 | 復元できる期限の目安（表示用。期限による自動消去はしない） |
+| nickname | TEXT | NULL可 | 自分だけの呼び名。店名の代わりにはせず、一覧・詳細で添える。共有・手渡し中は出さない |
+| search_nickname | TEXT | NOT NULL, 既定 '' | 愛称の検索用キー（`search_name` と同じ正規化） |
+| emoji | TEXT | NULL可 | 店の絵文字1つ。写真が無いときの代わりの絵に使う |
+| url_labels | TEXT | NULL可 | URL の名前と用途（JSON、キーは URL）。`src/domain/urlLabels.ts` |
+| thumbnail_url     | TEXT    | NULL可                                          | 表紙の写し。元は `restaurant_photos` の先頭で、`writePhotos` が一緒に更新する |
 | nearest_station   | TEXT    | NULL可                                          | 最寄駅                                                                     |
 | address           | TEXT    | NULL可                                          | 住所                                                                       |
 | price_range       | TEXT    | NULL可                                          | 予算上限の数値文字列（固定選択、`src/domain/priceRange.ts`。旧データは自由文字列） |
@@ -101,7 +112,40 @@
 - `idx_restaurants_owner_archived_rating` (owner_id, archived, personal_rating) — 個人的評価ソート用
 - `idx_restaurants_owner_archived_last_visited` (owner_id, archived, last_visited_at) — 最終訪問日ソート用
 - `idx_restaurants_owner_archived_pinned` (owner_id, archived, pinned_at) — ピン留め一覧用
+- `idx_restaurants_owner_deleted` (owner_id, deleted_at) — ゴミ箱用
 - `idx_restaurants_normalized_url` (owner_id, normalized_url) — 重複判定用
+
+### pin_types
+
+色付きピンの種類（[ADR F-0001](../adr/follow-up/0001-pin-and-rule-scope.md)）。通常ピンは `restaurants.pinned_at` のままで、ここには入れない。
+
+| カラム | 型 | 制約 | 説明 |
+| --- | --- | --- | --- |
+| id | TEXT | PK | UUID。条件にもこの ID を保存する |
+| owner_id | TEXT | NOT NULL, FK | |
+| name | TEXT | NOT NULL | 所有者内で一意 |
+| color | TEXT | NOT NULL | `PIN_COLORS`（red/orange/yellow/green/blue/purple/black） |
+| icon | TEXT | NOT NULL | 形（Ionicons 名、`src/ui/pinColors.ts`） |
+| sort_order | INTEGER | NOT NULL | 表示順 |
+| created_at | TEXT | NOT NULL | |
+
+### restaurant_pins
+
+店への色付きピンの付与。主キーは (restaurant_id, pin_type_id)、どちらの削除でも CASCADE。
+`pinned_at`・`release_kind`・`expires_at` を持ち、`expires_at` 以降の行は消さずに未設定として読む。
+
+### restaurant_photos
+
+店舗の写真（1店に複数）。並びの先頭が表紙。変更は必ず `src/data/sqlite/photoRows.ts` の `writePhotos` を通し、
+`restaurants.thumbnail_url` と食い違わせない。
+
+| カラム | 型 | 制約 | 説明 |
+| --- | --- | --- | --- |
+| id | TEXT | PK | |
+| restaurant_id | TEXT | NOT NULL, FK→restaurants（CASCADE） | |
+| path | TEXT | NOT NULL | アプリ領域の相対パス。店ごとに一意 |
+| sort_order | INTEGER | NOT NULL, 既定 0 | 0 が表紙 |
+| focus_x / focus_y | REAL | NOT NULL, 既定 0.5 | 枠で切り抜くときの中心（0〜1）。画像そのものは切らない |
 
 ### tags
 
@@ -191,10 +235,12 @@ PK (restaurant_id, area_id)。インデックス `idx_restaurant_areas_area` (ar
 | icon       | TEXT    | NULL可                   | Ionicons のアイコン名（ラベルと同じプリセット） |
 | color      | TEXT    | NULL可                   | 表示色（HEX）                     |
 | sort_order | INTEGER | NOT NULL, default 0      | 並び順（作成順に採番）            |
+| rule       | TEXT    | NULL可                   | スマートリストの条件（版付き JSON、`src/domain/smartList.ts`）。NULL は手で店を入れる固定リスト |
 | created_at | TEXT    | NOT NULL                 | 作成日時(UTC)                     |
 | updated_at | TEXT    | NOT NULL                 | 更新日時(UTC)                     |
 
-制約: UNIQUE (owner_id, name)
+制約: UNIQUE (owner_id, name)。`rule` のあるリストは `restaurant_lists` に行を持たず、読むたびに条件で店を決める。
+読めない条件や消えたラベルを指す条件は、対象を広げずに0件とする。
 
 ### restaurant_lists
 
@@ -237,9 +283,11 @@ PK (restaurant_id, tag_id)。インデックス `idx_restaurant_tags_tag` (tag_i
 | companion           | TEXT    | NULL可                                             | 同行者（複数は区切り文字で連結。UI はチップ表示）                               |
 | revisit             | TEXT    | NULL可                                             | enum: `yes`(また行きたい)/`meh`(うーん)/`no`(もういい)。記録画面の3値セグメント |
 | photo_uri           | TEXT    | NULL可                                             | ユーザー撮影/添付写真のローカル URI（思い出カードのヒーロー画像）               |
+| released_pins | TEXT | NULL可 | この記録で外れた「訪問したら」のピン（JSON）。直後の取り消しで戻すための控え |
+| deleted_at / deletion_id / restore_until | TEXT | NULL可 | ゴミ箱。意味は `restaurants` と同じ |
 | created_at          | TEXT    | NOT NULL                                           |                                                                                 |
 
-インデックス `idx_visits_restaurant` (restaurant_id)、`idx_visits_session` (decision_session_id)。
+インデックス `idx_visits_owner_deleted` (owner_id, deleted_at)、`idx_visits_restaurant` (restaurant_id)、`idx_visits_session` (decision_session_id)。
 
 - `revisit = 'no'`（もういい）は店舗のアーカイブ提案のトリガにできる（[home-and-decision-ux](../specs/home-and-decision-ux.md) 記録タブ）。実際の `archived` 更新は別操作。
 - 写真は MVP では 1 訪問 1 枚（`photo_uri`）。複数枚は将来 `visit_photos` テーブルへ切り出す（下記「未決事項」）。
@@ -332,8 +380,14 @@ CSV 一括取り込みの単位（[csv-import](../specs/csv-import.md)）。Undo
 | record_prompt_dismissed_at | TEXT    | NULL可                    | 記録うながしバナーを閉じた/記録した日時。未記録検出から外す（[home-and-decision-ux](../specs/home-and-decision-ux.md) 記録うながし）                                                                                                |
 | created_at                 | TEXT    | NOT NULL                  |                                                                                                                                                                                                                                     |
 | completed_at               | TEXT    | NULL可                    |                                                                                                                                                                                                                                     |
+| origin | TEXT | NULL可 | 決めた入口（今日の一店・詳細など）。NULL は決定モードか、導入前で不明 |
+| draw_method | TEXT | NULL可 | 抽選の選び方（`DRAW_METHODS`）。導入前の行は推定せず NULL |
+| draw_count | INTEGER | NULL可 | 引いた件数 |
+| replaces_session_id | TEXT | NULL可 | 満席などで決め直したとき、差し替えた元の決定 |
+| undone_at | TEXT | NULL可 | 取り消した日時。行は残し、履歴で「取り消した決定」と示す |
+| previous_suggested_at | TEXT | NULL可 | 決定前の `last_suggested_at`。取り消しで元に戻すための控え |
 
-インデックス `idx_sessions_owner_status` (owner_id, status)。
+インデックス `idx_sessions_owner_status` (owner_id, status)、`idx_sessions_owner_completed` (owner_id, completed_at)。
 
 - **記録うながし**の検出: `status = completed` かつ `decided_restaurant_id` 有り かつ `record_prompt_dismissed_at` が NULL かつ当該セッションを参照する `visits` が無いもの。`visits.decision_session_id` で結ぶ。
 - `decided_restaurant_id` の FK は ON DELETE 指定なし（NO ACTION）。店舗の物理削除時は Repository の `delete` が先に参照を NULL へ外す（セッション自体は決定履歴として残す）。
@@ -365,7 +419,7 @@ CSV 一括取り込みの単位（[csv-import](../specs/csv-import.md)）。Undo
 
 ## 画像パス
 
-- `restaurants.thumbnail_url`・`visits.photo_uri`・`drafts.image_path` のうちアプリ領域（`documentDirectory/images/`）の画像は、
+- `restaurant_photos.path`・`restaurants.thumbnail_url`・`visits.photo_uri`・`drafts.image_path` のうちアプリ領域（`documentDirectory/images/`）の画像は、
   相対パス `images/<file>` で保存する。読み出し時（`mappers.ts` 等）に現在の `documentDirectory` を前に付ける
   （`src/data/sqlite/imagePath.ts`）。iOS は再インストール・復元でアプリ領域の絶対パスが変わるため。
 - アプリ領域外の URI（リモート URL 等）はそのまま保存する。
@@ -380,7 +434,8 @@ CSV 一括取り込みの単位（[csv-import](../specs/csv-import.md)）。Undo
 
 ## 削除規則
 
-- 店舗削除は物理削除（CASCADE で tags 関連・visits・candidates も削除）。ただし UI からの通常操作は `archived=1` を優先し、物理削除は明示操作のみ。
+- 店舗・訪問の削除は、ゴミ箱へ移す論理削除（`TrashRepository`）。ゴミ箱での「完全に削除」だけが物理削除で、CASCADE で関連行も消える。
+- `restore_until` を過ぎても自動では消さない（`src/config/trash.ts` の `TRASH_AUTO_PURGE_ENABLED=false`）。
 - 店舗の統合（[save-and-browse](../specs/save-and-browse.md) A3）は `RestaurantMergeRepository.absorb` で行う。
   `restaurants` を参照する表は多くが CASCADE なので、先に行を消すと訪問と写真を失う。必ず全参照を付け替え、
   残っていないことを確かめてから行だけを消す。`restaurants` を参照する表を足したら `absorb` にも加える。
@@ -392,6 +447,7 @@ CSV 一括取り込みの単位（[csv-import](../specs/csv-import.md)）。Undo
 ## マイグレーション
 
 - Drizzle のマイグレーションファイルで管理。スキーマ変更は必ずマイグレーションを追加。
+- 移行に失敗したときは DB を初期化せず、復旧画面（`src/ui/RecoveryScreen.tsx`）で再試行と救出用の書き出しを案内する。
 - アプリ起動時に未適用マイグレーションを実行し、初回はプリセットタグと `user_settings` 既定行をシードする。
 
 ## Open Questions（解消済み）

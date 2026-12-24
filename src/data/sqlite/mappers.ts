@@ -1,4 +1,5 @@
-import { eq, inArray } from "drizzle-orm";
+import { parseSmartRule } from "@/domain/smartList";
+import { asc, eq, inArray } from "drizzle-orm";
 
 import type {
   Area,
@@ -12,16 +13,24 @@ import type {
   Visit,
 } from "@/domain/models";
 
+import { isPinActive, type PinColor, type PinReleaseKind, type PinType, type RestaurantPin } from "@/domain/pins";
+
+import type { RestaurantPhoto } from "@/domain/photos";
+import { parseUrlLabels } from "@/domain/urlLabels";
+
 import type { db as Database } from "./client";
+import { loadPhotosByRestaurantId } from "./photoRows";
 import {
   areas,
   decisionCandidates,
   decisionSessions,
   genres,
   lists,
+  pinTypes,
   restaurantAreas,
   restaurantGenres,
   restaurantLists,
+  restaurantPins,
   restaurantTags,
   restaurants,
   tags,
@@ -29,6 +38,7 @@ import {
   visits,
 } from "./schema";
 import { resolveImagePath } from "./imagePath";
+import { nowIso } from "./util";
 
 /**
  * DB行(snake_case) ↔ ドメイン型(camelCase)の変換 (docs/standards/coding.md #命名)。
@@ -82,6 +92,17 @@ export function toList(row: ListRow): RestaurantList {
     name: row.name,
     icon: row.icon ?? undefined,
     color: row.color ?? undefined,
+    ...(row.rule !== null && { smart: parseSmartRule(row.rule) }),
+  };
+}
+
+export function toPinType(row: typeof pinTypes.$inferSelect): PinType {
+  return {
+    id: row.id,
+    name: row.name,
+    color: row.color as PinColor,
+    icon: row.icon,
+    sortOrder: row.sortOrder,
   };
 }
 
@@ -91,7 +112,11 @@ export function toRestaurant(
   restaurantGenresList: Genre[] = [],
   restaurantAreasList: Area[] = [],
   restaurantListsList: RestaurantList[] = [],
+  pins: RestaurantPin[] = [],
+  photos: RestaurantPhoto[] = [],
 ): Restaurant {
+  // 期限を過ぎた通常ピンは、行を書き換えなくても外れた扱いにする。
+  const pinnedAt = isPinActive(row.pinExpiresAt, nowIso()) ? row.pinnedAt : null;
   return {
     id: row.id,
     name: row.name,
@@ -99,14 +124,26 @@ export function toRestaurant(
     extraUrls: row.extraUrls ? (JSON.parse(row.extraUrls) as string[]) : undefined,
     sourceType: row.sourceType as Restaurant["sourceType"],
     normalizedUrl: row.normalizedUrl ?? undefined,
+    urlLabels: row.urlLabels ? parseUrlLabels(JSON.parse(row.urlLabels)) : undefined,
     thumbnailUrl: resolveImagePath(row.thumbnailUrl ?? undefined),
+    photos,
+    nickname: row.nickname ?? undefined,
+    emoji: row.emoji ?? undefined,
     nearestStation: row.nearestStation ?? undefined,
     address: row.address ?? undefined,
     priceRange: row.priceRange ?? undefined,
     memo: row.memo ?? undefined,
     phone: row.phone ?? undefined,
     businessStatus: (row.businessStatus as Restaurant["businessStatus"]) ?? undefined,
-    pinnedAt: row.pinnedAt ?? undefined,
+    pinnedAt: pinnedAt ?? undefined,
+    pinRelease:
+      pinnedAt && row.pinReleaseKind
+        ? {
+            kind: row.pinReleaseKind as PinReleaseKind,
+            expiresAt: row.pinExpiresAt ?? undefined,
+          }
+        : undefined,
+    pins,
     desireLevel: row.desireLevel,
     favorite: row.favorite === 1,
     personalRating: row.personalRating,
@@ -208,25 +245,58 @@ export async function loadListsByRestaurantId(
   return grouped;
 }
 
+/** いま有効な色付きピン。種類の並び順で返す。 */
+export async function loadPinsByRestaurantId(
+  db: typeof Database,
+  restaurantIds: string[],
+): Promise<Map<string, RestaurantPin[]>> {
+  const grouped = new Map<string, RestaurantPin[]>();
+  if (restaurantIds.length === 0) return grouped;
+  const now = nowIso();
+  const rows = await db
+    .select({ pin: restaurantPins, type: pinTypes })
+    .from(restaurantPins)
+    .innerJoin(pinTypes, eq(restaurantPins.pinTypeId, pinTypes.id))
+    .where(inArray(restaurantPins.restaurantId, restaurantIds))
+    .orderBy(asc(pinTypes.sortOrder), asc(pinTypes.createdAt), asc(pinTypes.id));
+  for (const { pin, type } of rows) {
+    if (!isPinActive(pin.expiresAt, now)) continue;
+    const entries = grouped.get(pin.restaurantId) ?? [];
+    entries.push({
+      type: toPinType(type),
+      pinnedAt: pin.pinnedAt,
+      release: {
+        kind: pin.releaseKind as PinReleaseKind,
+        expiresAt: pin.expiresAt ?? undefined,
+      },
+    });
+    grouped.set(pin.restaurantId, entries);
+  }
+  return grouped;
+}
+
 export async function toRestaurantsWithTags(
   db: typeof Database,
   rows: RestaurantRow[],
 ): Promise<Restaurant[]> {
   const ids = rows.map((row) => row.id);
-  const [tagsByRestaurant, genresByRestaurant, areasByRestaurant, listsByRestaurant] =
-    await Promise.all([
-      loadTagsByRestaurantId(db, ids),
-      loadGenresByRestaurantId(db, ids),
-      loadAreasByRestaurantId(db, ids),
-      loadListsByRestaurantId(db, ids),
-    ]);
+  const [tagsMap, genresMap, areasMap, listsMap, pinsMap, photosMap] = await Promise.all([
+    loadTagsByRestaurantId(db, ids),
+    loadGenresByRestaurantId(db, ids),
+    loadAreasByRestaurantId(db, ids),
+    loadListsByRestaurantId(db, ids),
+    loadPinsByRestaurantId(db, ids),
+    loadPhotosByRestaurantId(db, ids),
+  ]);
   return rows.map((row) =>
     toRestaurant(
       row,
-      tagsByRestaurant.get(row.id) ?? [],
-      genresByRestaurant.get(row.id) ?? [],
-      areasByRestaurant.get(row.id) ?? [],
-      listsByRestaurant.get(row.id) ?? [],
+      tagsMap.get(row.id) ?? [],
+      genresMap.get(row.id) ?? [],
+      areasMap.get(row.id) ?? [],
+      listsMap.get(row.id) ?? [],
+      pinsMap.get(row.id) ?? [],
+      photosMap.get(row.id) ?? [],
     ),
   );
 }
@@ -235,19 +305,8 @@ export async function toRestaurantWithTags(
   db: typeof Database,
   row: RestaurantRow,
 ): Promise<Restaurant> {
-  const [tags, genresMap, areasMap, listsMap] = await Promise.all([
-    loadTagsByRestaurantId(db, [row.id]),
-    loadGenresByRestaurantId(db, [row.id]),
-    loadAreasByRestaurantId(db, [row.id]),
-    loadListsByRestaurantId(db, [row.id]),
-  ]);
-  return toRestaurant(
-    row,
-    tags.get(row.id) ?? [],
-    genresMap.get(row.id) ?? [],
-    areasMap.get(row.id) ?? [],
-    listsMap.get(row.id) ?? [],
-  );
+  const [restaurant] = await toRestaurantsWithTags(db, [row]);
+  return restaurant;
 }
 
 export function toVisit(row: VisitRow): Visit {
@@ -302,6 +361,11 @@ export function toDecisionSession(
     recordPromptDismissedAt: row.recordPromptDismissedAt ?? undefined,
     createdAt: row.createdAt,
     completedAt: row.completedAt ?? undefined,
+    origin: (row.origin as DecisionSession["origin"]) ?? undefined,
+    drawMethod: (row.drawMethod as DecisionSession["drawMethod"]) ?? undefined,
+    drawCount: row.drawCount ?? undefined,
+    replacesSessionId: row.replacesSessionId ?? undefined,
+    undoneAt: row.undoneAt ?? undefined,
     candidates,
   };
 }

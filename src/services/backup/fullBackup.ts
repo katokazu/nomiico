@@ -3,17 +3,21 @@ import * as FileSystem from "expo-file-system/legacy";
 import * as Sharing from "expo-sharing";
 
 import type { Draft, Restaurant, Visit } from "@/domain/models";
-import { protectImage } from "@/services/media/imageProtection";
-import { IMAGE_DIR } from "@/services/media/persistImage";
 
+import { toPhoto, type RestaurantPhoto } from "@/domain/photos";
+import { toPinRecords } from "@/domain/pins";
+
+import { requireFreeSpace } from "./freeSpace";
 import {
   BUNDLE_APP,
   BUNDLE_TYPE,
   BUNDLE_VERSION,
-  parseBundle,
+  countBundle,
   serializeBundle,
+  validateBundle,
   type BackupBundle,
   type BundleDraft,
+  type BundlePhoto,
   type BundleRestaurant,
   type BundleVisit,
 } from "./bundle";
@@ -55,11 +59,29 @@ async function embedLocalImage(
   }
 }
 
+async function embedPhotos(
+  photos: RestaurantPhoto[],
+  images: Record<string, string>,
+  uriToId: Map<string, string>,
+  missing: Set<string>,
+): Promise<BundlePhoto[]> {
+  const embedded: BundlePhoto[] = [];
+  for (const { uri, focusX, focusY } of photos) {
+    const image = await embedLocalImage(uri, images, uriToId, missing);
+    if (image) embedded.push({ image, focusX, focusY });
+  }
+  return embedded;
+}
+
+/** 店・訪問・下書き以外に書き出すもの。 */
+export type BundleExtras = Pick<BackupBundle, "pinTypes" | "decisions" | "setup">;
+
 /** 店舗＋訪問＋下書きからフルバックアップのバンドルを構築する。 */
 export async function buildBundle(
   restaurantList: Restaurant[],
   visitList: Visit[],
   draftList: Draft[] = [],
+  extras: BundleExtras = {},
 ): Promise<BackupBundle> {
   const images: Record<string, string> = {};
   const missing = new Set<string>();
@@ -67,13 +89,22 @@ export async function buildBundle(
 
   const bundleRestaurants: BundleRestaurant[] = [];
   for (const r of restaurantList) {
-    const thumbnailImage = await embedLocalImage(r.thumbnailUrl, images, uriToId, missing);
+    const photos = await embedPhotos(
+      r.photos?.length ? r.photos : r.thumbnailUrl ? [toPhoto(r.thumbnailUrl)] : [],
+      images,
+      uriToId,
+      missing,
+    );
     bundleRestaurants.push({
       ref: r.id,
       name: r.name,
       sourceUrl: r.sourceUrl,
       extraUrls: r.extraUrls ?? [],
-      thumbnailImage,
+      thumbnailImage: photos[0]?.image,
+      photos,
+      nickname: r.nickname,
+      emoji: r.emoji,
+      urlLabels: r.urlLabels,
       genres: r.genres.map((g) => g.name),
       areas: r.areas.map((a) => a.name),
       lists: r.lists.map((l) => l.name),
@@ -85,6 +116,8 @@ export async function buildBundle(
       phone: r.phone,
       businessStatus: r.businessStatus,
       pinnedAt: r.pinnedAt,
+      pinRelease: r.pinRelease,
+      pins: toPinRecords(r.pins),
       desireLevel: r.desireLevel,
       favorite: r.favorite,
       personalRating: r.personalRating,
@@ -107,6 +140,7 @@ export async function buildBundle(
       memo: v.memo,
       companion: v.companion,
       revisit: v.revisit,
+      decisionRef: v.decisionSessionId,
       photoImage,
       createdAt: v.createdAt,
     });
@@ -121,13 +155,17 @@ export async function buildBundle(
       sourceType: draft.sourceType,
       image: await embedLocalImage(draft.imageUri, images, uriToId, missing),
       listName: draft.listName,
-      form: draft.form,
+      photos: draft.form?.photos
+        ? await embedPhotos(draft.form.photos, images, uriToId, missing)
+        : undefined,
+      // 端末内のファイルの場所は書き出さない。写真は photos に入れてある。
+      form: draft.form && { ...draft.form, photos: undefined },
       createdAt: draft.createdAt,
       updatedAt: draft.updatedAt,
     });
   }
 
-  return {
+  const bundle: BackupBundle = {
     app: BUNDLE_APP,
     type: BUNDLE_TYPE,
     version: BUNDLE_VERSION,
@@ -135,9 +173,11 @@ export async function buildBundle(
     restaurants: bundleRestaurants,
     visits: bundleVisits,
     drafts: bundleDrafts,
+    ...extras,
     missingImages: missing.size,
     images,
   };
+  return { ...bundle, counts: countBundle(bundle) };
 }
 
 /**
@@ -148,13 +188,23 @@ export async function exportFullBackup(
   restaurantList: Restaurant[],
   visitList: Visit[],
   draftList: Draft[] = [],
+  extras: BundleExtras = {},
   onGenerated?: () => Promise<void>,
 ): Promise<{ uri: string; missingImages: number; sheetOpened: boolean }> {
-  const bundle = await buildBundle(restaurantList, visitList, draftList);
+  const bundle = await buildBundle(restaurantList, visitList, draftList, extras);
   const json = serializeBundle(bundle);
+  // 戻せないファイルを「書き出せた」と伝えないよう、復元と同じ検証を通してから渡す。
+  const checked = validateBundle(json);
+  if (!checked.ok || Object.values(checked.issues).some((count) => count > 0)) {
+    throw new Error("backup verification failed");
+  }
+  await requireFreeSpace(json.length);
   const stamp = new Date().toISOString().slice(0, 10);
   const uri = `${FileSystem.cacheDirectory}nomiico-backup-${stamp}.nomiico.json`;
   await FileSystem.writeAsStringAsync(uri, json, { encoding: FileSystem.EncodingType.UTF8 });
+  const written = await FileSystem.getInfoAsync(uri);
+  // UTF-8 のバイト数は文字数を下回らない。小さければ途中で切れている。
+  if (!written.exists || written.size < json.length) throw new Error("backup file is incomplete");
   await onGenerated?.();
   const sheetOpened = await Sharing.isAvailableAsync();
   if (sheetOpened) {
@@ -164,40 +214,4 @@ export async function exportFullBackup(
     });
   }
   return { uri, missingImages: bundle.missingImages ?? 0, sheetOpened };
-}
-
-/**
- * バンドル内の画像を端末の永続領域へ展開し、image id → ローカルURI の解決関数を返す。
- * 復元(importFullBackup)へ渡す。
- */
-export async function materializeImages(
-  bundle: BackupBundle,
-): Promise<(imageId: string) => string | undefined> {
-  const map = new Map<string, string>();
-  const ids = Object.keys(bundle.images);
-  if (ids.length > 0) {
-    try {
-      await FileSystem.makeDirectoryAsync(IMAGE_DIR, { intermediates: true });
-    } catch {
-      // 既存なら無視。
-    }
-  }
-  for (const id of ids) {
-    try {
-      const dest = `${IMAGE_DIR}${id}.jpg`;
-      protectImage(dest);
-      await FileSystem.writeAsStringAsync(dest, bundle.images[id], {
-        encoding: FileSystem.EncodingType.Base64,
-      });
-      map.set(id, dest);
-    } catch {
-      // 1枚失敗しても全体は続行(その画像は欠落する)。
-    }
-  }
-  return (imageId: string) => map.get(imageId);
-}
-
-/** ファイルの中身を読み、フルバックアップとしてパースする(違えば null)。 */
-export function parseBackupBundle(text: string): BackupBundle | null {
-  return parseBundle(text);
 }

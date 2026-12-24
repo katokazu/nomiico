@@ -1,7 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { router, useLocalSearchParams } from "expo-router";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { DECISION_PREFILTER_LIMIT } from "@/config/scoring";
@@ -11,7 +11,17 @@ import {
   normalizeCandidateFilter,
   parseCandidateFilterParam,
 } from "@/domain/candidateFilterCriteria";
-import { GACHA_MULTI_PICK_COUNT } from "@/domain/decisionEngine";
+import {
+  applyDrawMethod,
+  buildDrawReasons,
+  DEFAULT_DRAW,
+  DRAW_METHOD_LABELS,
+  drawCountLabel,
+  noBoostNote,
+  resolveDraw,
+  type DrawMethod,
+  type DrawSettings,
+} from "@/domain/drawMethod";
 import {
   currentRound,
   exclude,
@@ -23,16 +33,18 @@ import {
   toggleKeep,
   type GachaRounds,
 } from "@/domain/gachaRounds";
-import type { CandidateFilter, GachaDrawMode, Restaurant } from "@/domain/models";
+import type { CandidateFilter, Restaurant } from "@/domain/models";
 import { priceRangeLabel } from "@/domain/priceRange";
-import { buildSuggestionReasons, scoreCandidates, type ScoredRestaurant } from "@/domain/scoring";
+import { scoreCandidates, type ScoredRestaurant } from "@/domain/scoring";
+import { completeDecision, refreshDecisionQueries } from "@/state/decisionQueries";
 import { takeGachaRequest, type GachaRequest } from "@/state/gachaRequestStore";
 import { usePreferences, useSetPreference } from "@/state/usePreferences";
 import { useSingleMutation } from "@/state/useSingleMutation";
 import { BottomSheet } from "@/ui/BottomSheet";
 import { Button } from "@/ui/Button";
 import { CandidateFilterForm } from "@/ui/CandidateFilterForm";
-import { RestaurantImage } from "@/ui/RestaurantImage";
+import { DrawSettingsFields } from "@/ui/DrawSettingsFields";
+import { RestaurantCover } from "@/ui/RestaurantImage";
 import { RatingSummaryRows, StatusIcons } from "@/ui/RestaurantIndicators";
 import { RestaurantShareSheet } from "@/ui/RestaurantShareSheet";
 import { RouletteSpinner } from "@/ui/RouletteSpinner";
@@ -45,7 +57,8 @@ import { useListContext } from "@/ui/useListContext";
  * ガチャモード (docs/specs/decide-flow.md #モード1-ガチャ、docs/specs/choice-and-visit.md G1〜G7)。
  *
  * 条件(すべて任意)で母集合を絞り、「この条件で回す」でセッション開始+スコア重み付き抽選。
- * 1件モードは1店を、3件モードは非復元抽選で3店を出し、最後はユーザーが決める。
+ * 1件なら1店を、2〜5件なら重複なしで引いた店を出し、最後はユーザーが決める。
+ * 件数と選び方は domain/drawMethod.ts (docs/specs/follow-up/decision.md PICK01〜05)。
  * 引き直し・前の結果・履歴・キープ・今回だけの除外は同じセッションの中だけで扱う
  * (domain/gachaRounds.ts)。「ここにする」でcomplete→決定画面へ合流する。
  *
@@ -60,7 +73,13 @@ interface Game {
   sessionId: string;
   /** 抽選開始時に固定した候補。途中で店を保存・編集しても、同じガチャの中では母集合を変えない。 */
   scored: ScoredRestaurant[];
-  drawMode: GachaDrawMode;
+  draw: DrawSettings;
+  startedAt: Date;
+}
+
+interface StartInput {
+  filter: CandidateFilter;
+  draw: DrawSettings;
 }
 
 export default function GachaScreen() {
@@ -100,7 +119,7 @@ function GachaGame({
   const queryClient = useQueryClient();
   const setPreference = useSetPreference();
   const [filter, setFilter] = useState<CandidateFilter>(initialFilter);
-  const [drawMode, setDrawMode] = useState<GachaDrawMode>("single");
+  const [draw, setDraw] = useState<DrawSettings>(request?.draw ?? DEFAULT_DRAW);
   const [game, setGame] = useState<Game | null>(null);
   const [rounds, setRounds] = useState<GachaRounds | null>(null);
   // 抽選演出中はtrue。結果(rounds)は先に確定しておき、演出終了で開示する。
@@ -114,10 +133,14 @@ function GachaGame({
     [request],
   );
 
-  const spinMutation = useSingleMutation<Game, { filter: CandidateFilter; drawMode: GachaDrawMode }>({
+  const spinMutation = useSingleMutation<Game, StartInput>({
     mutationFn: async (input) => {
+      const startedAt = new Date();
       const session = await localSqliteRepository.decisions.startSession("gacha", input.filter, {
-        candidateLimit: DECISION_PREFILTER_LIMIT,
+        // 標準以外は、スコアの低い店や新しい店も落とさず、該当する全店から引く。
+        candidateLimit: input.draw.method === "standard" ? DECISION_PREFILTER_LIMIT : undefined,
+        draw: input.draw,
+        replacesSessionId: request?.replacesSessionId,
         ...scope,
       });
       // 記録した候補とまったく同じ集合から引く。
@@ -125,10 +148,15 @@ function GachaGame({
         session.candidates.map((candidate) => candidate.restaurantId),
       );
       const scored = scoreCandidates(pool, {
-        now: new Date(),
+        now: startedAt,
         selectedTagIds: input.filter.tagIds,
       });
-      return { sessionId: session.id, scored, drawMode: input.drawMode };
+      return {
+        sessionId: session.id,
+        scored: applyDrawMethod(scored, input.draw.method, startedAt),
+        draw: input.draw,
+        startedAt,
+      };
     },
     onSuccess: (started, input) => {
       if (started.scored.length === 0) {
@@ -137,51 +165,57 @@ function GachaGame({
         return;
       }
       setGame(started);
-      setRounds(
-        startRounds(started.scored, started.drawMode === "single" ? 1 : GACHA_MULTI_PICK_COUNT),
-      );
+      setRounds(startRounds(started.scored, started.draw.count));
       // 候補が1つだけなら演出なしで即開示する。
       setSpinning(started.scored.length > 1);
       // 対象を渡されたガチャは、あとから同じ集合を作り直せないので「前回の条件」にしない。
       if (!request) {
         void setPreference("lastGacha", {
           filter: normalizeCandidateFilter(input.filter),
-          drawMode: input.drawMode,
+          ...input.draw,
         });
       }
     },
     onError: () => showToast("抽選できませんでした。もう一度お試しください"),
   });
 
-  const decideMutation = useSingleMutation<boolean, string>({
+  const decideMutation = useSingleMutation<string | null, string>({
     mutationFn: async (restaurantId) => {
       // 履歴に残っている間に、削除・アーカイブ・閉業/休業になっていることがある。
       const latest = await localSqliteRepository.restaurants.findById(restaurantId);
-      if (!latest || latest.archived || latest.businessStatus) return false;
-      await localSqliteRepository.decisions.complete(game!.sessionId, restaurantId);
-      return true;
+      if (!latest || latest.archived || latest.businessStatus) return null;
+      return completeDecision(game!.sessionId, restaurantId);
     },
-    onSuccess: (decided, restaurantId) => {
-      void queryClient.invalidateQueries({ queryKey: ["restaurants"] });
-      void queryClient.invalidateQueries({ queryKey: ["pendingRecordPrompt"] });
-      if (!decided) {
+    onSuccess: (sessionId, restaurantId) => {
+      refreshDecisionQueries(queryClient);
+      if (!sessionId) {
         setRounds((current) => current && exclude(current, restaurantId));
         showToast("このお店はいま選べません。ほかのお店を選んでください");
         return;
       }
       router.push({
         pathname: "/decide/result",
-        params: { sessionId: game!.sessionId, restaurantId },
+        params: { sessionId, restaurantId, from: "gacha" },
       });
+      // 取り消して戻ってきたら、新しい決定としてこの ID から続ける。
+      setGame((current) => current && { ...current, sessionId });
     },
     onError: () => showToast("決定を保存できませんでした。もう一度お試しください"),
   });
 
-  const start = (input: { filter: CandidateFilter; drawMode: GachaDrawMode }) => {
+  const start = (input: StartInput) => {
     setFilter(input.filter);
-    setDrawMode(input.drawMode);
+    setDraw(input.draw);
     spinMutation.mutate(input);
   };
+
+  const autoStarted = useRef(false);
+  const { mutate: spin } = spinMutation;
+  useEffect(() => {
+    if (!request?.autoStart || autoStarted.current) return;
+    autoStarted.current = true;
+    spin({ filter: initialFilter, draw: request.draw ?? DEFAULT_DRAW });
+  }, [request, initialFilter, spin]);
 
   if (game && rounds && spinning) {
     return (
@@ -225,11 +259,11 @@ function GachaGame({
       onChangeFilter={setFilter}
       submitLabel="この条件で回す"
       buildCountText={(count) =>
-        count > DECISION_PREFILTER_LIMIT
+        draw.method === "standard" && count > DECISION_PREFILTER_LIMIT
           ? `${count}店のうち有力候補${DECISION_PREFILTER_LIMIT}店から抽選します`
           : `${count}店から抽選します`
       }
-      onSubmit={() => spinMutation.mutate({ filter, drawMode })}
+      onSubmit={() => spinMutation.mutate({ filter, draw })}
       submitting={spinMutation.isPending}
       scope={scope}
       header={
@@ -239,7 +273,7 @@ function GachaGame({
           <LastConditions disabled={spinMutation.isPending} onStart={start} />
         )
       }
-      aboveSubmit={<PickModeSelector mode={drawMode} onChange={setDrawMode} />}
+      aboveSubmit={<DrawSettingsFields value={draw} filter={filter} onChange={setDraw} />}
     />
   );
 }
@@ -262,6 +296,16 @@ function RequestNotice({ request }: { request: GachaRequest }) {
           {restaurantIds
             ? "さっきのお店を除いて、同じ候補から選び直します。"
             : "さっきのお店は出ません。条件を選んで決め直せます。"}
+        </Text>
+      </View>
+    );
+  }
+  if (request.source === "shortcut") {
+    return (
+      <View style={styles.notice}>
+        <Text style={styles.noticeTitle}>ショートカット「{request.title}」</Text>
+        <Text style={styles.noticeBody}>
+          ここで条件を変えても、ショートカットそのものは変わりません。
         </Text>
       </View>
     );
@@ -289,7 +333,7 @@ function LastConditions({
   onStart,
 }: {
   disabled: boolean;
-  onStart: (input: { filter: CandidateFilter; drawMode: GachaDrawMode }) => void;
+  onStart: (input: StartInput) => void;
 }) {
   const last = usePreferences()?.lastGacha;
   const { activeList } = useListContext();
@@ -320,7 +364,8 @@ function LastConditions({
   const countIds = (value: CandidateFilter) =>
     (value.tagIds?.length ?? 0) + (value.genreIds?.length ?? 0) + (value.areaIds?.length ?? 0);
   const lost = countIds(normalizeCandidateFilter(last.filter)) - countIds(filter);
-  const start = () => onStart({ filter, drawMode: last.drawMode });
+  const draw = resolveDraw(last);
+  const start = () => onStart({ filter, draw });
 
   return (
     <Pressable
@@ -348,49 +393,13 @@ function LastConditions({
         <Text style={styles.lastBody}>
           {[
             describeCandidateFilter(filter, labels),
-            last.drawMode === "single" ? "1件おまかせ" : "3件から選ぶ",
+            drawCountLabel(draw.count),
+            ...(draw.method === "standard" ? [] : [DRAW_METHOD_LABELS[draw.method]]),
             `リスト: ${activeList?.name ?? "すべて"}`,
           ].join("・")}
         </Text>
       </View>
     </Pressable>
-  );
-}
-
-/** 抽選モード選択。1件=おまかせ即決、3件=候補を引いて最後は自分で選ぶ。 */
-function PickModeSelector({
-  mode,
-  onChange,
-}: {
-  mode: GachaDrawMode;
-  onChange: (mode: GachaDrawMode) => void;
-}) {
-  const option = (value: GachaDrawMode, icon: string, title: string, caption: string) => {
-    const selected = mode === value;
-    return (
-      <Pressable
-        style={[styles.modeOption, selected && styles.modeOptionSelected]}
-        onPress={() => onChange(value)}
-      >
-        <Ionicons
-          name={icon as React.ComponentProps<typeof Ionicons>["name"]}
-          size={20}
-          color={selected ? colors.primaryDark : colors.faint}
-        />
-        <Text style={[styles.modeTitle, selected && styles.modeTitleSelected]}>{title}</Text>
-        <Text style={styles.modeCaption}>{caption}</Text>
-      </Pressable>
-    );
-  };
-
-  return (
-    <View style={styles.modeSection}>
-      <Text style={styles.modeSectionLabel}>抽選モード</Text>
-      <View style={styles.modeRow}>
-        {option("single", "dice-outline", "1件おまかせ", "その場で1店に決める")}
-        {option("triple", "albums-outline", "3件から選ぶ", "3候補を引いて自分で決める")}
-      </View>
-    </View>
   );
 }
 
@@ -418,7 +427,13 @@ function ResultView({
     () => new Map(game.scored.map((item) => [item.restaurant.id, item])),
     [game.scored],
   );
-  const single = game.drawMode === "single";
+  const single = game.draw.count === 1;
+  // 引ける店が足りなかったことと、優先の対象が無かったことは、条件を勝手に外さずに伝える。
+  const notes = [
+    game.scored.length < game.draw.count &&
+      `条件に合うお店は${game.scored.length}店なので、${game.scored.length}店だけ引きました。`,
+    noBoostNote(game.scored, game.draw.method, game.startedAt),
+  ].filter(Boolean);
   const round = currentRound(rounds);
   const picks = round.ids.flatMap((id) => byId.get(id) ?? []);
   const selectable = picks
@@ -433,12 +448,18 @@ function ResultView({
         {picks.length > 1 && (
           <Text style={styles.resultLead}>この{picks.length}店から選んでください</Text>
         )}
+        {notes.map((note) => (
+          <Text key={String(note)} style={styles.blockReason}>
+            {note}
+          </Text>
+        ))}
         {picks.map((pick) => {
           const { id } = pick.restaurant;
           return (
             <ResultCard
               key={id}
               pick={pick}
+              method={game.draw.method}
               large={single}
               kept={round.keptIds.includes(id)}
               excluded={rounds.excludedIds.includes(id)}
@@ -564,7 +585,7 @@ function ResultView({
 
 function LinkButton({ label, onPress }: { label: string; onPress: () => void }) {
   return (
-    <Pressable onPress={onPress} hitSlop={6} style={styles.link} accessibilityRole="button">
+    <Pressable onPress={onPress} style={styles.link} accessibilityRole="button">
       <Text style={styles.linkText}>{label}</Text>
     </Pressable>
   );
@@ -576,6 +597,7 @@ function LinkButton({ label, onPress }: { label: string; onPress: () => void }) 
  */
 function ResultCard({
   pick,
+  method,
   large,
   kept,
   excluded,
@@ -585,6 +607,7 @@ function ResultCard({
   onToggleExclude,
 }: {
   pick: ScoredRestaurant;
+  method: DrawMethod;
   large: boolean;
   kept: boolean;
   excluded: boolean;
@@ -602,7 +625,7 @@ function ResultCard({
   ]
     .filter(Boolean)
     .join(" / ");
-  const reasons = large ? buildSuggestionReasons(pick, new Date()) : [];
+  const reasons = large ? buildDrawReasons(pick, method, new Date()) : [];
 
   return (
     <Pressable
@@ -612,8 +635,8 @@ function ResultCard({
       }
     >
       <View style={excluded && styles.dimmed}>
-        <RestaurantImage
-          uri={restaurant.thumbnailUrl}
+        <RestaurantCover
+          restaurant={restaurant}
           style={large ? styles.cardImage : styles.cardImageSmall}
           iconSize={44}
         />
@@ -704,6 +727,9 @@ const styles = themedStyles((c) =>
     card: {
       backgroundColor: c.surface,
       borderRadius: 18,
+      // 幅を殿堂入りの枠線と揃える(理由はホームの hero と同じ)。
+      borderWidth: 1,
+      borderColor: c.surface,
       overflow: "hidden",
       shadowColor: "#000000",
       shadowOpacity: 0.12,
@@ -736,7 +762,7 @@ const styles = themedStyles((c) =>
       flexDirection: "row",
       alignItems: "center",
       gap: 6,
-      minHeight: 40,
+      minHeight: 44,
       paddingHorizontal: 14,
       borderRadius: 999,
       borderWidth: 1,
@@ -748,30 +774,12 @@ const styles = themedStyles((c) =>
     resultActions: { gap: 10 },
     blockReason: { fontSize: 13, color: c.sub, textAlign: "center", lineHeight: 19 },
     links: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", columnGap: 12 },
-    link: { minHeight: 40, justifyContent: "center", paddingHorizontal: 6 },
+    link: { minHeight: 48, justifyContent: "center", paddingHorizontal: 6 },
     linkText: { fontSize: 14, fontWeight: "700", color: c.primaryDark },
     sheetRow: { gap: 4, padding: 12, borderRadius: 10, borderWidth: 1, borderColor: c.border },
     sheetRowOn: { borderColor: c.primary, backgroundColor: c.primarySoft },
     sheetLabel: { fontSize: 12, fontWeight: "700", color: c.sub },
     sheetText: { fontSize: 14, color: c.ink, lineHeight: 20 },
     excludedRow: { flexDirection: "row", alignItems: "center", gap: 10 },
-    modeSection: { gap: 8 },
-    modeSectionLabel: { fontSize: 13, fontWeight: "700", color: c.body },
-    modeRow: { flexDirection: "row", gap: 10 },
-    modeOption: {
-      flex: 1,
-      alignItems: "center",
-      gap: 4,
-      borderWidth: 1.5,
-      borderColor: c.border,
-      borderRadius: 14,
-      backgroundColor: c.surface,
-      paddingVertical: 12,
-      paddingHorizontal: 8,
-    },
-    modeOptionSelected: { borderColor: c.primary, backgroundColor: c.primarySoft },
-    modeTitle: { fontSize: 14, fontWeight: "700", color: c.sub },
-    modeTitleSelected: { color: c.primaryDark },
-    modeCaption: { fontSize: 11, color: c.faint, textAlign: "center" },
   }),
 );

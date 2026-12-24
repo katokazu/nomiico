@@ -2,6 +2,7 @@ import * as FileSystem from "expo-file-system/legacy";
 
 import { imageFileName, protectedImageNames } from "./imageProtection";
 import { IMAGE_DIR } from "./persistImage";
+import { deleteThumbnail } from "./thumbnails";
 
 /** 不要画像の整理 (docs/specs/choice-and-visit.md U7)。どこからも参照されない古い画像だけを消す。 */
 
@@ -59,6 +60,7 @@ export async function deleteUnusedImages(
   for (const image of targets) {
     try {
       await FileSystem.deleteAsync(IMAGE_DIR + image.name, { idempotent: true });
+      await deleteThumbnail(image.name);
       count += 1;
       size += image.size;
     } catch {
@@ -68,7 +70,7 @@ export async function deleteUnusedImages(
   return { count, size };
 }
 
-async function listStoredImages(): Promise<StoredImage[]> {
+export async function listStoredImages(): Promise<StoredImage[]> {
   const directory = await FileSystem.getInfoAsync(IMAGE_DIR);
   if (!directory.exists) return [];
   const images: StoredImage[] = [];

@@ -40,6 +40,8 @@ export default function TabsLayout() {
         headerStyle: { backgroundColor: colors.background },
         headerTitleStyle: { fontWeight: "800", color: colors.ink },
         headerShadowVisible: false,
+        // 下のバーは高さが決まっているため、名前は拡大しない。アイコンと読み上げで分かるようにする。
+        tabBarAllowFontScaling: false,
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.faint,
         tabBarStyle: { backgroundColor: colors.surface, borderTopColor: colors.border },
@@ -56,7 +58,7 @@ export default function TabsLayout() {
             <View style={{ flexDirection: "row", alignItems: "center", gap: 14, marginRight: 16 }}>
               <ListSwitcherChip />
               <Link href="/settings" asChild>
-                <Pressable hitSlop={12}>
+                <Pressable hitSlop={13} accessibilityRole="button" accessibilityLabel="設定">
                   <Ionicons name="settings-outline" size={22} color={colors.sub} />
                 </Pressable>
               </Link>
@@ -83,8 +85,7 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="history"
         options={{
-          title: "閲覧履歴",
-          tabBarLabel: "履歴",
+          title: "履歴",
           tabBarIcon: tabIcon("time", "time-outline"),
         }}
       />

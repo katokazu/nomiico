@@ -12,13 +12,34 @@ import type { db as Database } from "./client";
  * マイグレーションSQLは生成済みファイルをそのまま再生し、スキーマの乖離を防ぐ。
  */
 export function createTestDb(): typeof Database {
+  return createOldTestDb().db;
+}
+
+/**
+ * 指定した版まで適用した旧DBと、残りを適用する関数。旧版からの移行の試験に使う。
+ * 省略時は最新まで適用する。
+ */
+export function createOldTestDb(lastMigration = Infinity): {
+  db: typeof Database;
+  sqlite: BetterSqlite3.Database;
+  upgrade: () => void;
+} {
   const sqlite = new BetterSqlite3(":memory:");
   sqlite.pragma("foreign_keys = ON");
+  applyMigrations(sqlite, 0, lastMigration);
+  return {
+    db: drizzle(sqlite, { schema }) as unknown as typeof Database,
+    sqlite,
+    upgrade: () => applyMigrations(sqlite, lastMigration + 1, Infinity),
+  };
+}
 
+function applyMigrations(sqlite: BetterSqlite3.Database, from: number, to: number): void {
   const migrationDir = path.join(__dirname, "migrations");
   const migrationFiles = fs
     .readdirSync(migrationDir)
     .filter((fileName) => /^\d{4}_.+\.sql$/.test(fileName))
+    .filter((fileName) => Number(fileName.slice(0, 4)) >= from && Number(fileName.slice(0, 4)) <= to)
     .sort();
   for (const fileName of migrationFiles) {
     const migrationSql = fs.readFileSync(path.join(migrationDir, fileName), "utf-8");
@@ -29,8 +50,6 @@ export function createTestDb(): typeof Database {
       }
     }
   }
-
-  return drizzle(sqlite, { schema }) as unknown as typeof Database;
 }
 
 export const TEST_OWNER_ID = "test-owner";

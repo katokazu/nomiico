@@ -1,5 +1,7 @@
 # ホーム画面と決定UX
 
+> 後続で足した動き: ホームのカスタマイズとショートカットは [後続仕様](follow-up/pins-and-personalization.md) を優先する。状況は [進捗表](follow-up/implementation-progress.md)。
+
 > [とりあえず保存](drafts.md)、[店舗詳細の操作](save-and-browse.md)、[抽選・翌日の簡易記録・訪問写真](choice-and-visit.md) も実装済み。食い違うときはそちらを優先する。
 
 このドキュメントは、ホーム画面と「決める」体験のUX方針を定める。

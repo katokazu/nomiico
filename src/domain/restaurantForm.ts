@@ -1,5 +1,7 @@
 import { isEmptyDraftForm } from "./draft";
 import type { Draft, DraftForm, DraftLabel, Restaurant, SaveDraftInput, SourceType } from "./models";
+import { CENTER, mergePhotos, toPhoto, type RestaurantPhoto } from "./photos";
+import { pruneUrlLabels, type UrlLabels } from "./urlLabels";
 import { isHttpUrl } from "./urlNormalize";
 
 /**
@@ -11,7 +13,11 @@ export interface RestaurantFormValues {
   address: string;
   phone: string;
   urls: string[]; // 空欄も1行として持つ。最低1行
-  imageUri?: string;
+  /** URLごとの名前と用途。URLをキーにするので、並べ替えや削除でずれない。 */
+  urlLabels?: UrlLabels;
+  photos: RestaurantPhoto[]; // 先頭が表紙
+  nickname: string;
+  emoji: string;
   memo: string;
   desireLevel: number;
   personalRating: number;
@@ -34,6 +40,9 @@ export function emptyFormValues(patch: Partial<RestaurantFormValues> = {}): Rest
     address: "",
     phone: "",
     urls: [""],
+    photos: [],
+    nickname: "",
+    emoji: "",
     memo: "",
     desireLevel: DEFAULT_DESIRE_LEVEL,
     personalRating: 0,
@@ -58,7 +67,10 @@ export function formValuesFromRestaurant(restaurant: Restaurant): RestaurantForm
     address: restaurant.address ?? "",
     phone: restaurant.phone ?? "",
     urls: urls.length > 0 ? urls : [""],
-    imageUri: restaurant.thumbnailUrl,
+    urlLabels: restaurant.urlLabels,
+    photos: restaurant.photos ?? [],
+    nickname: restaurant.nickname ?? "",
+    emoji: restaurant.emoji ?? "",
     memo: restaurant.memo ?? "",
     desireLevel: restaurant.desireLevel,
     personalRating: restaurant.personalRating,
@@ -116,7 +128,10 @@ export function formValuesFromDraft(
       address: form?.address ?? "",
       phone: form?.phone ?? "",
       urls: draft.urls.length > 0 ? [...draft.urls] : [""],
-      imageUri: draft.imageUri,
+      urlLabels: form?.urlLabels,
+      photos: draftPhotos(draft),
+      nickname: form?.nickname ?? "",
+      emoji: form?.emoji ?? "",
       memo: draft.memo ?? "",
       desireLevel: form?.desireLevel ?? DEFAULT_DESIRE_LEVEL,
       personalRating: form?.personalRating ?? 0,
@@ -131,6 +146,12 @@ export function formValuesFromDraft(
     }),
     missingLabels,
   };
+}
+
+function draftPhotos({ imageUri, form }: Draft): RestaurantPhoto[] {
+  const extras = form?.photos ?? [];
+  if (!imageUri) return extras;
+  return mergePhotos([toPhoto(imageUri, form?.coverFocus?.focusX, form?.coverFocus?.focusY)], extras);
 }
 
 /** 入力途中のフォームを下書きにする (D8)。初期値のままの項目は残さない。 */
@@ -148,8 +169,18 @@ export function draftInputFromForm(
   // URLとして扱えない入力は捨てず、メモに残す。
   const typedUrls = values.urls.map((url) => url.trim()).filter(Boolean);
   const invalidUrls = typedUrls.filter((url) => !isHttpUrl(url));
+  const [cover, ...extraPhotos] = values.photos;
+  const urls = typedUrls.filter(isHttpUrl);
   const form: DraftForm = {
     version: 1,
+    nickname: values.nickname.trim() || undefined,
+    emoji: values.emoji || undefined,
+    urlLabels: pruneUrlLabels(urls, values.urlLabels),
+    photos: extraPhotos.length > 0 ? extraPhotos : undefined,
+    coverFocus:
+      cover && (cover.focusX !== CENTER || cover.focusY !== CENTER)
+        ? { focusX: cover.focusX, focusY: cover.focusY }
+        : undefined,
     name: values.name.trim() || undefined,
     address: values.address.trim() || undefined,
     phone: values.phone.trim() || undefined,
@@ -166,11 +197,11 @@ export function draftInputFromForm(
   };
   return {
     memo: [values.memo.trim(), ...invalidUrls].filter(Boolean).join("\n") || undefined,
-    imageUri: values.imageUri,
-    urls: typedUrls.filter(isHttpUrl),
+    imageUri: cover?.uri,
+    urls,
     sourceType: options.sourceType,
     listId: options.listId,
-    form: isEmptyDraftForm(form) ? undefined : form,
+    form: isEmptyDraftForm(form) && !form.coverFocus ? undefined : form,
   };
 }
 
@@ -185,7 +216,12 @@ function comparable(values: RestaurantFormValues): string {
     values.address,
     values.phone,
     values.urls.map((url) => url.trim()).filter(Boolean),
-    values.imageUri ?? "",
+    values.photos,
+    values.nickname,
+    values.emoji,
+    Object.entries(pruneUrlLabels(values.urls, values.urlLabels) ?? {}).sort(([x], [y]) =>
+      x < y ? -1 : 1,
+    ),
     values.memo,
     values.desireLevel,
     values.personalRating,

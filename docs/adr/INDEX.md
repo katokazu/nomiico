@@ -21,6 +21,7 @@ ADR（アーキテクチャ判断記録）は、繰り返し再検討すべき�
 - [0015-local-ocr.md](0015-local-ocr.md) — 端末内の文字認識と候補抽出を分離する
 - [0016-search-to-decision.md](0016-search-to-decision.md) — 検索結果をガチャへ渡す（0007 の一部変更）
 - [0017-pinned-restaurants.md](0017-pinned-restaurants.md) — ピン留めを店舗ごとに保持する
+- [follow-up/INDEX.md](follow-up/INDEX.md) — 後続58項目の判断（F-0001〜F-0004）
 
 ## テンプレート
 

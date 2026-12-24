@@ -4,8 +4,13 @@
  * すべて I/O を持たない純関数で、UI/リポジトリ/テストから共有する。
  */
 
-import { parseDraftForm } from "@/domain/draft";
+import { parseDraftForm, withoutPhotos } from "@/domain/draft";
 import type { BusinessStatus, DraftForm } from "@/domain/models";
+
+import { parsePinRecords, parsePinRelease, type PinRecord, type PinRelease } from "@/domain/pins";
+
+import { parseUrlLabels, type UrlLabels } from "@/domain/urlLabels";
+import type { BundlePhoto } from "@/services/backup/bundle";
 
 import { unescapeFormula } from "./csv";
 
@@ -62,8 +67,13 @@ export interface BackupRecord {
   priceRange?: string;
   memo?: string;
   phone?: string;
+  nickname?: string;
+  emoji?: string;
+  urlLabels?: UrlLabels;
   businessStatus?: BusinessStatus;
   pinnedAt?: string;
+  pinRelease?: PinRelease;
+  pins: PinRecord[];
   desireLevel: number;
   favorite: boolean;
   personalRating: number;
@@ -114,8 +124,12 @@ export function parseBackupRow(source: Record<string, string>): BackupRecord | n
     priceRange: trimmedOrUndefined(raw.price_range),
     memo: trimmedOrUndefined(raw.memo),
     phone: trimmedOrUndefined(raw.phone),
+    nickname: trimmedOrUndefined(raw.nickname),
+    emoji: trimmedOrUndefined(raw.emoji),
+    urlLabels: parseUrlLabels(parseJson(raw.url_labels)),
     businessStatus: parseBusinessStatus(raw.business_status),
     pinnedAt: trimmedOrUndefined(raw.pinned_at),
+    ...parsePinCell(raw.pins),
     desireLevel: clamp(intOr(raw.desire_level, 3), 1, 5),
     favorite: (raw.favorite ?? "").trim() === "1",
     personalRating: clamp(intOr(raw.personal_rating, 0), 0, 5),
@@ -126,6 +140,27 @@ export function parseBackupRow(source: Record<string, string>): BackupRecord | n
     createdAt: trimmedOrUndefined(raw.created_at),
     lastVisitedAt: trimmedOrUndefined(raw.last_visited_at),
   };
+}
+
+function parsePinCell(value: string | undefined): Pick<BackupRecord, "pinRelease" | "pins"> {
+  const data = parseJson(value);
+  if (typeof data === "object" && data !== null) {
+      const { normal, colors } = data as Record<string, unknown>;
+      return {
+        pinRelease: normal ? parsePinRelease(normal) : undefined,
+        pins: parsePinRecords(colors),
+      };
+  }
+  return { pins: [] };
+}
+
+/** 列が無い・空・壊れているときは、書かれていないものとして読む。 */
+function parseJson(value: string | undefined): unknown {
+  try {
+    return JSON.parse(value ?? "");
+  } catch {
+    return undefined;
+  }
 }
 
 /** 知らない値は「未設定」に倒す(候補から勝手に外さない)。 */
@@ -144,6 +179,8 @@ export interface BackupDraftRecord {
   form?: DraftForm;
   /** フルバックアップに同梱した画像の id。CSV には無い。 */
   imageId?: string;
+  /** 2枚目以降の写真。CSV には無い。 */
+  photos?: BundlePhoto[];
   createdAt?: string;
   updatedAt?: string;
 }
@@ -180,7 +217,7 @@ export function parseBackupDraftRow(source: Record<string, string>): BackupDraft
       : [],
     sourceType: text(data.sourceType),
     listName: text(data.listName),
-    form: parseDraftForm(data.form),
+    form: withoutPhotos(parseDraftForm(data.form)),
     createdAt: trimmedOrUndefined(raw.created_at),
     updatedAt: text(data.updatedAt),
   };

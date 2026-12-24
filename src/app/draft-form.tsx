@@ -95,8 +95,8 @@ function DraftFormBody({ draft }: { draft?: Draft }) {
           ? localSqliteRepository.drafts.update(draft.id, content, draft.updatedAt)
           : draft;
       }
-      const activeList = await localSqliteRepository.lists.getActiveList();
-      return localSqliteRepository.drafts.create({ ...content, listId: activeList?.id });
+      const list = await localSqliteRepository.lists.getAutoAddList();
+      return localSqliteRepository.drafts.create({ ...content, listId: list?.id });
     },
     onSuccess: (saved, { after }) => {
       refreshRestaurantQueries(queryClient);

@@ -9,6 +9,7 @@ import { Button } from "@/ui/Button";
 import { relativeDateTime } from "@/ui/dateLabels";
 import { RestaurantImage } from "@/ui/RestaurantImage";
 import { radii, themedStyles } from "@/ui/theme";
+import { Skeleton } from "@/ui/Skeleton";
 
 /**
  * あとで整理の一覧 (docs/specs/drafts.md D2)。選んでいるリストに関わらず全件を新しい順に出す。
@@ -43,7 +44,9 @@ export default function DraftsScreen() {
         contentContainerStyle={styles.list}
         renderItem={({ item }) => <DraftRow draft={item} />}
         ListEmptyComponent={
-          isLoading ? null : (
+          isLoading ? (
+            <Skeleton kind="row" />
+          ) : (
             <View style={styles.empty}>
               <Text style={styles.emptyText}>
                 {isError
@@ -79,7 +82,7 @@ function DraftRow({ draft }: { draft: Draft }) {
       >
         {draft.imageUri && (
           <RestaurantImage
-            uri={draft.imageUri}
+            thumbnail uri={draft.imageUri}
             style={styles.thumbnail}
             iconSize={18}
             showLabel={false}

@@ -1,9 +1,11 @@
-import { and, count, eq, inArray, or } from "drizzle-orm";
+import { and, count, eq, inArray, isNull, or } from "drizzle-orm";
 
 import type { MergeReferences, RestaurantMergeRepository } from "@/data/repository";
 import type { SwipeResult } from "@/domain/models";
+import { isPinActive } from "@/domain/pins";
 
 import type { db as Database } from "./client";
+import { liveRestaurant } from "./conditions";
 import { getOwnerId, type OwnerIdProvider } from "./ownerId";
 import {
   decisionCandidates,
@@ -11,11 +13,14 @@ import {
   restaurantAreas,
   restaurantGenres,
   restaurantLists,
+  restaurantPhotos,
+  restaurantPins,
   restaurants,
   restaurantTags,
   viewHistory,
   visits,
 } from "./schema";
+import { loadPhotosByRestaurantId, writePhotos } from "./photoRows";
 import { nowIso } from "./util";
 
 type RestaurantRow = typeof restaurants.$inferSelect;
@@ -36,7 +41,7 @@ export class SqliteRestaurantMergeRepository implements RestaurantMergeRepositor
     const [visitRows] = await this.db
       .select({ value: count() })
       .from(visits)
-      .where(eq(visits.restaurantId, restaurantId));
+      .where(and(eq(visits.restaurantId, restaurantId), isNull(visits.deletedAt)));
     const [decisionRows] = await this.db
       .select({ value: count() })
       .from(decisionSessions)
@@ -79,6 +84,8 @@ export class SqliteRestaurantMergeRepository implements RestaurantMergeRepositor
       );
     await this.moveCandidates(keepId, dropId);
     await this.moveLabels(keepId, dropId);
+    await this.movePins(keepId, dropId);
+    await this.movePhotos(keepId, dropId);
     await this.moveViewHistory(keepId, dropId);
     await this.assertNoReferences(dropId);
     await this.mergeRow(keep, drop, unrecordedVisits);
@@ -89,7 +96,7 @@ export class SqliteRestaurantMergeRepository implements RestaurantMergeRepositor
     const [row] = await this.db
       .select()
       .from(restaurants)
-      .where(and(eq(restaurants.id, id), eq(restaurants.ownerId, await this.ownerId())));
+      .where(and(eq(restaurants.id, id), liveRestaurant(await this.ownerId())));
     return row;
   }
 
@@ -140,6 +147,44 @@ export class SqliteRestaurantMergeRepository implements RestaurantMergeRepositor
     }
   }
 
+  /** 両方に同じ種類が付いていたら、新しく付けた方の日時と解除条件を残す。 */
+  private async movePins(keepId: string, dropId: string): Promise<void> {
+    const rows = await this.db
+      .select()
+      .from(restaurantPins)
+      .where(inArray(restaurantPins.restaurantId, [keepId, dropId]));
+    const now = nowIso();
+    const kept = new Map(
+      rows.filter((row) => row.restaurantId === keepId).map((row) => [row.pinTypeId, row]),
+    );
+    for (const row of rows.filter((item) => item.restaurantId === dropId)) {
+      const twin = kept.get(row.pinTypeId);
+      const wins =
+        isPinActive(row.expiresAt, now) &&
+        (!twin || !isPinActive(twin.expiresAt, now) || row.pinnedAt > twin.pinnedAt);
+      if (!wins) continue;
+      const { pinnedAt, releaseKind, expiresAt } = row;
+      await this.db
+        .insert(restaurantPins)
+        .values({ ...row, restaurantId: keepId })
+        .onConflictDoUpdate({
+          target: [restaurantPins.restaurantId, restaurantPins.pinTypeId],
+          set: { pinnedAt, releaseKind, expiresAt },
+        });
+    }
+    await this.db.delete(restaurantPins).where(eq(restaurantPins.restaurantId, dropId));
+  }
+
+  /** 写真は両方残す。残す店の後ろに、同じ画像を重ねずに足す。 */
+  private async movePhotos(keepId: string, dropId: string): Promise<void> {
+    const photos = await loadPhotosByRestaurantId(this.db, [keepId, dropId]);
+    const moved = photos.get(dropId) ?? [];
+    if (moved.length > 0) {
+      await writePhotos(this.db, keepId, [...(photos.get(keepId) ?? []), ...moved]);
+    }
+    await this.db.delete(restaurantPhotos).where(eq(restaurantPhotos.restaurantId, dropId));
+  }
+
   private async moveViewHistory(keepId: string, dropId: string): Promise<void> {
     const rows = await this.db
       .select()
@@ -159,7 +204,12 @@ export class SqliteRestaurantMergeRepository implements RestaurantMergeRepositor
 
   /** 食い違った参照(別の所有者の行など)が残っていれば、消さずに全体を取り消す。 */
   private async assertNoReferences(dropId: string): Promise<void> {
-    const { visits: visitCount, decisions } = await this.getReferences(dropId);
+    const { decisions } = await this.getReferences(dropId);
+    // ゴミ箱の記録も含めて数える(残っていれば、店の削除に巻き込まれて消えてしまう)。
+    const [{ value: visitCount }] = await this.db
+      .select({ value: count() })
+      .from(visits)
+      .where(eq(visits.restaurantId, dropId));
     const [candidates] = await this.db
       .select({ value: count() })
       .from(decisionCandidates)
@@ -177,7 +227,7 @@ export class SqliteRestaurantMergeRepository implements RestaurantMergeRepositor
     const recorded = await this.db
       .select({ visitedAt: visits.visitedAt })
       .from(visits)
-      .where(eq(visits.restaurantId, keep.id));
+      .where(and(eq(visits.restaurantId, keep.id), isNull(visits.deletedAt)));
     const visitCount = recorded.length + unrecordedVisits;
     const dates = recorded.map((row) => row.visitedAt);
     // 履歴にない訪問を残すなら、その最終日も候補に含める。
@@ -191,7 +241,8 @@ export class SqliteRestaurantMergeRepository implements RestaurantMergeRepositor
         visited: visitCount > 0 || keep.visited || drop.visited ? 1 : 0,
         lastVisitedAt: dates.sort().at(-1) ?? null,
         createdAt: keep.createdAt < drop.createdAt ? keep.createdAt : drop.createdAt,
-        pinnedAt: latestOf(keep.pinnedAt, drop.pinnedAt),
+        ...mergeNormalPin(keep, drop),
+        pinsChangedAt: nowIso(),
         lastSuggestedAt: latestOf(keep.lastSuggestedAt, drop.lastSuggestedAt),
         rawMetadata: keep.rawMetadata ?? drop.rawMetadata,
         sourceType: keep.sourceUrl ? keep.sourceType : drop.sourceType,
@@ -201,6 +252,22 @@ export class SqliteRestaurantMergeRepository implements RestaurantMergeRepositor
       })
       .where(eq(restaurants.id, keep.id));
   }
+}
+
+/** 期限切れでない方、両方有効なら新しく付けた方の通常ピンを残す。 */
+function mergeNormalPin(
+  keep: RestaurantRow,
+  drop: RestaurantRow,
+): Pick<RestaurantRow, "pinnedAt" | "pinReleaseKind" | "pinExpiresAt"> {
+  const now = nowIso();
+  const [winner] = [keep, drop]
+    .filter((row) => row.pinnedAt && isPinActive(row.pinExpiresAt, now))
+    .sort((a, b) => b.pinnedAt!.localeCompare(a.pinnedAt!));
+  return {
+    pinnedAt: winner?.pinnedAt ?? null,
+    pinReleaseKind: winner?.pinReleaseKind ?? null,
+    pinExpiresAt: winner?.pinExpiresAt ?? null,
+  };
 }
 
 function latestOf(a: string | null, b: string | null): string | null {

@@ -2,13 +2,11 @@ import { Ionicons } from "@expo/vector-icons";
 import {
   keepPreviousData,
   useInfiniteQuery,
-  useQueryClient,
 } from "@tanstack/react-query";
 import { router, useNavigation } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   FlatList,
   Pressable,
   StyleSheet,
@@ -19,14 +17,15 @@ import {
 
 import { localSqliteRepository } from "@/data/sqlite";
 import type { Restaurant, Visit } from "@/domain/models";
-import { useSingleMutation } from "@/state/useSingleMutation";
-import { refreshVisitQueries } from "@/state/visitQueries";
 import { withRestaurants, type VisitWithRestaurant } from "@/state/visitTimeline";
 import { Button } from "@/ui/Button";
 import { HeaderMenuButton } from "@/ui/HeaderMenuButton";
 import { RecordsCalendar } from "@/ui/RecordsCalendar";
 import { RecordsSearch } from "@/ui/RecordsSearch";
 import { colors, themedStyles } from "@/ui/theme";
+import { useScrollToTopOnTabPress } from "@/ui/useScrollToTopOnTabPress";
+import { useTrash } from "@/ui/useTrash";
+import { Skeleton } from "@/ui/Skeleton";
 import { TimelineVisitCard } from "@/ui/TimelineVisitCard";
 
 /**
@@ -40,7 +39,6 @@ import { TimelineVisitCard } from "@/ui/TimelineVisitCard";
 const TIMELINE_PAGE_SIZE = 50;
 
 export default function RecordsScreen() {
-  const queryClient = useQueryClient();
   const navigation = useNavigation();
   const [view, setView] = useState<"timeline" | "calendar" | "search">("timeline");
   const [direction, setDirection] = useState<"asc" | "desc">("desc");
@@ -48,6 +46,10 @@ export default function RecordsScreen() {
   const [bulkMode, setBulkMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const listRef = useRef<FlatList<TimelineRow>>(null);
+
+  useScrollToTopOnTabPress((animated) =>
+    listRef.current?.scrollToOffset({ offset: 0, animated }),
+  );
 
   // タイムラインはページングで読む。記録が増えても初期表示は1ページぶんで済む。
   // 並び順はDB側で切り替えるためqueryKeyにdirectionを含める(切替でページを引き直す)。
@@ -170,26 +172,7 @@ export default function RecordsScreen() {
     });
   }, [navigation, exitBulk]);
 
-  const bulkDeleteMutation = useSingleMutation<void, string[]>({
-    mutationFn: async (ids) => {
-      // deleteVisitは1件につき削除+訪問集計の再計算で複数文になる。まとめて1コミットにする。
-      await localSqliteRepository.transaction(async () => {
-        for (const id of ids) {
-          await localSqliteRepository.visits.deleteVisit(id);
-        }
-      });
-    },
-    onSuccess: () => {
-      refreshVisitQueries(queryClient);
-      queryClient.invalidateQueries({ queryKey: ["restaurants"] });
-      // 決定セッションに紐づく記録を消すと、ホームの記録うながしが再び対象になる。
-      queryClient.invalidateQueries({ queryKey: ["pendingRecordPrompt"] });
-      exitBulk();
-    },
-    onError: () => {
-      Alert.alert("削除に失敗しました", "しばらくしてからもう一度お試しください。");
-    },
-  });
+  const trash = useTrash();
 
   const renderItem = useCallback<ListRenderItem<TimelineRow>>(
     ({ item }) =>
@@ -208,21 +191,7 @@ export default function RecordsScreen() {
   );
 
   const confirmBulkDelete = () => {
-    if (selectedIds.size === 0) {
-      return;
-    }
-    Alert.alert(
-      "まとめて削除",
-      `選択した${selectedIds.size}件の記録を削除しますか？元に戻せません。`,
-      [
-        { text: "キャンセル", style: "cancel" },
-        {
-          text: "削除",
-          style: "destructive",
-          onPress: () => bulkDeleteMutation.mutate([...selectedIds]),
-        },
-      ],
-    );
+    void trash.confirm({ kind: "visits", ids: [...selectedIds], onDone: exitBulk });
   };
 
   // 1件も読めていない状態での失敗。空状態より先に判定しないと、記録があるのに
@@ -281,7 +250,7 @@ export default function RecordsScreen() {
         ) : (
           <ViewSwitch view="timeline" onChange={setView} />
         )}
-        <Pressable style={styles.sortButton} onPress={toggleDirection} hitSlop={4}>
+        <Pressable style={styles.sortButton} onPress={toggleDirection} hitSlop={10}>
           <Ionicons
             name={direction === "asc" ? "arrow-up" : "arrow-down"}
             size={13}
@@ -305,6 +274,7 @@ export default function RecordsScreen() {
         // 終端に近づいたら自動で継ぎ足す。取りこぼしたときのために明示の導線も出す。
         onEndReached={loadMoreOnScroll}
         onEndReachedThreshold={0.5}
+        ListEmptyComponent={isLoading ? <Skeleton kind="row" /> : null}
         ListFooterComponent={
           <TimelineFooter
             hasMore={hasNextPage}
@@ -323,7 +293,7 @@ export default function RecordsScreen() {
             <Button
               label={`削除する (${selectedIds.size})`}
               onPress={confirmBulkDelete}
-              disabled={selectedIds.size === 0 || bulkDeleteMutation.isPending}
+              disabled={selectedIds.size === 0 || trash.isPending}
             />
           </View>
         </View>
@@ -386,7 +356,7 @@ function TimelineFooter({
     return (
       <View style={styles.footer}>
         <Text style={styles.footerError}>続きを読み込めませんでした</Text>
-        <Pressable style={styles.footerButton} onPress={onPress} hitSlop={4}>
+        <Pressable style={styles.footerButton} onPress={onPress} hitSlop={10}>
           <Ionicons name="refresh" size={14} color={colors.primaryDark} />
           <Text style={styles.footerLabel}>再試行</Text>
         </Pressable>
@@ -397,7 +367,7 @@ function TimelineFooter({
     return null;
   }
   return (
-    <Pressable style={[styles.footer, styles.footerButton]} onPress={onPress} hitSlop={4}>
+    <Pressable style={[styles.footer, styles.footerButton]} onPress={onPress} hitSlop={10}>
       <Text style={styles.footerLabel}>もっと見る</Text>
       <Ionicons name="chevron-down" size={14} color={colors.primaryDark} />
     </Pressable>
@@ -466,6 +436,8 @@ const styles = themedStyles((c) =>
     empty: { fontSize: 14, color: c.sub, textAlign: "center", lineHeight: 21 },
     toolbar: {
       flexDirection: "row",
+      flexWrap: "wrap",
+      gap: 8,
       alignItems: "center",
       justifyContent: "space-between",
       paddingTop: 14,

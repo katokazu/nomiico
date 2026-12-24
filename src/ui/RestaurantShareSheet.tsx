@@ -2,7 +2,6 @@ import * as Clipboard from "expo-clipboard";
 import { useState } from "react";
 import {
   KeyboardAvoidingView,
-  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -24,6 +23,7 @@ import {
   type ShareContext,
 } from "@/services/share/buildRestaurantShareText";
 import { useSingleMutation } from "@/state/useSingleMutation";
+import { Modal } from "@/ui/AppModal";
 import { Button } from "@/ui/Button";
 import { colors, radii, themedStyles } from "@/ui/theme";
 import { showToast } from "@/ui/Toast";

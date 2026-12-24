@@ -13,6 +13,7 @@ import {
 
 import { KeyboardAvoidingScreen } from "@/ui/KeyboardAvoidingScreen";
 import { colors, themedStyles } from "@/ui/theme";
+import { useTrash } from "@/ui/useTrash";
 
 import { localSqliteRepository } from "@/data/sqlite";
 import { addDays, parseLocalDate, toLocalDate } from "@/domain/calendar";
@@ -183,30 +184,15 @@ function VisitFormBody({
     },
   });
 
-  const deleteMutation = useSingleMutation({
-    lockAfterSuccess: true,
-    // 削除も残存記録からの集計再計算とセットなので1コミットにまとめる。
-    mutationFn: () =>
-      localSqliteRepository.transaction(() =>
-        localSqliteRepository.visits.deleteVisit(existing!.id),
-      ),
-    onSuccess: () => {
-      refreshVisitQueries(queryClient);
-      queryClient.invalidateQueries({ queryKey: ["restaurants"] });
-      // 決定セッションに紐づく記録を消すと、ホームの記録うながしが再び対象になる。
-      queryClient.invalidateQueries({ queryKey: ["pendingRecordPrompt"] });
-      leave(() => router.back());
-    },
-    onError: () => {
-      Alert.alert("削除に失敗しました", "しばらくしてからもう一度お試しください。");
-    },
-  });
+  const trash = useTrash();
 
   const confirmDelete = () =>
-    Alert.alert("記録を削除", "この訪問記録を削除しますか？元に戻せません。", [
-      { text: "キャンセル", style: "cancel" },
-      { text: "削除", style: "destructive", onPress: () => deleteMutation.mutate() },
-    ]);
+    void trash.confirm({
+      kind: "visits",
+      ids: [existing!.id],
+      name: `${restaurant?.name ?? "お店"}　${formatDate(existing!.visitedAt)}`,
+      onDone: () => leave(() => router.back()),
+    });
 
   return (
     <KeyboardAvoidingScreen style={styles.flex}>
@@ -336,7 +322,7 @@ function VisitFormBody({
           <Pressable
             style={styles.deleteLink}
             onPress={confirmDelete}
-            disabled={deleteMutation.isPending}
+            disabled={trash.isPending}
             hitSlop={6}
           >
             <Text style={styles.deleteLinkLabel}>この記録を削除</Text>

@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { localSqliteRepository } from "@/data/sqlite";
@@ -9,6 +9,7 @@ import { withRestaurants } from "@/state/visitTimeline";
 import { LoadError } from "@/ui/LoadError";
 import { TimelineVisitCard } from "@/ui/TimelineVisitCard";
 import { colors, themedStyles } from "@/ui/theme";
+import { useScrollToTopOnTabPress } from "@/ui/useScrollToTopOnTabPress";
 
 /** 記録タブのカレンダー表示 (docs/specs/choice-and-visit.md V8)。日を選ぶと、その日の記録をすべて出す。 */
 export function RecordsCalendar() {
@@ -18,6 +19,9 @@ export function RecordsCalendar() {
     month: today.getMonth(),
   });
   const [selected, setSelected] = useState(toLocalDate(today));
+
+  const scrollRef = useRef<ScrollView>(null);
+  useScrollToTopOnTabPress((animated) => scrollRef.current?.scrollTo({ y: 0, animated }));
 
   const { data, isError, refetch } = useQuery({
     queryKey: ["visits", "month", year, month],
@@ -45,11 +49,11 @@ export function RecordsCalendar() {
   const [, selectedMonth, selectedDay] = selected.split("-").map(Number);
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
+    <ScrollView ref={scrollRef} contentContainerStyle={styles.container}>
       <View style={styles.monthRow}>
         <Pressable
           onPress={() => move(-1)}
-          hitSlop={8}
+          hitSlop={12}
           style={styles.arrow}
           accessibilityRole="button"
           accessibilityLabel="前の月"
@@ -61,7 +65,7 @@ export function RecordsCalendar() {
         </Text>
         <Pressable
           onPress={() => move(1)}
-          hitSlop={8}
+          hitSlop={12}
           style={[styles.arrow, isLatest && styles.disabled]}
           disabled={isLatest}
           accessibilityRole="button"

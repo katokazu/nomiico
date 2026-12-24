@@ -1,7 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { router, useNavigation } from "expo-router";
-import { memo, useCallback, useEffect } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 import {
   Alert,
   FlatList,
@@ -14,17 +14,41 @@ import {
 
 import { localSqliteRepository } from "@/data/sqlite";
 import type { ViewHistoryEntry } from "@/domain/models";
+import { DecisionHistory } from "@/ui/DecisionHistory";
+import { Button } from "@/ui/Button";
+import { relativeDateTime } from "@/ui/dateLabels";
+import { Skeleton } from "@/ui/Skeleton";
+import { useScrollToTopOnTabPress } from "@/ui/useScrollToTopOnTabPress";
 import { LoadError } from "@/ui/LoadError";
-import { RestaurantImage } from "@/ui/RestaurantImage";
+import { RestaurantCover } from "@/ui/RestaurantImage";
 import { StatusIcons } from "@/ui/RestaurantIndicators";
+import { SegmentedControl } from "@/ui/SegmentedControl";
 import { colors, hofSurface, themedStyles } from "@/ui/theme";
 
+const VIEWS = [
+  { value: "views", label: "閲覧履歴" },
+  { value: "decisions", label: "決定履歴" },
+] as const;
+
+/** 履歴タブ。見た店と、決めた店を切り替える。 */
+export default function HistoryScreen() {
+  const [view, setView] = useState<(typeof VIEWS)[number]["value"]>("views");
+  return (
+    <View style={styles.screen}>
+      <View style={styles.switch}>
+        <SegmentedControl options={VIEWS} value={view} onChange={setView} />
+      </View>
+      {view === "views" ? <ViewHistory /> : <DecisionHistory />}
+    </View>
+  );
+}
+
 /**
- * 閲覧履歴タブ。店舗詳細/プレビューを開いた店を新しい順に最大100件表示する。
+ * 閲覧履歴。店舗詳細/プレビューを開いた店を新しい順に最大100件表示する。
  * 行タップで店舗詳細へ戻れる(見返し→決定の導線)。ゴミ箱アイコンで1件削除、
  * ヘッダー右の「すべて削除」で全削除できる。履歴の削除は店舗自体には影響しない。
  */
-export default function HistoryScreen() {
+function ViewHistory() {
   const queryClient = useQueryClient();
   const navigation = useNavigation();
 
@@ -32,6 +56,11 @@ export default function HistoryScreen() {
     queryKey: ["viewHistory"],
     queryFn: () => localSqliteRepository.viewHistory.listRecent(),
   });
+
+  const listRef = useRef<FlatList<ViewHistoryEntry>>(null);
+  useScrollToTopOnTabPress((animated) =>
+    listRef.current?.scrollToOffset({ offset: 0, animated }),
+  );
 
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ["viewHistory"] });
 
@@ -69,6 +98,7 @@ export default function HistoryScreen() {
           </Pressable>
         ) : null,
     });
+    return () => navigation.setOptions({ headerRight: undefined });
   }, [navigation, entries?.length, confirmClear, isClearing]);
 
   // renderItemの参照を固定し、1件削除のたびに全行が作り直されるのを防ぐ。
@@ -82,9 +112,20 @@ export default function HistoryScreen() {
   return (
     <View style={styles.container}>
       {!isLoading && (entries?.length ?? 0) === 0 && (
-        <Text style={styles.empty}>閲覧履歴はまだありません。</Text>
+        <View style={styles.emptyBox}>
+          <Text style={styles.empty}>
+            閲覧履歴はまだありません。お店を開くと、ここから見返せます。
+          </Text>
+          <Button
+            label="保存したお店を見る"
+            variant="secondary"
+            onPress={() => router.navigate("/saved")}
+          />
+        </View>
       )}
+      {isLoading && <Skeleton kind="row" />}
       <FlatList
+        ref={listRef}
         data={entries ?? []}
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.list}
@@ -116,26 +157,27 @@ const HistoryRow = memo(function HistoryRow({
       style={[styles.row, restaurant.hallOfFame && styles.rowHof]}
       onPress={() => router.push({ pathname: "/restaurant/[id]", params: { id: restaurant.id } })}
     >
-      <RestaurantImage
-        uri={restaurant.thumbnailUrl}
+      <RestaurantCover
+        restaurant={restaurant}
         style={styles.thumbnail}
         iconSize={18}
         showLabel={false}
       />
       <View style={styles.rowMain}>
         <View style={styles.rowTitleLine}>
-          <Text style={styles.rowTitle} numberOfLines={1}>
+          <Text style={styles.rowTitle} numberOfLines={3}>
             {restaurant.name}
           </Text>
           <StatusIcons restaurant={restaurant} />
         </View>
         {meta.length > 0 && <Text style={styles.rowMeta}>{meta}</Text>}
-        <Text style={styles.rowViewedAt}>{viewedAtLabel(entry.viewedAt)}</Text>
+        <Text style={styles.rowViewedAt}>{relativeDateTime(entry.viewedAt)} に閲覧</Text>
       </View>
       <Pressable
         onPress={() => onRemove(entry.id)}
-        hitSlop={8}
         style={styles.removeButton}
+        accessibilityRole="button"
+        accessibilityLabel={`${restaurant.name}を履歴から消す`}
       >
         <Ionicons name="trash-outline" size={18} color={colors.faint} />
       </Pressable>
@@ -143,23 +185,14 @@ const HistoryRow = memo(function HistoryRow({
   );
 });
 
-function viewedAtLabel(iso: string): string {
-  const viewed = new Date(iso);
-  const diffMs = Date.now() - viewed.getTime();
-  const minutes = Math.floor(diffMs / (1000 * 60));
-  if (minutes < 1) return "たった今";
-  if (minutes < 60) return `${minutes}分前に閲覧`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}時間前に閲覧`;
-  const days = Math.floor(hours / 24);
-  return `${days}日前に閲覧`;
-}
-
 const styles = themedStyles((c) =>
   StyleSheet.create({
+    screen: { flex: 1 },
+    switch: { paddingHorizontal: 20, paddingTop: 8 },
     container: { flex: 1, padding: 20 },
     clearAllButton: { marginRight: 16, paddingHorizontal: 4, paddingVertical: 4 },
     clearAll: { fontSize: 14, fontWeight: "600", color: c.danger },
+    emptyBox: { gap: 16 },
     empty: { fontSize: 14, color: c.sub, textAlign: "center", marginTop: 40 },
     list: { gap: 10, paddingBottom: 24 },
     row: {

@@ -5,6 +5,13 @@ import { AppState } from "react-native";
 import type { QueryClient } from "@tanstack/react-query";
 
 import { localSqliteRepository } from "@/data/sqlite";
+import {
+  ACTION_BACKUP_LATER,
+  ACTION_BACKUP_STOP,
+  scheduleBackupReminder,
+  setBackupReminderEnabled,
+  snoozeBackupReminder,
+} from "@/services/backupReminder";
 import { handleReminderResponse, scheduleReminders } from "@/services/resurfacing";
 import { useNotificationPromptStore } from "@/state/notificationPromptStore";
 
@@ -15,13 +22,24 @@ import { configureNotifications, expoNotifier } from "./expoNotifier";
  * 再スケジュール・通知タップの遷移・初回保存後の許可シートの起点をまとめる。
  */
 
-/** 現在の設定で通知を入れ替える。失敗してもアプリ動作は止めない。 */
+let rescheduling: Promise<void> | null = null;
+
+/** 現在の設定で通知を入れ替える。重なって呼ばれても1回にまとめ、失敗してもアプリ動作は止めない。 */
 export function rescheduleReminders(): Promise<void> {
+  rescheduling ??= runReschedule().finally(() => {
+    rescheduling = null;
+  });
+  return rescheduling;
+}
+
+function runReschedule(): Promise<void> {
   return scheduleReminders({
     restaurants: localSqliteRepository.restaurants,
     settings: localSqliteRepository.settings,
     notifier: expoNotifier,
   })
+    // 上の入れ替えは予約をすべて取り消すので、バックアップの案内はそのあとに足す。
+    .then(() => scheduleBackupReminder(localSqliteRepository, expoNotifier))
     .then(() => undefined)
     .catch((error: unknown) => {
       console.warn("[resurfacing] reschedule failed", error);
@@ -68,15 +86,19 @@ export async function enableNotificationsFromPrompt(): Promise<boolean> {
 }
 
 /**
- * ルートで1度だけ使うフック。起動時・フォアグラウンド復帰時に再スケジュールし、
+ * ルートで1度だけ使うフック。interactive は画面を操作できる(ロック中でない)とき、background は
+ * 最初の画面が出たあとに true にする(PERF01)。起動時・フォアグラウンド復帰時に再スケジュールし、
  * 通知タップ(コールドスタート含む)で該当店の詳細へ遷移する。
  */
-export function useResurfacingRuntime(ready: boolean, queryClient: QueryClient): void {
+export function useResurfacingRuntime(
+  { interactive, background }: { interactive: boolean; background: boolean },
+  queryClient: QueryClient,
+): void {
   const lastResponse = Notifications.useLastNotificationResponse();
   const handledRef = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!ready) {
+    if (!background) {
       return;
     }
     void configureNotifications()
@@ -88,10 +110,10 @@ export function useResurfacingRuntime(ready: boolean, queryClient: QueryClient):
       }
     });
     return () => subscription.remove();
-  }, [ready]);
+  }, [background]);
 
   useEffect(() => {
-    if (!ready || !lastResponse) {
+    if (!interactive || !lastResponse) {
       return;
     }
     const key = `${lastResponse.notification.request.identifier}:${lastResponse.actionIdentifier}`;
@@ -99,6 +121,11 @@ export function useResurfacingRuntime(ready: boolean, queryClient: QueryClient):
       return;
     }
     handledRef.current = key;
+    if (lastResponse.notification.request.content.data?.kind === "backup") {
+      Notifications.clearLastNotificationResponse();
+      void handleBackupResponse(lastResponse.actionIdentifier, queryClient);
+      return;
+    }
     void handleReminderResponse(
       localSqliteRepository.restaurants,
       lastResponse.notification.request.content.data,
@@ -119,5 +146,19 @@ export function useResurfacingRuntime(ready: boolean, queryClient: QueryClient):
       .catch((error: unknown) => {
         console.warn("[resurfacing] notification response failed", error);
       });
-  }, [ready, lastResponse, queryClient]);
+  }, [interactive, lastResponse, queryClient]);
+}
+
+async function handleBackupResponse(action: string, queryClient: QueryClient): Promise<void> {
+  try {
+    if (action === ACTION_BACKUP_LATER) await snoozeBackupReminder(localSqliteRepository);
+    else if (action === ACTION_BACKUP_STOP) {
+      await setBackupReminderEnabled(localSqliteRepository, false);
+    } else router.push("/data-io");
+    await rescheduleReminders();
+    await queryClient.invalidateQueries({ queryKey: ["preferences"] });
+    await queryClient.invalidateQueries({ queryKey: ["backupReminder"] });
+  } catch (error) {
+    console.warn("[backup] reminder response failed", error);
+  }
 }

@@ -1,5 +1,5 @@
 import type { LocalSqliteRepository } from "@/data/sqlite";
-import { mergePatch, planMerge, unusedPhoto, type MergeChoices } from "@/domain/mergePlan";
+import { mergePatch, planMerge, type MergeChoices } from "@/domain/mergePlan";
 import type { Restaurant } from "@/domain/models";
 
 import { RestaurantConflictError } from "./registration";
@@ -30,7 +30,7 @@ export function unrecordedVisitCount(restaurant: Restaurant, recordedVisits: num
 
 /**
  * 登録済みの2店をまとめる (docs/specs/save-and-browse.md A3)。
- * 途中で失敗したら全部を元に戻す。選ばなかった写真は「あとで整理」に残す。
+ * 途中で失敗したら全部を元に戻す。写真は両方の店の分を残し、選んだほうを表紙にする。
  */
 export async function mergeRestaurants(
   repository: LocalSqliteRepository,
@@ -50,14 +50,6 @@ export async function mergeRestaurants(
         unrecordedVisitCount(drop, (await repository.merges.getReferences(drop.id)).visits)
       : 0;
     const plan = planMerge(keep, drop);
-    const photo = unusedPhoto(keep, drop, plan, choices);
-    if (photo) {
-      await repository.drafts.create({
-        memo: `「${photo.from}」をまとめたときに選ばなかった写真`,
-        imageUri: photo.uri,
-        urls: [],
-      });
-    }
     await repository.merges.absorb(keep.id, drop.id, unrecorded);
     return repository.restaurants.update(keep.id, mergePatch(keep, drop, plan, choices));
   });

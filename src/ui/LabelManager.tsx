@@ -2,6 +2,8 @@ import { Ionicons } from "@expo/vector-icons";
 import { useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
+import type { MergeableLabelKind } from "@/domain/labelMerge";
+import { LabelMergeSheet } from "@/ui/LabelMergeSheet";
 import { colors, themedStyles } from "@/ui/theme";
 import { TagChip } from "@/ui/TagChip";
 import {
@@ -21,6 +23,8 @@ export interface LabelItem {
 }
 
 export interface LabelManagerProps {
+  /** 渡したときだけ、同じ種類のほかのラベルにまとめられる。 */
+  kind?: MergeableLabelKind;
   noun: string;
   items: LabelItem[];
   busy: boolean;
@@ -30,9 +34,10 @@ export interface LabelManagerProps {
 }
 
 /** ジャンル/エリア/タグ共通の整理エディタ。行タップで編集、上部で新規追加。 */
-export function LabelManager({ noun, items, busy, onCreate, onUpdate, onDelete }: LabelManagerProps) {
+export function LabelManager({ kind, noun, items, busy, onCreate, onUpdate, onDelete }: LabelManagerProps) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  const [merging, setMerging] = useState<LabelItem | null>(null);
 
   return (
     <View style={styles.container}>
@@ -62,6 +67,7 @@ export function LabelManager({ noun, items, busy, onCreate, onUpdate, onDelete }
             initial={item}
             onCancel={() => setEditingId(null)}
             onDelete={() => onDelete(item)}
+            onMerge={kind && items.length > 1 ? () => setMerging(item) : undefined}
             onSubmit={(draft) => {
               onUpdate(item.id, draft);
               setEditingId(null);
@@ -80,42 +86,33 @@ export function LabelManager({ noun, items, busy, onCreate, onUpdate, onDelete }
       {items.length === 0 && !adding && (
         <Text style={styles.empty}>まだ{noun}がありません。上の「追加」から作れます。</Text>
       )}
+      {kind && merging && (
+        <LabelMergeSheet
+          kind={kind}
+          noun={noun}
+          source={merging}
+          items={items}
+          onClose={() => setMerging(null)}
+        />
+      )}
     </View>
   );
 }
 
-function LabelEditor({
-  noun,
-  busy,
-  initial,
-  onCancel,
-  onSubmit,
-  onDelete,
+/** アイコンと色の選択。リストやラベルの編集で共用する。 */
+export function LabelLookFields({
+  icon,
+  color,
+  onChangeIcon: setIcon,
+  onChangeColor: setColor,
 }: {
-  noun: string;
-  busy: boolean;
-  initial?: LabelItem;
-  onCancel: () => void;
-  onSubmit: (draft: { name: string; icon?: TagIconName; color: string }) => void;
-  onDelete?: () => void;
+  icon: TagIconName | undefined;
+  color: string;
+  onChangeIcon: (icon: TagIconName | undefined) => void;
+  onChangeColor: (color: string) => void;
 }) {
-  const [name, setName] = useState(initial?.name ?? "");
-  const [icon, setIcon] = useState<TagIconName | undefined>(
-    (initial?.icon as TagIconName | undefined) ?? undefined,
-  );
-  const [color, setColor] = useState(initial?.color ?? DEFAULT_TAG_COLOR);
-  const trimmed = name.trim();
-
   return (
-    <View style={styles.editor}>
-      <TextInput
-        style={styles.input}
-        value={name}
-        onChangeText={setName}
-        placeholder={`${noun}名`}
-        placeholderTextColor={colors.faint}
-        autoFocus
-      />
+    <>
       <Text style={styles.editorLabel}>アイコン</Text>
       <View style={styles.iconGrid}>
         <Pressable
@@ -144,6 +141,45 @@ function LabelEditor({
           />
         ))}
       </View>
+    </>
+  );
+}
+
+function LabelEditor({
+  noun,
+  busy,
+  initial,
+  onCancel,
+  onSubmit,
+  onDelete,
+  onMerge,
+}: {
+  noun: string;
+  busy: boolean;
+  initial?: LabelItem;
+  onCancel: () => void;
+  onSubmit: (draft: { name: string; icon?: TagIconName; color: string }) => void;
+  onDelete?: () => void;
+  onMerge?: () => void;
+}) {
+  const [name, setName] = useState(initial?.name ?? "");
+  const [icon, setIcon] = useState<TagIconName | undefined>(
+    (initial?.icon as TagIconName | undefined) ?? undefined,
+  );
+  const [color, setColor] = useState(initial?.color ?? DEFAULT_TAG_COLOR);
+  const trimmed = name.trim();
+
+  return (
+    <View style={styles.editor}>
+      <TextInput
+        style={styles.input}
+        value={name}
+        onChangeText={setName}
+        placeholder={`${noun}名`}
+        placeholderTextColor={colors.faint}
+        autoFocus
+      />
+      <LabelLookFields icon={icon} color={color} onChangeIcon={setIcon} onChangeColor={setColor} />
       <View style={styles.editorActions}>
         <Pressable style={styles.cancelButton} onPress={onCancel}>
           <Text style={styles.cancelLabel}>やめる</Text>
@@ -156,6 +192,17 @@ function LabelEditor({
           <Text style={styles.submitLabel}>{initial ? "保存" : "追加"}</Text>
         </Pressable>
       </View>
+      {onMerge && (
+        <Pressable
+          style={styles.deleteLink}
+          onPress={onMerge}
+          disabled={busy}
+          accessibilityRole="button"
+        >
+          <Ionicons name="git-merge-outline" size={16} color={colors.primaryDark} />
+          <Text style={styles.mergeLabel}>ほかの{noun}にまとめる</Text>
+        </Pressable>
+      )}
       {onDelete && (
         <Pressable style={styles.deleteLink} onPress={onDelete} disabled={busy}>
           <Ionicons name="trash-outline" size={16} color={colors.danger} />
@@ -242,8 +289,9 @@ const styles = themedStyles((c) =>
       alignItems: "center",
       justifyContent: "center",
       gap: 6,
-      paddingVertical: 6,
+      minHeight: 44,
     },
+    mergeLabel: { fontSize: 13, fontWeight: "600", color: c.primaryDark },
     deleteLabel: { fontSize: 13, fontWeight: "600", color: c.danger },
   }),
 );

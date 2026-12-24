@@ -49,12 +49,21 @@ function useLabelInvalidate(keys: string[]) {
   return () => keys.forEach((key) => queryClient.invalidateQueries({ queryKey: [key] }));
 }
 
-function confirmDelete(noun: string, item: LabelItem, run: () => void) {
+const NOUNS: Record<Kind, string> = { genre: "ジャンル", area: "エリア", tag: "タグ" };
+
+async function confirmDelete(kind: Kind, item: LabelItem, run: () => void) {
+  const noun = NOUNS[kind];
+  // 条件の確認に失敗しても、削除そのものは選べるようにする。
+  const usages = await localSqliteRepository.conditions.listUsages(kind, item.id).catch(() => []);
+  const names = usages.map(({ name }) => `「${name}」`).join("、");
+  const affected = names
+    ? `\n\n${names}で使っています。削除すると、条件を直すまでお店が見つからなくなります。`
+    : "";
   const body =
     item.restaurantCount > 0
       ? `この${noun}は${item.restaurantCount}店舗に付いています。削除すると、その${item.restaurantCount}店舗すべてから外れます。元に戻せません。`
       : `まだどの店舗にも付いていません。削除しますか？`;
-  Alert.alert(`「${item.name}」を削除`, body, [
+  Alert.alert(`「${item.name}」を削除`, body + affected, [
     { text: "キャンセル", style: "cancel" },
     { text: "削除", style: "destructive", onPress: run },
   ]);
@@ -86,12 +95,13 @@ function GenreManager() {
   });
   return (
     <LabelManager
+      kind="genre"
       noun="ジャンル"
       items={data ?? []}
       busy={create.isPending || update.isPending || remove.isPending}
       onCreate={(d) => create.mutate(d)}
       onUpdate={(id, patch) => update.mutate({ id, patch })}
-      onDelete={(item) => confirmDelete("ジャンル", item, () => remove.mutate(item.id))}
+      onDelete={(item) => void confirmDelete("genre", item, () => remove.mutate(item.id))}
     />
   );
 }
@@ -122,12 +132,13 @@ function AreaManager() {
   });
   return (
     <LabelManager
+      kind="area"
       noun="エリア"
       items={data ?? []}
       busy={create.isPending || update.isPending || remove.isPending}
       onCreate={(d) => create.mutate(d)}
       onUpdate={(id, patch) => update.mutate({ id, patch })}
-      onDelete={(item) => confirmDelete("エリア", item, () => remove.mutate(item.id))}
+      onDelete={(item) => void confirmDelete("area", item, () => remove.mutate(item.id))}
     />
   );
 }
@@ -162,12 +173,13 @@ function TagManager() {
   );
   return (
     <LabelManager
+      kind="tag"
       noun="タグ"
       items={items}
       busy={create.isPending || update.isPending || remove.isPending}
       onCreate={(d) => create.mutate(d)}
       onUpdate={(id, patch) => update.mutate({ id, patch })}
-      onDelete={(item) => confirmDelete("タグ", item, () => remove.mutate(item.id))}
+      onDelete={(item) => void confirmDelete("tag", item, () => remove.mutate(item.id))}
     />
   );
 }

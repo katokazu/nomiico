@@ -35,6 +35,7 @@ enum には将来モードも定義しておき、スキーマ変更なしで追
 永続化は [database/schema.md](../database/schema.md) `decision_sessions` / `decision_candidates`。
 
 - セッション: `id`, `owner_id`, `mode`, `status`(active/completed/cancelled), `filters`(JSON), `participant_count`(vote/ranking のみ), `decided_restaurant_id`, `record_prompt_dismissed_at`, `created_at`, `completed_at`
+- 決定の訂正: `origin`, `draw_method`, `draw_count`, `replaces_session_id`, `undone_at`, `previous_suggested_at`
 - 候補: `id`, `session_id`, `restaurant_id`, `score`, `rank`, `swipe_result`(kept/rejected/pending), `tally`
 
 ## Notes
@@ -45,3 +46,4 @@ enum には将来モードも定義しておき、スキーマ変更なしで追
 - アクティブセッションは同時 1 つ。中断後はアプリ再起動で復帰提示。
 - 決定後の訪問記録は `visits.decision_session_id` で結ぶ（記録うながし・転換計測）。
 - 真の複数端末同期を伴うグループ決定（draft/tournament）は単独・回し決め体験が固まった後に着手する。
+- 取り消せるのは最新の決定だけ。行は消さず `undone_at` を付け、訪問記録は残す（[ADR F-0003](../adr/follow-up/0003-decision-correction-and-handoff.md)）。

@@ -1,5 +1,7 @@
 # ピン留めしたお店
 
+> 後続で足した動き: 色付きピン・期限・訪問での解除は [後続仕様](follow-up/pins-and-personalization.md) を優先する。状況は [進捗表](follow-up/implementation-progress.md)。
+
 **B13・実装済み（実機確認の状況は [進捗表](implementation-progress.md)）**。[機能計画](feature-plan.md) ／ [保存・一覧](save-and-browse.md) ／ [ADR 0017](../adr/0017-pinned-restaurants.md)
 
 ## 目的

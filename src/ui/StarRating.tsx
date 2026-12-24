@@ -39,13 +39,20 @@ export function StarRating({
   );
 
   return (
-    <View style={styles.row}>
+    <View
+      style={styles.row}
+      accessible={!onChange}
+      accessibilityLabel={onChange ? undefined : value > 0 ? `5段階の${value}` : "未評価"}
+    >
       {steps.map((step) =>
         onChange ? (
           <Pressable
             key={step}
             onPress={() => onChange(allowClear && step === value ? 0 : step)}
-            hitSlop={4}
+            style={styles.target}
+            accessibilityRole="button"
+            accessibilityLabel={`5段階の${step}`}
+            accessibilityState={{ selected: step === value }}
           >
             {glyph(step)}
           </Pressable>
@@ -59,4 +66,6 @@ export function StarRating({
 
 const styles = StyleSheet.create({
   row: { flexDirection: "row", gap: 2 },
+  // 隣の数を押し間違えない大きさ (VIEW08)。
+  target: { width: 48, height: 48, alignItems: "center", justifyContent: "center" },
 });

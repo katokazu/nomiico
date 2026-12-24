@@ -1,4 +1,6 @@
 import type { Draft, DraftForm, SaveDraftInput } from "./models";
+import { clampFocus, parsePhotos } from "./photos";
+import { parseUrlLabels } from "./urlLabels";
 import { hostOf, isHttpUrl, tryNormalizeUrl, uniqueUrls } from "./urlNormalize";
 
 /**
@@ -34,6 +36,8 @@ export function isEmptyDraftForm(form: DraftForm | undefined): boolean {
     // 行きたい度の3と個人的評価の0は初期値なので、入力とはみなさない。
     if (key === "desireLevel") return value !== 3;
     if (key === "personalRating") return value !== 0;
+    // 写真があるときの付随情報で、これだけでは中身にならない。
+    if (key === "coverFocus") return false;
     return true;
   });
 }
@@ -99,11 +103,14 @@ export function draftFingerprint(
           labels(form!.areas),
           labels(form!.tags),
           labels(form!.lists),
+          form!.nickname ?? "",
+          form!.emoji ?? "",
+          Object.entries(form!.urlLabels ?? {}).sort(([a], [b]) => (a < b ? -1 : 1)),
         ],
   ]);
 }
 
-const FORM_TEXT_KEYS = ["name", "address", "phone", "priceRange"] as const;
+const FORM_TEXT_KEYS = ["name", "address", "phone", "priceRange", "nickname", "emoji"] as const;
 const FORM_FLAG_KEYS = ["favorite", "hallOfFame", "visited"] as const;
 const FORM_LABEL_KEYS = ["genres", "areas", "tags", "lists"] as const;
 
@@ -133,5 +140,22 @@ export function parseDraftForm(value: unknown): DraftForm | undefined {
         typeof (item as { name?: unknown }).name === "string",
     );
   }
-  return isEmptyDraftForm(form) ? undefined : form;
+  const urlLabels = parseUrlLabels(source.urlLabels);
+  if (urlLabels) form.urlLabels = urlLabels;
+  const photos = parsePhotos(source.photos);
+  if (photos.length > 0) form.photos = photos;
+  if (typeof source.coverFocus === "object" && source.coverFocus !== null) {
+    const { focusX, focusY } = source.coverFocus as Record<string, unknown>;
+    form.coverFocus = { focusX: clampFocus(focusX), focusY: clampFocus(focusY) };
+  }
+  return isEmptyDraftForm(form) && !form.coverFocus ? undefined : form;
+}
+
+/** 画像を運べない形式(CSV)で渡すフォーム。端末内のファイルの場所も含めない。 */
+export function withoutPhotos(form: DraftForm | undefined): DraftForm | undefined {
+  if (!form) return undefined;
+  const rest = { ...form };
+  delete rest.photos;
+  delete rest.coverFocus;
+  return isEmptyDraftForm(rest) ? undefined : rest;
 }

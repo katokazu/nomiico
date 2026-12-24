@@ -1,5 +1,7 @@
 # 決定フロー (Decide Flow)
 
+> 後続で足した動き: 抽選の件数と選び方・決定履歴・取り消し・手渡しは [後続仕様](follow-up/decision.md) を優先する。状況は [進捗表](follow-up/implementation-progress.md)。
+
 > キープ・引き直し・除外・満席時の決め直しの受け入れ条件は [choice-and-visit](choice-and-visit.md) G1〜G10、候補の共有は [restaurant-sharing](restaurant-sharing.md) を参照。共有だけではセッションを完了しない。
 
 関連: [ADR 0005](../adr/0005-decision-engine-scope.md) / [scoring](scoring.md) / [decision-session model](../domain-models/decision-session.md)。

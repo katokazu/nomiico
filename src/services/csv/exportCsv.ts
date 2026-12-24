@@ -1,5 +1,6 @@
-import { hasDraftContent } from "@/domain/draft";
+import { hasDraftContent, withoutPhotos } from "@/domain/draft";
 import type { Draft, Restaurant } from "@/domain/models";
+import { toPinRecords } from "@/domain/pins";
 
 import { escapeFormula, toCsv } from "./csv";
 
@@ -33,6 +34,10 @@ export const EXPORT_HEADERS = [
   "phone",
   "business_status",
   "pinned_at",
+  "pins", // 通常ピンの解除条件と色付きピン(JSON)
+  "nickname",
+  "emoji",
+  "url_labels", // URLごとの名前と用途(JSON)
 ];
 
 /**
@@ -43,7 +48,7 @@ export const DRAFT_HEADERS = ["row_type", "draft_data"];
 
 /** CSVに入れられる下書きか。CSVは画像を運べないので、画像だけの下書きは対象外。 */
 function isCsvDraft(draft: Draft): boolean {
-  return hasDraftContent({ ...draft, imageUri: undefined });
+  return hasDraftContent({ ...draft, imageUri: undefined, form: withoutPhotos(draft.form) });
 }
 
 /** 画像だけなのでCSVには入らない下書きの件数。書き出す前に知らせる。 */
@@ -78,12 +83,21 @@ export function buildRestaurantsCsv(list: Restaurant[], drafts: Draft[] = []): s
     r.phone ?? "",
     r.businessStatus ?? "",
     r.pinnedAt ?? "",
+    toPinCell(r),
+    r.nickname ?? "",
+    r.emoji ?? "",
+    r.urlLabels ? JSON.stringify(r.urlLabels) : "",
   ]);
   if (draftRows.length === 0) return toCsv(EXPORT_HEADERS, rows.map(toSafeRow));
   return toCsv(
     [...EXPORT_HEADERS, ...DRAFT_HEADERS],
     [...rows.map((row) => [...row, "restaurant", ""]), ...draftRows].map(toSafeRow),
   );
+}
+
+function toPinCell({ pinRelease, pins }: Restaurant): string {
+  const colors = toPinRecords(pins);
+  return pinRelease || colors.length > 0 ? JSON.stringify({ normal: pinRelease, colors }) : "";
 }
 
 function toSafeRow<T>(row: T[]): (T | string)[] {
@@ -103,7 +117,7 @@ function toDraftRow(draft: Draft): string[] {
       urls: draft.urls,
       sourceType: draft.sourceType,
       listName: draft.listName,
-      form: draft.form,
+      form: withoutPhotos(draft.form),
       updatedAt: draft.updatedAt,
     }),
   };

@@ -6,6 +6,8 @@ import type { ScoredRestaurant } from "./scoring";
  * I/Oを持たない純関数。乱数源はrngとして注入しテスト容易にする。
  */
 
+const weightOf = (item: ScoredRestaurant) => Math.max(item.weight ?? item.score, 0);
+
 /** スコアを重みにした加重ランダム抽選。スコア合計が0以下なら等確率にフォールバック。 */
 export function weightedRandomPick(
   scored: ScoredRestaurant[],
@@ -14,13 +16,13 @@ export function weightedRandomPick(
   if (scored.length === 0) {
     throw new Error("scored candidates must not be empty");
   }
-  const total = scored.reduce((sum, item) => sum + Math.max(item.score, 0), 0);
+  const total = scored.reduce((sum, item) => sum + weightOf(item), 0);
   if (total <= 0) {
     return scored[Math.floor(rng() * scored.length)];
   }
   let threshold = rng() * total;
   for (const item of scored) {
-    threshold -= Math.max(item.score, 0);
+    threshold -= weightOf(item);
     if (threshold <= 0) {
       return item;
     }
@@ -28,12 +30,9 @@ export function weightedRandomPick(
   return scored[scored.length - 1];
 }
 
-/** ガチャ3連用の候補数。最後の1件はユーザーが選ぶ (docs/specs/decide-flow.md #モード1)。 */
-export const GACHA_MULTI_PICK_COUNT = 3;
-
 /**
  * スコア重み付きの非復元抽選でcount件(母集合が少なければ全件)を返す。
- * ガチャの「3件から選ぶ」モード用。順序は引いた順。
+ * ガチャの複数件用。順序は引いた順。
  */
 export function weightedRandomPickMany(
   scored: ScoredRestaurant[],

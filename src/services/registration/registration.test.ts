@@ -1,5 +1,6 @@
 import { createLocalSqliteRepository } from "@/data/sqlite/localRepository";
-import { createTestDb, seedTestOwner, TEST_OWNER_ID } from "@/data/sqlite/testDb";
+import { createTestDb, expectConstraintError, seedTestOwner, TEST_OWNER_ID } from "@/data/sqlite/testDb";
+import { toPhoto } from "@/domain/photos";
 import { planAppend, isEmptyAppend } from "@/domain/appendPlan";
 import {
   draftInputFromForm,
@@ -95,9 +96,9 @@ describe("下書きからの登録 (D3)", () => {
     const repo = await setup();
     const draft = await repo.drafts.create({ memo: "x" });
     await expect(saveRestaurantForm(repo, { values: emptyFormValues(), draft })).rejects.toThrow("店名");
-    await expect(
+    await expectConstraintError(
       saveRestaurantForm(repo, { values: emptyFormValues({ name: "A", tagIds: ["存在しない"] }), draft }),
-    ).rejects.toThrow();
+    );
     expect(await repo.drafts.count()).toBe(1);
     expect(await repo.restaurants.list({})).toEqual([]);
 
@@ -125,7 +126,7 @@ describe("保存の取り消しと移動 (A4・A10・D5)", () => {
     await repo.visits.addVisit({ restaurantId: visited.id });
     expect(await undoRegistration(repo, { restaurant: visited })).toBe(false);
     const pinned = await saveRestaurantForm(repo, { values: emptyFormValues({ name: "C" }) });
-    await repo.restaurants.setPinned(pinned.id, true);
+    await repo.pins.setPins(pinned.id, [{ pinId: "normal", pinned: true }]);
     expect(await undoRegistration(repo, { restaurant: pinned })).toBe(false);
     expect(await moveToDraft(repo, { restaurant: pinned }, { memo: "x" })).toBeNull();
     expect(await repo.restaurants.list({ includeVisited: true })).toHaveLength(2);
@@ -172,7 +173,7 @@ describe("重複候補と追記 (A2・D7)", () => {
         name: "とり吉",
         urls: ["https://a.example/1"],
         memo: "最初",
-        imageUri: "file:///x/old.jpg",
+        photos: [toPhoto("file:///x/old.jpg")],
         personalRating: 4,
       }),
     });
@@ -207,9 +208,17 @@ describe("重複候補と追記 (A2・D7)", () => {
     expect(await repo.drafts.count()).toBe(1);
 
     const again = planAppend(kept, values);
-    expect(again).toMatchObject({ newUrls: [], memo: undefined, address: undefined });
-    const replaced = await appendToRestaurant(repo, { target: kept, plan: again, replaceImage: true, draft });
-    expect(replaced.thumbnailUrl).toBe("file:///x/new.jpg");
+    expect(again).toMatchObject({ newUrls: [], memo: undefined, address: undefined, image: "none" });
+    await repo.drafts.update(draft.id, { imageUri: "file:///x/third.jpg" });
+    const next = (await repo.drafts.findById(draft.id))!;
+    const third = planAppend(kept, formValuesFromDraft(next, await labelsOf(repo), null).values);
+    expect(third.image).toBe("conflict");
+    const replaced = await appendToRestaurant(repo, { target: kept, plan: third, replaceImage: true, draft: next });
+    expect(replaced.photos?.map(({ uri }) => uri)).toEqual([
+      "file:///x/third.jpg",
+      "file:///x/old.jpg",
+      "file:///x/new.jpg",
+    ]);
     expect(await repo.drafts.count()).toBe(0);
     expect(isEmptyAppend(planAppend(replaced, emptyFormValues()))).toBe(true);
   });

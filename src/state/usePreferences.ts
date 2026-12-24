@@ -1,7 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback } from "react";
+import { useCallback, useMemo } from "react";
 
 import { localSqliteRepository } from "@/data/sqlite";
+import { resolveListFields, type ListField } from "@/domain/listFields";
 import type { AppPreferences } from "@/domain/models";
 
 /** 端末内の表示設定(並び順・表示形式など)。読み込み中は undefined。 */
@@ -25,4 +26,10 @@ export function useSetPreference() {
     },
     [queryClient],
   );
+}
+
+/** 一覧の行に出す項目。設定が変わらないかぎり同じ参照を返し、行の React.memo を効かせる。 */
+export function useListFields(): ReadonlySet<ListField> {
+  const saved = usePreferences()?.listFields;
+  return useMemo(() => resolveListFields(saved), [saved]);
 }

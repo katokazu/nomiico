@@ -96,7 +96,7 @@ describe("店舗の統合 (A3)", () => {
     expect(await repo.viewHistory.listRecent()).toHaveLength(1);
   });
 
-  it("選ばなかった写真は「あとで整理」に残す", async () => {
+  it("写真は両方の店の分を残し、選んだほうを表紙にする", async () => {
     const { repo, create } = await setup();
     const keep = await create("A", { thumbnailUrl: "file:///x/a.jpg" });
     const drop = await create("B", { thumbnailUrl: "file:///x/b.jpg" });
@@ -107,7 +107,8 @@ describe("店舗の統合 (A3)", () => {
       keepUnrecordedVisits: true,
     });
     expect(merged.thumbnailUrl).toBe("file:///x/b.jpg");
-    expect(await repo.drafts.list()).toMatchObject([{ imageUri: "file:///x/a.jpg" }]);
+    expect(merged.photos?.map((photo) => photo.uri)).toEqual(["file:///x/b.jpg", "file:///x/a.jpg"]);
+    expect(await repo.drafts.list()).toEqual([]);
   });
 
   it("同じ投票に両店があれば票を足し、決定先を引き継ぐ", async () => {

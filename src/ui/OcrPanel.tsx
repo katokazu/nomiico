@@ -145,7 +145,7 @@ function LinkButton({
   onPress: () => void;
 }) {
   return (
-    <Pressable style={styles.link} onPress={onPress} hitSlop={6} accessibilityRole="button">
+    <Pressable style={styles.link} onPress={onPress} accessibilityRole="button">
       {icon && <Ionicons name={icon} size={17} color={colors.primary} />}
       <Text style={styles.linkText}>{label}</Text>
     </Pressable>
@@ -190,7 +190,7 @@ const styles = themedStyles((c) =>
       alignItems: "center",
       gap: 6,
       alignSelf: "flex-start",
-      paddingVertical: 6,
+      minHeight: 48,
     },
     linkText: { fontSize: 14, fontWeight: "700", color: c.primary },
   }),

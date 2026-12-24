@@ -8,6 +8,7 @@ import { listAlternatives } from "@/domain/alternatives";
 import { uniformPick } from "@/domain/decisionEngine";
 import type { Restaurant } from "@/domain/models";
 import { useGachaRequestStore } from "@/state/gachaRequestStore";
+import { refreshDecisionQueries } from "@/state/decisionQueries";
 import { useSingleMutation } from "@/state/useSingleMutation";
 import { Button } from "@/ui/Button";
 import { LoadError } from "@/ui/LoadError";
@@ -54,8 +55,7 @@ export default function AlternativesScreen() {
         localSqliteRepository.decisions.decideAlternative(sessionId, restaurantId),
       ),
     onSuccess: (newSessionId, restaurantId) => {
-      void queryClient.invalidateQueries({ queryKey: ["restaurants"] });
-      void queryClient.invalidateQueries({ queryKey: ["pendingRecordPrompt"] });
+      refreshDecisionQueries(queryClient);
       setRoulette(null);
       router.replace({
         pathname: "/decide/result",
@@ -81,10 +81,12 @@ export default function AlternativesScreen() {
     );
   }
 
+  const undone = session.status === "undone";
   const chooseByConditions = () => {
     const request = putGachaRequest({
       source: "retry",
-      excludeIds: session.decidedRestaurantId ? [session.decidedRestaurantId] : [],
+      excludeIds: session.decidedRestaurantId && !undone ? [session.decidedRestaurantId] : [],
+      replacesSessionId: undone ? undefined : sessionId,
       filter: session.filters,
     });
     router.replace({ pathname: "/decide/gacha", params: { request } });
@@ -94,7 +96,11 @@ export default function AlternativesScreen() {
   return (
     <ScrollView style={styles.flex} contentContainerStyle={styles.container}>
       <Text style={styles.title}>
-        {restaurants.length > 0 ? "残りの候補から選べます" : "ほかの候補は残っていません"}
+        {restaurants.length === 0
+          ? "選べる候補は残っていません"
+          : undone
+            ? "候補から選び直せます"
+            : "残りの候補から選べます"}
       </Text>
       {leaders.length > 1 && (
         <Button

@@ -2,6 +2,7 @@ import type { LocalSqliteRepository } from "@/data/sqlite";
 import { DraftConflictError } from "@/domain/draft";
 import type { AppendPlan } from "@/domain/appendPlan";
 import type { Draft, Restaurant, SaveDraftInput, SourceType } from "@/domain/models";
+import { coverFirst, mergePhotos } from "@/domain/photos";
 import type { RestaurantFormValues } from "@/domain/restaurantForm";
 import { tryNormalizeUrl } from "@/domain/urlNormalize";
 import { protectImage } from "@/services/media/imageProtection";
@@ -41,7 +42,10 @@ export async function saveRestaurantForm(
     name: values.name,
     sourceUrls: values.urls,
     sourceType,
-    thumbnailUrl: values.imageUri,
+    photos: values.photos,
+    nickname: values.nickname,
+    emoji: values.emoji,
+    urlLabels: values.urlLabels,
     desireLevel: values.desireLevel,
     favorite: values.favorite,
     personalRating: values.personalRating,
@@ -54,7 +58,7 @@ export async function saveRestaurantForm(
   };
   return repository.transaction(async () => {
     // 取り消しで下書きを戻したときに写真が残っているよう、整理の対象から外しておく。
-    protectImage(draft?.imageUri);
+    [draft?.imageUri, ...(draft?.form?.photos ?? []).map(({ uri }) => uri)].forEach(protectImage);
     if (draft) await repository.drafts.consume(draft.id, draft.updatedAt);
     const saved = id
       ? await updateManual(repository.restaurants, id, input)
@@ -204,7 +208,7 @@ export interface AppendParams {
   /** 確認画面で見せた時点の店。以後に変わっていれば止める。 */
   target: Restaurant;
   plan: AppendPlan;
-  /** 写真が競合したときに、新しい写真へ替えるか。 */
+  /** 写真が競合したときに、新しい写真を表紙にするか。どちらでも両方の写真が残る。 */
   replaceImage?: boolean;
   /** 追記元の下書き。keepDraft が true なら残す。 */
   draft?: Draft;
@@ -231,13 +235,18 @@ export async function appendToRestaurant(
     const urls = [current.sourceUrl, ...(current.extraUrls ?? []), ...plan.newUrls].filter(
       (url): url is string => !!url,
     );
-    const useImage = plan.image === "add" || (plan.image === "conflict" && replaceImage);
+    const photos = mergePhotos(current.photos ?? [], plan.newPhotos);
     await repository.restaurants.update(target.id, {
       ...(plan.newUrls.length > 0 ? { sourceUrl: urls[0], extraUrls: urls.slice(1) } : {}),
       ...(plan.memo ? { memo: plan.memo } : {}),
       ...(plan.address ? { address: plan.address } : {}),
       ...(plan.phone ? { phone: plan.phone } : {}),
-      ...(useImage ? { thumbnailUrl: plan.imageUri } : {}),
+      ...(plan.nickname ? { nickname: plan.nickname } : {}),
+      ...(plan.emoji ? { emoji: plan.emoji } : {}),
+      ...(plan.urlLabels ? { urlLabels: plan.urlLabels } : {}),
+      ...(plan.newPhotos.length > 0
+        ? { photos: replaceImage ? coverFirst(photos, plan.newPhotos[0].uri) : photos }
+        : {}),
     });
     const merged = (labels: { id: string }[], added: string[]) =>
       unique([...labels.map((label) => label.id), ...added]);

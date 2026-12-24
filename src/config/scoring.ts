@@ -14,6 +14,22 @@ export const SCORING_WEIGHTS = {
 /** 保存からの経過日数がこの値で頭打ちになり f_age が最大化する (docs/specs/scoring.md)。 */
 export const AGE_SATURATION_DAYS = 180;
 
+/**
+ * ガチャの方式ごとの倍率 (docs/specs/follow-up/decision.md #方式と対象の確定)。標準の重みに掛ける。
+ * 値は仕様の検証用の案のまま。使ってみて調整するときは、ここだけを変える。
+ */
+export const DRAW_WEIGHTS = {
+  unvisited: 2,
+  newcomer: [
+    { maxDays: 7, times: 3 },
+    { maxDays: 30, times: 2 },
+  ],
+  longAgo: [
+    { minDays: 90, times: 3 },
+    { minDays: 30, times: 2 },
+  ],
+} as const;
+
 /** 直近提案からの経過日数がこの値で頭打ちになり f_unseen が最大化する。 */
 export const UNSEEN_SATURATION_DAYS = 30;
 

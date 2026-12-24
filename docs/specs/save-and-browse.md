@@ -1,5 +1,7 @@
 # 保存・検索・店舗詳細の日常操作
 
+> 後続で足した動き: 複数写真・愛称・一括編集・表示項目・長押しメニューは [後続仕様](follow-up/registration-and-search.md) を優先する。状況は [進捗表](follow-up/implementation-progress.md)。
+
 **実装済み（実機確認の状況は [進捗表](implementation-progress.md)）**。各行は独立して着手できる単位。記号と順序は [機能計画](feature-plan.md) を参照。現行の [保存](save-flow.md)・[探す](search-tab.md)・[リスト](lists.md) に対する差分を示す。
 
 ## 目的

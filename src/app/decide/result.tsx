@@ -13,11 +13,13 @@ import { useSingleMutation } from "@/state/useSingleMutation";
 import { Button } from "@/ui/Button";
 import { LoadError } from "@/ui/LoadError";
 import { openRestaurantMap } from "@/ui/openLink";
-import { RestaurantImage } from "@/ui/RestaurantImage";
+import { RestaurantCover } from "@/ui/RestaurantImage";
 import { RatingSummaryRows, StatusIcons } from "@/ui/RestaurantIndicators";
 import { RestaurantShareSheet } from "@/ui/RestaurantShareSheet";
 import { TagChip } from "@/ui/TagChip";
 import { showToast } from "@/ui/Toast";
+import { useUndoDecision } from "@/ui/useUndoDecision";
+import { Skeleton } from "@/ui/Skeleton";
 
 /**
  * 決定結果(共通)。主アクションは外部マップを開く (docs/specs/decide-flow.md #完了後go)。
@@ -27,14 +29,30 @@ import { showToast } from "@/ui/Toast";
  * 満席・定休日だったときは「別のお店を選ぶ」から決め直せる (docs/specs/choice-and-visit.md G8)。
  */
 export default function DecideResultScreen() {
-  const { restaurantId, sessionId } = useLocalSearchParams<{
+  const { restaurantId, sessionId, from } = useLocalSearchParams<{
     restaurantId?: string;
     sessionId?: string;
+    /** 直前のガチャの結果から来たとき。取り消したら、その結果へ戻る。 */
+    from?: "gacha";
   }>();
 
   const queryClient = useQueryClient();
   const putGachaRequest = useGachaRequestStore((state) => state.put);
   const [sharing, setSharing] = useState(false);
+
+  const undo = useUndoDecision();
+  const afterUndo = async () => {
+    showToast("決定を取り消しました");
+    if (from !== "gacha") {
+      const session = await localSqliteRepository.decisions.getSession(sessionId!).catch(() => null);
+      if (session && session.mode !== "gacha") {
+        router.replace({ pathname: "/decide/alternatives" as never, params: { sessionId } });
+        return;
+      }
+    }
+    if (router.canGoBack()) router.back();
+    else router.replace("/");
+  };
 
   // 元の決定の記録うながしを止め、残りの候補から選び直せる画面へ進む。
   const retryMutation = useSingleMutation({
@@ -58,6 +76,11 @@ export default function DecideResultScreen() {
         restaurantIds: others.length > 0 ? others : undefined,
         excludeIds: [restaurantId!],
         filter: others.length > 0 ? session?.filters : undefined,
+        draw:
+          session?.drawMethod && session.drawCount
+            ? { method: session.drawMethod, count: session.drawCount }
+            : undefined,
+        replacesSessionId: sessionId,
       });
       router.push({ pathname: "/decide/gacha", params: { request } });
     },
@@ -81,8 +104,16 @@ export default function DecideResultScreen() {
   });
 
   if (isError) return <LoadError onRetry={() => void refetch()} />;
-  if (isLoading || !restaurant) {
-    return <View style={styles.screen} />;
+  if (isLoading) return <Skeleton kind="detail" />;
+  if (!restaurant) {
+    return (
+      <View style={styles.missing}>
+        <Text style={styles.missingText}>
+          決めたお店が見つかりませんでした。削除されたか、開いたリンクが古い可能性があります。
+        </Text>
+        <Button label="ホームへ戻る" onPress={() => router.dismissTo("/")} />
+      </View>
+    );
   }
 
   const meta = [
@@ -103,7 +134,7 @@ export default function DecideResultScreen() {
           router.push({ pathname: "/restaurant-preview" as never, params: { id: restaurant.id } })
         }
       >
-        <RestaurantImage uri={restaurant.thumbnailUrl} style={styles.cardImage} iconSize={44} />
+        <RestaurantCover restaurant={restaurant} style={styles.cardImage} iconSize={44} />
         <View style={styles.cardBody}>
           <RatingSummaryRows restaurant={restaurant} />
           <View style={styles.titleLine}>
@@ -163,6 +194,23 @@ export default function DecideResultScreen() {
         <Text style={styles.retryLead}>満席・定休日だった？</Text>
         <Text style={styles.retryLabel}>別のお店を選ぶ</Text>
       </Pressable>
+      {!!sessionId && (
+        <Pressable
+          style={styles.retry}
+          onPress={() =>
+            void undo.confirm({
+              sessionId,
+              name: restaurant.name,
+              onUndone: () => void afterUndo(),
+            })
+          }
+          disabled={undo.isPending}
+          accessibilityRole="button"
+        >
+          <Text style={styles.retryLead}>押し間違えた？</Text>
+          <Text style={styles.retryLabel}>決定を取り消す</Text>
+        </Pressable>
+      )}
       {sharing && (
         <RestaurantShareSheet
           context="decided"
@@ -176,12 +224,17 @@ export default function DecideResultScreen() {
 
 const styles = themedStyles((c) =>
   StyleSheet.create({
+    missing: { flex: 1, padding: 20, gap: 16, justifyContent: "center" },
+    missingText: { fontSize: 14, color: c.sub, lineHeight: 21, textAlign: "center" },
     screen: { flex: 1 },
     container: { flexGrow: 1, padding: 20, gap: 12, justifyContent: "center", paddingBottom: 32 },
     eyebrow: { fontSize: 13, color: c.sub, fontWeight: "700", textAlign: "center" },
     card: {
       backgroundColor: c.surface,
       borderRadius: 20,
+      // 幅を殿堂入りの枠線と揃える(理由はホームの hero と同じ)。
+      borderWidth: 1,
+      borderColor: c.surface,
       overflow: "hidden",
       shadowColor: "#000000",
       shadowOpacity: 0.12,

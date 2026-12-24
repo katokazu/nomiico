@@ -16,6 +16,8 @@ export interface ScoringContext {
 export interface ScoredRestaurant {
   restaurant: Restaurant;
   score: number;
+  /** 抽選の方式で変えた重み。無ければ score をそのまま使う (domain/drawMethod.ts)。 */
+  weight?: number;
   contributions: Record<keyof typeof SCORING_WEIGHTS, number>;
 }
 

@@ -19,8 +19,15 @@ export function StatusIcons({
   if (!restaurant.hallOfFame && !restaurant.favorite && !restaurant.visited) {
     return null;
   }
+  const label = [
+    restaurant.hallOfFame && "殿堂入り",
+    restaurant.favorite && "お気に入り",
+    restaurant.visited && "訪問済み",
+  ]
+    .filter(Boolean)
+    .join("、");
   return (
-    <View style={styles.statusRow}>
+    <View style={styles.statusRow} accessible accessibilityLabel={label}>
       {restaurant.hallOfFame && <Ionicons name="trophy" size={size} color={colors.gold} />}
       {restaurant.favorite && <Ionicons name="heart" size={size} color={colors.heart} />}
       {restaurant.visited && (
@@ -37,22 +44,35 @@ export function StatusIcons({
 export function RatingBadges({
   restaurant,
   size = 13,
+  showDesire = true,
+  showPersonal = true,
 }: {
   restaurant: Pick<Restaurant, "desireLevel" | "personalRating">;
   size?: number;
+  showDesire?: boolean;
+  showPersonal?: boolean;
 }) {
+  const { desireLevel, personalRating } = restaurant;
   return (
     <View style={styles.ratingRow}>
-      <View style={styles.ratingItem}>
-        <Ionicons name="walk" size={size} color={colors.walk} />
-        <Text style={[styles.ratingValue, { fontSize: size }]}>{restaurant.desireLevel}</Text>
-      </View>
-      <View style={styles.ratingItem}>
-        <Ionicons name="star" size={size} color={colors.star} />
-        <Text style={[styles.ratingValue, { fontSize: size }]}>
-          {restaurant.personalRating > 0 ? restaurant.personalRating : "−"}
-        </Text>
-      </View>
+      {showDesire && (
+        <View style={styles.ratingItem} accessible accessibilityLabel={`行きたい度${desireLevel}`}>
+          <Ionicons name="walk" size={size} color={colors.walk} />
+          <Text style={[styles.ratingValue, { fontSize: size }]}>{desireLevel}</Text>
+        </View>
+      )}
+      {showPersonal && (
+        <View
+          style={styles.ratingItem}
+          accessible
+          accessibilityLabel={personalRating > 0 ? `個人的評価${personalRating}` : "未評価"}
+        >
+          <Ionicons name="star" size={size} color={colors.star} />
+          <Text style={[styles.ratingValue, { fontSize: size }]}>
+            {personalRating > 0 ? personalRating : "−"}
+          </Text>
+        </View>
+      )}
     </View>
   );
 }
@@ -72,11 +92,13 @@ export function RatingSummaryRows({
   return (
     <View style={styles.summaryRows}>
       <View style={styles.summaryRow}>
-        <Text style={styles.summaryLabel}>行きたい度</Text>
+        <Text style={styles.summaryLabel}>行きたい度 {restaurant.desireLevel}</Text>
         <StarRating value={restaurant.desireLevel} size={size} symbol="walk" />
       </View>
       <View style={styles.summaryRow}>
-        <Text style={styles.summaryLabel}>個人的評価</Text>
+        <Text style={styles.summaryLabel}>
+          個人的評価{restaurant.personalRating > 0 ? ` ${restaurant.personalRating}` : ""}
+        </Text>
         {restaurant.personalRating > 0 ? (
           <StarRating value={restaurant.personalRating} size={size} />
         ) : (
@@ -95,7 +117,7 @@ const styles = themedStyles((c) =>
     ratingValue: { fontWeight: "700", color: c.ink },
     summaryRows: { gap: 4 },
     summaryRow: { flexDirection: "row", alignItems: "center", gap: 8 },
-    summaryLabel: { fontSize: 12, fontWeight: "700", color: c.sub, width: 76 },
+    summaryLabel: { fontSize: 12, fontWeight: "700", color: c.sub, minWidth: 80 },
     summaryMuted: { fontSize: 12, color: c.faint },
   }),
 );

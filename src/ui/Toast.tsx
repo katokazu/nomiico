@@ -4,6 +4,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { FullWindowOverlay } from "react-native-screens";
 import { create } from "zustand";
 
+import { useAppLockStore } from "@/services/lock/appLock";
+
 /**
  * 画面をまたいで出る短い完了表示 (docs/specs/choice-and-visit.md U2)。
  * 保存して前の画面へ戻ったあとも「取り消す」を押せるよう、ルートに1つだけ置く。
@@ -40,6 +42,7 @@ const SCREEN_READER_MS = 20000;
 
 export function ToastHost() {
   const toast = useToastStore((state) => state.toast);
+  const locked = useAppLockStore((state) => state.locked);
   const insets = useSafeAreaInsets();
   const [screenReader, setScreenReader] = useState(false);
   const keyboardOpen = useKeyboardOpen();
@@ -65,7 +68,7 @@ export function ToastHost() {
     return () => clearTimeout(timer);
   }, [toast, screenReader]);
 
-  if (!toast) return null;
+  if (!toast || locked) return null;
   const content = (
     <View
       style={[
@@ -77,13 +80,13 @@ export function ToastHost() {
       pointerEvents="box-none"
     >
       <View style={styles.toast} accessibilityLiveRegion="polite">
-        <Text style={styles.message} numberOfLines={3}>
+        <Text style={styles.message} numberOfLines={6}>
           {toast.message}
         </Text>
         {toast.actions.map((action) => (
           <Pressable
             key={action.label}
-            hitSlop={10}
+            style={styles.actionTarget}
             accessibilityRole="button"
             onPress={() => {
               hideToast();
@@ -136,10 +139,11 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.14)",
-    paddingVertical: 14,
+    paddingVertical: 6,
     paddingHorizontal: 16,
     elevation: 6,
   },
-  message: { flex: 1, fontSize: 14, color: "#F9FAFB", lineHeight: 20 },
+  message: { flex: 1, paddingVertical: 8, fontSize: 14, color: "#F9FAFB", lineHeight: 20 },
+  actionTarget: { minHeight: 48, justifyContent: "center" },
   action: { fontSize: 14, fontWeight: "700", color: "#FFB49E" },
 });

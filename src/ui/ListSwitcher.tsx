@@ -2,14 +2,24 @@ import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
 import { useState } from "react";
-import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
+import type { RestaurantList } from "@/domain/models";
+import { smartListNeedsFix } from "@/domain/smartList";
 import { showProUpsell } from "@/services/entitlement/upsell";
 import { switchActiveList } from "@/services/lists/activeList";
+import { useCriteriaLookups } from "@/state/useCriteriaLookups";
+import { Modal } from "@/ui/AppModal";
 import { Button } from "@/ui/Button";
 import { DEFAULT_TAG_COLOR, isTagIconName } from "@/ui/tagIcons";
 import { colors, themedStyles } from "@/ui/theme";
 import { useListContext } from "@/ui/useListContext";
+
+/** 条件で集まるリストは、アイコンを決めていなければ漏斗で見分けられるようにする。 */
+export function listIcon(list: RestaurantList): React.ComponentProps<typeof Ionicons>["name"] {
+  if (isTagIconName(list.icon)) return list.icon;
+  return list.smart ? "funnel-outline" : "albums-outline";
+}
 
 /**
  * 主要タブ(ホーム・保存・探す)のヘッダーに置く、いまのリストのチップ (docs/specs/lists.md #切り替え)。
@@ -23,7 +33,7 @@ export function ListSwitcherChip() {
   return (
     <>
       <Pressable
-        hitSlop={8}
+        hitSlop={10}
         onPress={() => setOpen(true)}
         style={[styles.chip, scoped && styles.chipScoped]}
         accessibilityRole="button"
@@ -47,6 +57,7 @@ export function ListSwitcherChip() {
 function ListSwitcherSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const queryClient = useQueryClient();
   const { lists, activeList, isPro } = useListContext();
+  const lookups = useCriteriaLookups();
   const activeId = activeList?.id ?? null;
 
   const switchMutation = useMutation({
@@ -58,10 +69,6 @@ function ListSwitcherSheet({ visible, onClose }: { visible: boolean; onClose: ()
 
   const openOrganize = () => {
     onClose();
-    if (!isPro) {
-      showProUpsell("lists");
-      return;
-    }
     router.push("/lists");
   };
 
@@ -80,7 +87,20 @@ function ListSwitcherSheet({ visible, onClose }: { visible: boolean; onClose: ()
               <Text style={styles.introText}>
                 「京都旅行」「会社近く」のようにリストを作っておくと、切り替えるだけでその場所の店から決められます。
               </Text>
-              <Button label="Pro でリストを使う" icon="sparkles-outline" onPress={openOrganize} />
+              <Button
+                label="Pro でリストを使う"
+                icon="sparkles-outline"
+                onPress={() => {
+                  onClose();
+                  showProUpsell("lists");
+                }}
+              />
+              <Button
+                label="条件で集まるスマートリストを作る"
+                icon="funnel-outline"
+                variant="secondary"
+                onPress={openOrganize}
+              />
             </View>
           ) : (
             <ScrollView style={styles.rows} contentContainerStyle={styles.rowsContent}>
@@ -94,9 +114,10 @@ function ListSwitcherSheet({ visible, onClose }: { visible: boolean; onClose: ()
                 <SheetRow
                   key={list.id}
                   label={list.name}
-                  icon={isTagIconName(list.icon) ? list.icon : "albums-outline"}
+                  icon={listIcon(list)}
                   color={list.color ?? DEFAULT_TAG_COLOR}
                   count={list.restaurantCount}
+                  needsFix={!!list.smart && smartListNeedsFix(list.smart, lookups)}
                   selected={activeId === list.id}
                   onPress={() => switchMutation.mutate(list.id)}
                 />
@@ -106,14 +127,8 @@ function ListSwitcherSheet({ visible, onClose }: { visible: boolean; onClose: ()
 
           {(isPro || lists.length > 0) && (
             <Pressable style={styles.manage} onPress={openOrganize}>
-              <Ionicons
-                name={isPro ? "add-circle-outline" : "lock-closed-outline"}
-                size={18}
-                color={colors.primary}
-              />
-              <Text style={styles.manageLabel}>
-                {isPro ? "リストを作る・整理する" : "リストの作成・編集は Pro の機能です"}
-              </Text>
+              <Ionicons name="add-circle-outline" size={18} color={colors.primary} />
+              <Text style={styles.manageLabel}>リストを作る・整理する</Text>
             </Pressable>
           )}
         </Pressable>
@@ -127,6 +142,7 @@ function SheetRow({
   icon,
   color = colors.sub,
   count,
+  needsFix,
   selected,
   onPress,
 }: {
@@ -134,6 +150,8 @@ function SheetRow({
   icon: React.ComponentProps<typeof Ionicons>["name"];
   color?: string;
   count?: number;
+  /** 削除したラベルなどが条件に残り、0件で止まっているスマートリスト。 */
+  needsFix?: boolean;
   selected: boolean;
   onPress: () => void;
 }) {
@@ -152,6 +170,7 @@ function SheetRow({
       <Text style={[styles.rowLabel, selected && styles.rowLabelSelected]} numberOfLines={1}>
         {label}
       </Text>
+      {needsFix && <Text style={styles.rowFix}>要修正</Text>}
       {count !== undefined && <Text style={styles.rowCount}>{count}店</Text>}
       {selected && <Ionicons name="checkmark" size={18} color={colors.primary} />}
     </Pressable>
@@ -172,7 +191,7 @@ export function ListPickerSheet({
   onPick: (listId: string) => void;
   onClose: () => void;
 }) {
-  const { lists } = useListContext();
+  const { fixedLists: lists } = useListContext();
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <Pressable style={styles.backdrop} onPress={onClose}>
@@ -198,7 +217,7 @@ export function ListPickerSheet({
                 <SheetRow
                   key={list.id}
                   label={list.name}
-                  icon={isTagIconName(list.icon) ? list.icon : "albums-outline"}
+                  icon={listIcon(list)}
                   color={list.color ?? DEFAULT_TAG_COLOR}
                   count={list.restaurantCount}
                   selected={false}
@@ -231,8 +250,17 @@ export function ActiveListEmptyNotice({
   return (
     <View style={styles.notice}>
       <Text style={styles.noticeText}>
-        {message ?? `「${activeList.name}」には、まだ条件に合う店がありません。`}
+        {activeList.smart
+          ? `いまは「${activeList.name}」の条件に合うお店だけが対象です。`
+          : (message ?? `「${activeList.name}」には、まだ条件に合う店がありません。`)}
       </Text>
+      {activeList.smart && (
+        <Button
+          label="リストの条件を確認する"
+          icon="funnel-outline"
+          onPress={() => router.push({ pathname: "/smart-list", params: { id: activeList.id } })}
+        />
+      )}
       <Button
         label={buttonLabel}
         variant="secondary"
@@ -292,6 +320,7 @@ const styles = themedStyles((c) =>
     rowPressed: { opacity: 0.7 },
     rowLabel: { flex: 1, fontSize: 15, fontWeight: "600", color: c.body },
     rowLabelSelected: { color: c.primaryDark, fontWeight: "800" },
+    rowFix: { fontSize: 12, fontWeight: "700", color: c.danger },
     rowCount: { fontSize: 12, color: c.faint },
     manage: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 6 },
     manageLabel: { fontSize: 14, fontWeight: "700", color: c.primary },

@@ -6,8 +6,9 @@ import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from "react-na
 import { localSqliteRepository } from "@/data/sqlite";
 import type { Restaurant } from "@/domain/models";
 import { LoadError } from "@/ui/LoadError";
-import { RestaurantImage } from "@/ui/RestaurantImage";
+import { RestaurantCover } from "@/ui/RestaurantImage";
 import { colors, radii, themedStyles } from "@/ui/theme";
+import { Skeleton } from "@/ui/Skeleton";
 
 /** 全リストの登録済みの店から1つ選ぶ。追記先や統合相手を選ぶ画面で使う。 */
 export function RestaurantPicker({
@@ -55,7 +56,11 @@ export function RestaurantPicker({
           keyboardShouldPersistTaps="handled"
           renderItem={({ item }) => <PickerRow restaurant={item} onPress={() => onPick(item)} />}
           ListEmptyComponent={
-            isLoading ? null : <Text style={styles.note}>お店が見つかりません。</Text>
+            isLoading ? (
+              <Skeleton kind="row" />
+            ) : (
+              <Text style={styles.note}>お店が見つかりません。</Text>
+            )
           }
         />
       )}
@@ -66,8 +71,8 @@ export function RestaurantPicker({
 function PickerRow({ restaurant, onPress }: { restaurant: Restaurant; onPress: () => void }) {
   return (
     <Pressable style={styles.row} onPress={onPress} accessibilityRole="button">
-      <RestaurantImage
-        uri={restaurant.thumbnailUrl}
+      <RestaurantCover
+        restaurant={restaurant}
         style={styles.thumbnail}
         iconSize={16}
         showLabel={false}

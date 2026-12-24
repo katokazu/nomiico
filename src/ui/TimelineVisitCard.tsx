@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import type { Restaurant, Visit } from "@/domain/models";
 import { formatDate } from "@/ui/dateLabels";
+import { useStackedLayout } from "@/ui/useStackedLayout";
 import { RestaurantImage } from "@/ui/RestaurantImage";
 import { StarRating } from "@/ui/StarRating";
 import { cardSurface, colors, hofSurface, themedStyles } from "@/ui/theme";
@@ -19,16 +20,15 @@ export const TimelineVisitCard = memo(function TimelineVisitCard({
   selectionMode = false,
   selected = false,
   onToggleSelect,
-  showYear = false,
 }: {
   visit: Visit;
   restaurant: Restaurant | null;
   selectionMode?: boolean;
   selected?: boolean;
   onToggleSelect?: (id: string) => void;
-  /** 月の見出しがない一覧(検索結果)で、年まで出す。 */
-  showYear?: boolean;
 }) {
+  const stacked = useStackedLayout();
+  const rating = visit.rating !== undefined && <StarRating value={visit.rating} size={16} />;
   const imageUri = visit.photoUri ?? restaurant?.thumbnailUrl;
   return (
     <Pressable
@@ -52,9 +52,9 @@ export const TimelineVisitCard = memo(function TimelineVisitCard({
             style={styles.checkbox}
           />
         )}
-        <RestaurantImage uri={imageUri} style={styles.thumbnail} iconSize={18} showLabel={false} />
+        <RestaurantImage thumbnail uri={imageUri} style={styles.thumbnail} iconSize={18} showLabel={false} />
         <View style={styles.cardTitleBlock}>
-          <Text style={styles.date}>{showYear ? formatDate(visit.visitedAt) : dateLabel(visit.visitedAt)}</Text>
+          <Text style={styles.date}>{formatDate(visit.visitedAt)}</Text>
           <Text style={styles.name}>{restaurant?.name ?? "削除されたお店"}</Text>
           {!!restaurant && (
             <Text style={styles.meta}>
@@ -64,19 +64,15 @@ export const TimelineVisitCard = memo(function TimelineVisitCard({
             </Text>
           )}
         </View>
-        {visit.rating !== undefined && <StarRating value={visit.rating} size={16} />}
+        {!stacked && rating}
       </View>
+      {stacked && rating}
       {!!visit.companion && <Text style={styles.companion}>一緒に: {visit.companion}</Text>}
-      {!!visit.memo && <Text style={styles.memo}>{visit.memo}</Text>}
+      {!!visit.memo && <Text style={styles.memo} numberOfLines={3}>{visit.memo}</Text>}
       {!!visit.revisit && <Text style={styles.revisit}>{revisitLabel(visit.revisit)}</Text>}
     </Pressable>
   );
 });
-
-function dateLabel(iso: string): string {
-  const date = new Date(iso);
-  return `${date.getMonth() + 1}/${date.getDate()}`;
-}
 
 function revisitLabel(revisit: Visit["revisit"]): string {
   if (revisit === "yes") return "また行きたい";

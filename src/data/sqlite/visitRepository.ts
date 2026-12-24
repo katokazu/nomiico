@@ -12,10 +12,13 @@ import type {
 import { normalizeSearchText } from "@/domain/searchText";
 
 import type { db as Database } from "./client";
+import { liveRestaurant, liveVisit } from "./conditions";
 import { loadDecisionSession, toVisit } from "./mappers";
 import { getOwnerId, type OwnerIdProvider } from "./ownerId";
+import { releasePinsOnVisit, restoreReleasedPins } from "./pinRepository";
 import { decisionSessions, restaurants, visits } from "./schema";
 import { newId, nowIso } from "./util";
+import { syncVisitAggregates, unrecordedVisits } from "./visitAggregates";
 import { toStoredImagePath } from "./imagePath";
 
 /** docs/database/schema.md `visits`。 */
@@ -28,7 +31,13 @@ export class SqliteVisitRepository implements VisitRepository {
   async addVisit(input: AddVisitInput): Promise<Visit> {
     const ownerId = await this.ownerId();
     const visitedAt = input.visitedAt ?? nowIso();
+    const [live] = await this.db
+      .select({ id: restaurants.id })
+      .from(restaurants)
+      .where(and(eq(restaurants.id, input.restaurantId), liveRestaurant(ownerId)));
+    if (!live) throw new Error(`restaurant not found: ${input.restaurantId}`);
 
+    const releasedPins = await releasePinsOnVisit(this.db, input.restaurantId, visitedAt);
     const [row] = await this.db
       .insert(visits)
       .values({
@@ -42,6 +51,7 @@ export class SqliteVisitRepository implements VisitRepository {
         companion: input.companion,
         revisit: input.revisit,
         photoUri: toStoredImagePath(input.photoUri),
+        releasedPins,
         createdAt: nowIso(),
       })
       .returning();
@@ -66,7 +76,7 @@ export class SqliteVisitRepository implements VisitRepository {
     const [row] = await this.db
       .select()
       .from(visits)
-      .where(and(eq(visits.id, id), eq(visits.ownerId, ownerId)));
+      .where(and(eq(visits.id, id), liveVisit(ownerId)));
     return row ? toVisit(row) : null;
   }
 
@@ -75,7 +85,7 @@ export class SqliteVisitRepository implements VisitRepository {
     const rows = await this.db
       .select()
       .from(visits)
-      .where(and(eq(visits.ownerId, ownerId), eq(visits.restaurantId, restaurantId)))
+      .where(and(liveVisit(ownerId), eq(visits.restaurantId, restaurantId)))
       // 同日の記録はvisited_atが同値になるため、idでタイブレークして並びを固定する。
       // 店舗詳細は先頭数件だけを「直近」として出すので、不定だとどれが出るか変わってしまう。
       .orderBy(desc(visits.visitedAt), desc(visits.id));
@@ -100,7 +110,7 @@ export class SqliteVisitRepository implements VisitRepository {
     const query = this.db
       .select()
       .from(visits)
-      .where(eq(visits.ownerId, ownerId))
+      .where(liveVisit(ownerId))
       .orderBy(...order)
       .$dynamic();
     // limit省略時は全件(書き出し/バックアップ)。OFFSETはSQLite仕様上LIMITとセットでのみ効く。
@@ -137,12 +147,15 @@ export class SqliteVisitRepository implements VisitRepository {
     if ("photoUri" in patch) values.photoUri = toStoredImagePath(patch.photoUri) ?? null;
     if (patch.visitedAt !== undefined) values.visitedAt = patch.visitedAt;
 
-    await this.db.update(visits).set(values).where(and(eq(visits.id, id), eq(visits.ownerId, ownerId)));
+    const current = await this.findById(id);
+    if (!current) throw new Error(`visit not found: ${id}`);
+    const unrecorded = await unrecordedVisits(this.db, current.restaurantId);
+    await this.db.update(visits).set(values).where(and(eq(visits.id, id), liveVisit(ownerId)));
 
     const [row] = await this.db
       .select()
       .from(visits)
-      .where(and(eq(visits.id, id), eq(visits.ownerId, ownerId)));
+      .where(and(eq(visits.id, id), liveVisit(ownerId)));
     if (!row) {
       throw new Error(`visit not found: ${id}`);
     }
@@ -151,31 +164,9 @@ export class SqliteVisitRepository implements VisitRepository {
     // restaurants.last_visited_atは探すタブのソートとスコアリングが読むため、
     // addVisit/deleteVisitと同じく残存記録から引き直す。
     if (values.visitedAt !== undefined) {
-      await this.syncVisitAggregates(ownerId, row.restaurantId);
+      await syncVisitAggregates(this.db, ownerId, row.restaurantId, { unrecorded });
     }
     return toVisit(row);
-  }
-
-  /** restaurantsの訪問集計を、その店の残存する訪問記録から引き直す。 */
-  private async syncVisitAggregates(ownerId: string, restaurantId: string): Promise<void> {
-    const remaining = await this.db
-      .select({ visitedAt: visits.visitedAt })
-      .from(visits)
-      .where(and(eq(visits.ownerId, ownerId), eq(visits.restaurantId, restaurantId)));
-    const lastVisitedAt =
-      remaining.length > 0
-        ? remaining.map((row) => row.visitedAt).sort()[remaining.length - 1]
-        : null;
-
-    await this.db
-      .update(restaurants)
-      .set({
-        visited: remaining.length > 0 ? 1 : 0,
-        visitCount: remaining.length,
-        lastVisitedAt,
-        updatedAt: nowIso(),
-      })
-      .where(and(eq(restaurants.id, restaurantId), eq(restaurants.ownerId, ownerId)));
   }
 
   async deleteVisit(id: string): Promise<void> {
@@ -183,26 +174,34 @@ export class SqliteVisitRepository implements VisitRepository {
     const [target] = await this.db
       .select()
       .from(visits)
-      .where(and(eq(visits.id, id), eq(visits.ownerId, ownerId)));
+      .where(and(eq(visits.id, id), liveVisit(ownerId)));
     if (!target) {
       return;
     }
 
-    await this.db.delete(visits).where(and(eq(visits.id, id), eq(visits.ownerId, ownerId)));
+    const unrecorded = await unrecordedVisits(this.db, target.restaurantId);
+    await this.db.delete(visits).where(and(eq(visits.id, id), liveVisit(ownerId)));
 
     // 削除後の残存記録からrestaurantsの訪問集計を再計算する(addVisitと対になる規約)。
-    await this.syncVisitAggregates(ownerId, target.restaurantId);
+    await syncVisitAggregates(this.db, ownerId, target.restaurantId, {
+      unrecorded,
+      removedVisitedAt: target.visitedAt,
+    });
   }
 
   async undoRecordedVisit(
     id: string,
     before: Pick<Restaurant, "visited" | "visitCount" | "lastVisitedAt">,
   ): Promise<void> {
-    const target = await this.findById(id);
+    const ownerId = await this.ownerId();
+    const [target] = await this.db
+      .select()
+      .from(visits)
+      .where(and(eq(visits.id, id), liveVisit(ownerId)));
     if (!target) return;
     await this.deleteVisit(id);
+    await restoreReleasedPins(this.db, target.restaurantId, target.releasedPins);
     // 取り消すまでの間に別の記録が増えていれば、その分は残す。
-    const ownerId = await this.ownerId();
     const recorded = await this.listByRestaurant(target.restaurantId);
     const lastVisitedAt = [recorded[0]?.visitedAt, before.lastVisitedAt]
       .filter((at): at is string => !!at)
@@ -224,7 +223,7 @@ export class SqliteVisitRepository implements VisitRepository {
     const [row] = await this.db
       .select()
       .from(visits)
-      .where(and(eq(visits.ownerId, ownerId), eq(visits.decisionSessionId, sessionId)));
+      .where(and(liveVisit(ownerId), eq(visits.decisionSessionId, sessionId)));
     return row ? toVisit(row) : null;
   }
 
@@ -237,7 +236,11 @@ export class SqliteVisitRepository implements VisitRepository {
       .select()
       .from(decisionSessions)
       .where(and(eq(decisionSessions.id, sessionId), eq(decisionSessions.ownerId, ownerId)));
-    if (!session?.decidedRestaurantId || !session.completedAt) {
+    if (
+      session?.status !== "completed" ||
+      !session.decidedRestaurantId ||
+      !session.completedAt
+    ) {
       throw new Error(`decided session not found: ${sessionId}`);
     }
     // フォームからの記録と同じく、端末の現地日の正午で持つ(日付のみの記録)。
@@ -264,7 +267,7 @@ export class SqliteVisitRepository implements VisitRepository {
       .select({ visit: visits, name: restaurants.searchName })
       .from(visits)
       .leftJoin(restaurants, eq(visits.restaurantId, restaurants.id))
-      .where(eq(visits.ownerId, ownerId))
+      .where(liveVisit(ownerId))
       .orderBy(desc(visits.visitedAt), desc(visits.id));
     // メモと同行者は検索用の列を持たないので、かな・全角半角の違いは読み出してから吸収する。
     return rows
@@ -283,7 +286,7 @@ export class SqliteVisitRepository implements VisitRepository {
       .select()
       .from(visits)
       .where(
-        and(eq(visits.ownerId, ownerId), gte(visits.visitedAt, from), lt(visits.visitedAt, to)),
+        and(liveVisit(ownerId), gte(visits.visitedAt, from), lt(visits.visitedAt, to)),
       )
       .orderBy(desc(visits.visitedAt), desc(visits.id));
     return rows.map(toVisit);
@@ -295,11 +298,16 @@ export class SqliteVisitRepository implements VisitRepository {
     const recordedSessionIds = this.db
       .select({ id: visits.decisionSessionId })
       .from(visits)
-      .where(isNotNull(visits.decisionSessionId));
+      .where(and(isNotNull(visits.decisionSessionId), isNull(visits.deletedAt)));
 
     const [row] = await this.db
-      .select()
+      .select({ session: decisionSessions })
       .from(decisionSessions)
+      // ゴミ箱の店について「行った？」とは聞かない。
+      .innerJoin(
+        restaurants,
+        and(eq(decisionSessions.decidedRestaurantId, restaurants.id), liveRestaurant(ownerId)),
+      )
       .where(
         and(
           eq(decisionSessions.ownerId, ownerId),
@@ -314,6 +322,6 @@ export class SqliteVisitRepository implements VisitRepository {
     if (!row) {
       return null;
     }
-    return loadDecisionSession(this.db, row);
+    return loadDecisionSession(this.db, row.session);
   }
 }

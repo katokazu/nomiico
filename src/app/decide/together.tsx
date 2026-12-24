@@ -1,8 +1,8 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
-import { useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useEffect, useState } from "react";
+import { AppState, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { colors, hofSurface, themedStyles } from "@/ui/theme";
 
@@ -13,13 +13,21 @@ import {
   tallyWinners,
   uniformPick,
 } from "@/domain/decisionEngine";
+import { DEFAULT_HANDOFF, maskForHandoff, type HandoffSettings } from "@/domain/handoff";
 import type { CandidateFilter, Restaurant } from "@/domain/models";
 import { priceRangeLabel } from "@/domain/priceRange";
 import { scoreCandidates } from "@/domain/scoring";
+import { endHandoff, startHandoff, useHandoffStore } from "@/services/handoff";
+import { completeDecision, refreshDecisionQueries } from "@/state/decisionQueries";
+import { usePreferences, useSetPreference } from "@/state/usePreferences";
 import { useSingleMutation } from "@/state/useSingleMutation";
 import { Button } from "@/ui/Button";
 import { CandidateFilterForm } from "@/ui/CandidateFilterForm";
-import { RestaurantImage } from "@/ui/RestaurantImage";
+import { HandoffContent } from "@/ui/HandoffGate";
+import { HandoffReturn } from "@/ui/HandoffReturn";
+import { HandoffRow } from "@/ui/HandoffRow";
+import { HandoffSettingsFields } from "@/ui/HandoffSettingsFields";
+import { RestaurantCover } from "@/ui/RestaurantImage";
 import { RatingBadges, StatusIcons } from "@/ui/RestaurantIndicators";
 import { RouletteSpinner } from "@/ui/RouletteSpinner";
 import { showToast } from "@/ui/Toast";
@@ -33,6 +41,9 @@ import { showToast } from "@/ui/Toast";
  * 全員終了でtally最大の店に決定→complete→decide/resultへ合流(他モードと同じ)。
  * 同点1位の決着は未決事項のため、v1はルーレット(等確率)か手動タップへ流す。
  * 参加者個人の識別子は保存せず、集計(tally)のみ持つ。
+ *
+ * 手渡しの保護が有効なら、はじめてから持ち主に戻るまでの画面を HandoffContent に出す
+ * (docs/specs/follow-up/pins-and-personalization.md PLUS04)。そこには maskForHandoff を通した値だけを渡す。
  */
 
 type TogetherVariant = "vote" | "ranking";
@@ -60,6 +71,24 @@ export default function TogetherScreen() {
   const [selection, setSelection] = useState<string[]>([]);
   const [roulettePick, setRoulettePick] = useState<Restaurant | null>(null);
   const [rouletteSpinning, setRouletteSpinning] = useState(false);
+  const preferences = usePreferences();
+  const setPreference = useSetPreference();
+  const handoff = preferences?.handoff ?? DEFAULT_HANDOFF;
+  const guarded = useHandoffStore((state) => state.active);
+  /** ほかのアプリから戻ったとき、投票の途中ではなく受け渡しの案内から始める。 */
+  const [paused, setPaused] = useState(false);
+  /** 持ち主に返すところ。決まった店があれば、返したあとに結果を開く。 */
+  const [returning, setReturning] = useState<
+    { decided: { sessionId: string; restaurantId: string } } | { decided: null } | null
+  >(null);
+
+  useEffect(() => {
+    if (!guarded) return;
+    const subscription = AppState.addEventListener("change", (next) => {
+      if (next === "background") setPaused(true);
+    });
+    return () => subscription.remove();
+  }, [guarded]);
 
   const startMutation = useSingleMutation({
     mutationFn: async () => {
@@ -84,6 +113,9 @@ export default function TogetherScreen() {
       setTally({});
       setParticipantsDone(0);
       setSelection([]);
+      setPaused(false);
+      setReturning(null);
+      if (handoff.enabled) startHandoff();
       // 候補1件は回さず即確定提示 (docs/specs/decide-flow.md #edge-cases)。
       setStage(started.candidates.length === 1 ? "result" : "play");
     },
@@ -104,21 +136,29 @@ export default function TogetherScreen() {
     string
   >({
     mutationFn: async (restaurantId) => {
-      await localSqliteRepository.decisions.complete(sessionId!, restaurantId);
-      return { sessionId: sessionId!, restaurantId };
+      return { sessionId: await completeDecision(sessionId!, restaurantId), restaurantId };
     },
     onSuccess: (completed) => {
-      queryClient.invalidateQueries({ queryKey: ["restaurants"] });
-      router.push({
-        pathname: "/decide/result",
-        params: { sessionId: completed.sessionId, restaurantId: completed.restaurantId },
-      });
+      refreshDecisionQueries(queryClient);
+      setRouletteSpinning(false);
+      if (guarded) setReturning({ decided: completed });
+      else openResult(completed);
     },
     onError: () => {
       setRouletteSpinning(false);
       showToast("決定を保存できませんでした。もう一度お試しください");
     },
   });
+
+  const openResult = (params: { sessionId: string; restaurantId: string }) =>
+    router.push({ pathname: "/decide/result", params });
+
+  const finishHandoff = () => {
+    if (returning?.decided) openResult(returning.decided);
+    else restart();
+    setReturning(null);
+    endHandoff();
+  };
 
   const restart = () => {
     if (sessionId) {
@@ -143,6 +183,14 @@ export default function TogetherScreen() {
       })),
     );
     return candidates.filter((candidate) => winnerIds.includes(candidate.id));
+  };
+
+  const spinRoulette = () => {
+    const winners = computeWinners();
+    const pick = uniformPick(winners);
+    setRoulettePick(pick);
+    if (winners.length > 1) setRouletteSpinning(true);
+    else completeMutation.mutate(pick.id);
   };
 
   const toggleSelect = (restaurantId: string) => {
@@ -205,12 +253,144 @@ export default function TogetherScreen() {
       <SetupView
         variant={variant}
         participantCount={participantCount}
-        starting={startMutation.isPending}
+        starting={startMutation.isPending || !preferences}
+        filter={filter}
+        handoff={handoff}
+        onChangeHandoff={(next) => void setPreference("handoff", next)}
         onChangeVariant={setVariant}
         onChangeParticipantCount={setParticipantCount}
         onStart={() => startMutation.mutate()}
         onBack={() => setStage("filter")}
       />
+    );
+  }
+
+  if (guarded) {
+    const masked = new Map(
+      candidates.map((candidate) => [candidate.id, maskForHandoff(candidate, handoff.show)]),
+    );
+    const decidedName = returning?.decided && masked.get(returning.decided.restaurantId)?.name;
+    const winners = computeWinners();
+    const unit = variant === "vote" ? "票" : "点";
+    const giveBack = () => setReturning({ decided: null });
+    return (
+      <HandoffContent>
+        {returning ? (
+          <HandoffReturn
+            title={
+              decidedName
+                ? `「${decidedName}」に決まりました`
+                : "スマホを持ち主に返してください"
+            }
+            body={
+              decidedName
+                ? "スマホを持ち主に返してください。地図などは、持ち主の画面で開けます。"
+                : "ここまでの投票は消えます。"
+            }
+            onConfirmed={finishHandoff}
+            onCancel={returning.decided ? undefined : () => setReturning(null)}
+          />
+        ) : paused || stage === "handoff" ? (
+          <GuardedTurn
+            title={
+              stage === "result"
+                ? "全員が終わりました"
+                : stage === "handoff"
+                  ? "次の人に渡してください"
+                  : `${participantsDone + 1}人目の番です`
+            }
+            body={`${participantsDone} / ${participantCount}人が終えました。`}
+            label={
+              stage === "result"
+                ? "結果を見る"
+                : stage === "handoff"
+                  ? `${participantsDone + 1}人目をはじめる`
+                  : "続ける"
+            }
+            onContinue={() => {
+              setPaused(false);
+              if (stage === "handoff") setStage("play");
+            }}
+            onGiveBack={giveBack}
+          />
+        ) : rouletteSpinning && roulettePick ? (
+          <RouletteSpinner
+            candidates={winners.map((winner) => masked.get(winner.id)!)}
+            onDone={() => completeMutation.mutate(roulettePick.id)}
+          />
+        ) : stage === "result" ? (
+          <ScrollView contentContainerStyle={styles.resultContainer}>
+            <Text style={styles.title}>
+              {winners.length > 1 ? "同点で並びました" : `みんなの結果: ${winners[0].name}`}
+            </Text>
+            {winners.length > 1 ? (
+              <>
+                <Text style={styles.body}>
+                  ルーレットで決めるか、同点のお店をタップして選んでください。
+                </Text>
+                <Button
+                  label="ルーレットで決める"
+                  onPress={spinRoulette}
+                  disabled={completeMutation.isPending}
+                />
+              </>
+            ) : (
+              <Button
+                label="ここにする"
+                onPress={() => completeMutation.mutate(winners[0].id)}
+                disabled={completeMutation.isPending}
+              />
+            )}
+            {[...candidates]
+              .sort((a, b) => (tally[b.id] ?? 0) - (tally[a.id] ?? 0))
+              .map(({ id }) => {
+                const top = winners.some((winner) => winner.id === id);
+                return (
+                  <HandoffRow
+                    key={id}
+                    restaurant={masked.get(id)!}
+                    selected={top}
+                    result={`${tally[id] ?? 0}${unit}`}
+                    disabled={completeMutation.isPending}
+                    onPress={
+                      top && winners.length > 1 ? () => completeMutation.mutate(id) : undefined
+                    }
+                  />
+                );
+              })}
+            <GiveBackLink onPress={giveBack} />
+          </ScrollView>
+        ) : (
+          <View style={styles.playContainer}>
+            <Text style={styles.progress}>
+              {participantsDone + 1}人目 / {participantCount}人
+            </Text>
+            <Text style={styles.instruction}>{instructionOf(variant)}</Text>
+            <ScrollView style={styles.list} contentContainerStyle={styles.listContent}>
+              {candidates.map(({ id }) => {
+                const order = selection.indexOf(id);
+                const count = tally[id] ?? 0;
+                return (
+                  <HandoffRow
+                    key={`${participantsDone}-${id}`}
+                    restaurant={masked.get(id)!}
+                    badge={variant === "ranking" && order >= 0 ? String(order + 1) : undefined}
+                    selected={order >= 0}
+                    result={count > 0 ? `${count}${unit}` : undefined}
+                    onPress={() => toggleSelect(id)}
+                  />
+                );
+              })}
+            </ScrollView>
+            <Button
+              label={variant === "vote" ? "投票する" : "この順で確定"}
+              onPress={confirmSelection}
+              disabled={selection.length === 0}
+            />
+            <GiveBackLink onPress={giveBack} />
+          </View>
+        )}
+      </HandoffContent>
     );
   }
 
@@ -227,7 +407,7 @@ export default function TogetherScreen() {
             label={`${participantsDone + 1}人目をはじめる`}
             onPress={() => setStage("play")}
           />
-          <Pressable onPress={restart} hitSlop={8} style={styles.link}>
+          <Pressable onPress={restart} accessibilityRole="button" style={styles.link}>
             <Text style={styles.linkText}>中断してやり直す</Text>
           </Pressable>
         </View>
@@ -255,16 +435,7 @@ export default function TogetherScreen() {
         winners={winners}
         deciding={completeMutation.isPending}
         onDecide={(restaurantId) => completeMutation.mutate(restaurantId)}
-        onRoulette={() => {
-          const winners = computeWinners();
-          const pick = uniformPick(winners);
-          setRoulettePick(pick);
-          if (winners.length > 1) {
-            setRouletteSpinning(true);
-          } else {
-            completeMutation.mutate(pick.id);
-          }
-        }}
+        onRoulette={spinRoulette}
         onRestart={restart}
       />
     );
@@ -279,9 +450,7 @@ export default function TogetherScreen() {
         <Text style={styles.progressSub}>{variant === "vote" ? "投票制" : "順位制"}</Text>
       </View>
       <Text style={styles.instruction}>
-        {variant === "vote"
-          ? "行きたい店を1つ選んでください"
-          : `行きたい順に最大${RANKING_PICK_LIMIT}店を選んでください(1位3点・2位2点・3位1点)`}
+        {instructionOf(variant)}
       </Text>
 
       <ScrollView style={styles.list} contentContainerStyle={styles.listContent}>
@@ -304,11 +473,49 @@ export default function TogetherScreen() {
           onPress={confirmSelection}
           disabled={selection.length === 0}
         />
-        <Pressable onPress={restart} hitSlop={8} style={styles.link}>
+        <Pressable onPress={restart} accessibilityRole="button" style={styles.link}>
           <Text style={styles.linkText}>中断してやり直す</Text>
         </Pressable>
       </View>
     </View>
+  );
+}
+
+function instructionOf(variant: TogetherVariant): string {
+  return variant === "vote"
+    ? "行きたい店を1つ選んでください"
+    : `行きたい順に最大${RANKING_PICK_LIMIT}店を選んでください(1位3点・2位2点・3位1点)`;
+}
+
+/** 手渡し中の、次の人への案内と、ほかのアプリから戻ったときの最初の画面。 */
+function GuardedTurn({
+  title,
+  body,
+  label,
+  onContinue,
+  onGiveBack,
+}: {
+  title: string;
+  body: string;
+  label: string;
+  onContinue: () => void;
+  onGiveBack: () => void;
+}) {
+  return (
+    <View style={styles.centerContainer}>
+      <Text style={styles.title}>{title}</Text>
+      <Text style={styles.body}>{body}</Text>
+      <Button label={label} onPress={onContinue} />
+      <GiveBackLink onPress={onGiveBack} />
+    </View>
+  );
+}
+
+function GiveBackLink({ onPress }: { onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} style={styles.giveBack} accessibilityRole="button">
+      <Text style={styles.linkText}>やめて持ち主に返す</Text>
+    </Pressable>
   );
 }
 
@@ -317,6 +524,9 @@ function SetupView({
   variant,
   participantCount,
   starting,
+  filter,
+  handoff,
+  onChangeHandoff,
   onChangeVariant,
   onChangeParticipantCount,
   onStart,
@@ -325,13 +535,16 @@ function SetupView({
   variant: TogetherVariant;
   participantCount: number;
   starting: boolean;
+  filter: CandidateFilter;
+  handoff: HandoffSettings;
+  onChangeHandoff: (settings: HandoffSettings) => void;
   onChangeVariant: (variant: TogetherVariant) => void;
   onChangeParticipantCount: (count: number) => void;
   onStart: () => void;
   onBack: () => void;
 }) {
   return (
-    <View style={styles.setupContainer}>
+    <ScrollView contentContainerStyle={styles.setupContainer}>
       <Text style={styles.sectionLabel}>決め方</Text>
       <VariantCard
         label="投票制"
@@ -365,14 +578,15 @@ function SetupView({
         </Pressable>
       </View>
       <Text style={styles.body}>1台のスマホを順番に回して入力します。</Text>
+      <HandoffSettingsFields value={handoff} filter={filter} onChange={onChangeHandoff} />
 
       <View style={styles.actions}>
         <Button label="はじめる" onPress={onStart} disabled={starting} />
-        <Pressable onPress={onBack} hitSlop={8} style={styles.link}>
+        <Pressable onPress={onBack} accessibilityRole="button" style={styles.link}>
           <Text style={styles.linkText}>条件を選び直す</Text>
         </Pressable>
       </View>
-    </View>
+    </ScrollView>
   );
 }
 
@@ -472,8 +686,8 @@ function CandidateRow({
           <Text style={styles.rankBadgeText}>{rank + 1}</Text>
         </View>
       )}
-      <RestaurantImage
-        uri={restaurant.thumbnailUrl}
+      <RestaurantCover
+        restaurant={restaurant}
         style={styles.candidateThumb}
         iconSize={16}
         showLabel={false}
@@ -573,8 +787,8 @@ function ResultView({
             disabled={deciding || !(tie && isWinner)}
             onPress={() => onDecide(restaurant.id)}
           >
-            <RestaurantImage
-              uri={restaurant.thumbnailUrl}
+            <RestaurantCover
+              restaurant={restaurant}
               style={styles.candidateThumb}
               iconSize={16}
               showLabel={false}
@@ -595,7 +809,7 @@ function ResultView({
         );
       })}
 
-      <Pressable onPress={onRestart} hitSlop={8} style={styles.link}>
+      <Pressable onPress={onRestart} accessibilityRole="button" style={styles.link}>
         <Text style={styles.linkText}>最初からやり直す</Text>
       </Pressable>
     </ScrollView>
@@ -606,7 +820,7 @@ const styles = themedStyles((c) =>
   StyleSheet.create({
     screen: { flex: 1 },
     centerContainer: { flex: 1, padding: 20, gap: 12, justifyContent: "center" },
-    setupContainer: { flex: 1, padding: 20, gap: 12, justifyContent: "center" },
+    setupContainer: { flexGrow: 1, padding: 20, gap: 12, justifyContent: "center" },
     playContainer: { flex: 1, padding: 20, gap: 12 },
     resultContainer: { padding: 20, gap: 12, paddingBottom: 32 },
     progressRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
@@ -692,7 +906,8 @@ const styles = themedStyles((c) =>
     rankBadgeText: { fontSize: 13, fontWeight: "800", color: c.onPrimary },
     tallyText: { fontSize: 13, fontWeight: "700", color: c.primaryDark },
     actions: { gap: 10 },
-    link: { alignSelf: "center", paddingVertical: 6 },
+    giveBack: { alignSelf: "center", minHeight: 44, justifyContent: "center" },
+    link: { alignSelf: "center", minHeight: 48, justifyContent: "center", paddingHorizontal: 8 },
     linkText: { fontSize: 14, fontWeight: "600", color: c.sub },
   }),
 );
