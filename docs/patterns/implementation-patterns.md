@@ -92,6 +92,8 @@ src/
 - ホームと保存タブの登録入口は `src/ui/RestaurantRegistrationActions.tsx` を共用する。
 - 登録フォームの自由タグは既存タグからの複数選択 + `custom` タグ追加で扱う。タグの `icon` は任意で、表示時は
   `icon + name` のチップにする。
+- 入力欄のある画面は外枠に `KeyboardAvoidingScreen`（`src/ui/`）を使う。Android も画面全体に描画しており、
+  キーボードを開いてもウィンドウが縮まないため、`KeyboardAvoidingView` を iOS だけで有効にすると欄が隠れる。
 
 ## エラーハンドリング
 
