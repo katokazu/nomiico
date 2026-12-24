@@ -3,8 +3,6 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import {
   Alert,
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -13,6 +11,7 @@ import {
   View,
 } from "react-native";
 
+import { KeyboardAvoidingScreen } from "@/ui/KeyboardAvoidingScreen";
 import { colors, themedStyles } from "@/ui/theme";
 
 import { localSqliteRepository } from "@/data/sqlite";
@@ -210,10 +209,7 @@ function VisitFormBody({
     ]);
 
   return (
-    <KeyboardAvoidingView
-      style={styles.flex}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-    >
+    <KeyboardAvoidingScreen style={styles.flex}>
       <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
         <View style={styles.header}>
           <Text style={styles.eyebrow}>{existing ? "記録を編集" : "行った記録"}</Text>
@@ -347,7 +343,7 @@ function VisitFormBody({
           </Pressable>
         )}
       </ScrollView>
-    </KeyboardAvoidingView>
+    </KeyboardAvoidingScreen>
   );
 }
 

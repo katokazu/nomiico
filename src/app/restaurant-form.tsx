@@ -6,9 +6,7 @@ import { useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
-  KeyboardAvoidingView,
   Modal,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -55,6 +53,7 @@ import { AppendConfirm } from "@/ui/AppendConfirm";
 import { Button } from "@/ui/Button";
 import { DuplicateSheet } from "@/ui/DuplicateSheet";
 import { ImagePickerField } from "@/ui/ImagePickerField";
+import { KeyboardAvoidingScreen } from "@/ui/KeyboardAvoidingScreen";
 import { ListMembershipChips } from "@/ui/ListMembershipChips";
 import { OcrPanel } from "@/ui/OcrPanel";
 import { showDraftSavedToast, showRegisteredToast } from "@/ui/registrationActions";
@@ -470,10 +469,7 @@ function RestaurantFormBody({
     saveMutation.isPending || saveDraftMutation.isPending || deleteMutation.isPending || creating;
 
   return (
-    <KeyboardAvoidingView
-      style={styles.flex}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-    >
+    <KeyboardAvoidingScreen style={styles.flex}>
       {/* フォームが長いため、スクロール位置に関わらず保存できるヘッダボタンを置く。 */}
       <Stack.Screen
         options={{
@@ -837,7 +833,7 @@ function RestaurantFormBody({
           )}
         </View>
       </Modal>
-    </KeyboardAvoidingView>
+    </KeyboardAvoidingScreen>
   );
 }
 

@@ -4,8 +4,6 @@ import { Stack, router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import {
   Alert,
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -14,6 +12,7 @@ import {
   View,
 } from "react-native";
 
+import { KeyboardAvoidingScreen } from "@/ui/KeyboardAvoidingScreen";
 import { colors, themedStyles } from "@/ui/theme";
 
 import { localSqliteRepository } from "@/data/sqlite";
@@ -283,10 +282,7 @@ export default function RestaurantDetailScreen() {
   const generalTags = restaurant.tags.filter((tag) => tag.category !== "situation");
 
   return (
-    <KeyboardAvoidingView
-      style={styles.screen}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-    >
+    <KeyboardAvoidingScreen style={styles.screen}>
       {/* ヘッダー右の「…」から管理セクションと同じ操作に届くようにする(二重導線)。 */}
       <Stack.Screen
         options={{
@@ -636,28 +632,31 @@ export default function RestaurantDetailScreen() {
       </ScrollView>
 
       {/* 主アクションの下部固定バー。スクロール位置に関わらず常に押せる。 */}
-      <View style={styles.bottomBar}>
-        <View style={styles.bottomButton}>
-          <Button
-            label="行った記録"
-            variant="secondary"
-            onPress={() =>
-              router.push({
-                pathname: "/visit-form" as never,
-                params: { restaurantId: restaurant.id },
-              })
-            }
-          />
+      {/* メモの編集中は、キーボードの上の狭い場所を「保存・キャンセル」に譲る。 */}
+      {memoDraft === null && (
+        <View style={styles.bottomBar}>
+          <View style={styles.bottomButton}>
+            <Button
+              label="行った記録"
+              variant="secondary"
+              onPress={() =>
+                router.push({
+                  pathname: "/visit-form" as never,
+                  params: { restaurantId: restaurant.id },
+                })
+              }
+            />
+          </View>
+          <View style={styles.bottomButton}>
+            <Button
+              label="ここにする"
+              onPress={() => decideMutation.mutate(restaurant)}
+              disabled={decideMutation.isPending}
+            />
+          </View>
         </View>
-        <View style={styles.bottomButton}>
-          <Button
-            label="ここにする"
-            onPress={() => decideMutation.mutate(restaurant)}
-            disabled={decideMutation.isPending}
-          />
-        </View>
-      </View>
-    </KeyboardAvoidingView>
+      )}
+    </KeyboardAvoidingScreen>
   );
 }
 

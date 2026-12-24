@@ -3,8 +3,6 @@ import { router } from "expo-router";
 import { useState } from "react";
 import {
   Alert,
-  KeyboardAvoidingView,
-  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -15,6 +13,7 @@ import {
 import { DEVELOPER_CONTACT_EMAIL } from "@/config/contact";
 import { isValidEmail, submitContact } from "@/services/contact";
 import { Button } from "@/ui/Button";
+import { KeyboardAvoidingScreen } from "@/ui/KeyboardAvoidingScreen";
 import { colors, themedStyles } from "@/ui/theme";
 
 /** 設定配下の「ご意見・ご要望」フォーム。固定の開発者宛に投稿先からメール送信する。 */
@@ -41,10 +40,7 @@ export default function ContactScreen() {
   const canSubmit = isValidEmail(trimmedEmail) && trimmedMessage.length > 0 && !mutation.isPending;
 
   return (
-    <KeyboardAvoidingView
-      style={styles.flex}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-    >
+    <KeyboardAvoidingScreen style={styles.flex}>
       <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.container}>
         <View style={styles.header}>
           <Text style={styles.title}>ご意見・ご要望</Text>
@@ -90,7 +86,7 @@ export default function ContactScreen() {
 
         <Text style={styles.note}>送信先: {DEVELOPER_CONTACT_EMAIL}</Text>
       </ScrollView>
-    </KeyboardAvoidingView>
+    </KeyboardAvoidingScreen>
   );
 }
 

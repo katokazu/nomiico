@@ -6,7 +6,6 @@ import { useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
-  KeyboardAvoidingView,
   Platform,
   Pressable,
   ScrollView,
@@ -24,6 +23,7 @@ import { extractUrls, tryNormalizeUrl } from "@/domain/urlNormalize";
 import { refreshRestaurantQueries } from "@/state/restaurantQueries";
 import { useSingleMutation } from "@/state/useSingleMutation";
 import { Button } from "@/ui/Button";
+import { KeyboardAvoidingScreen } from "@/ui/KeyboardAvoidingScreen";
 import { formatDate } from "@/ui/dateLabels";
 import { ViewableImage } from "@/ui/ImageViewer";
 import { pickImage } from "@/ui/imagePicker";
@@ -199,10 +199,7 @@ function DraftFormBody({ draft }: { draft?: Draft }) {
   const formNotes = describeDraftForm(draft);
 
   return (
-    <KeyboardAvoidingView
-      style={styles.flex}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-    >
+    <KeyboardAvoidingScreen style={styles.flex}>
       <Stack.Screen
         options={{
           title: draft ? "あとで整理" : "とりあえず保存",
@@ -316,7 +313,7 @@ function DraftFormBody({ draft }: { draft?: Draft }) {
           </>
         )}
       </ScrollView>
-    </KeyboardAvoidingView>
+    </KeyboardAvoidingScreen>
   );
 }
 

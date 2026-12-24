@@ -24,6 +24,7 @@ import { submitFeedback } from "@/services/contact";
 import { isPurchasesAvailable } from "@/services/purchases/revenueCat";
 import { usePreferences, useSetPreference } from "@/state/usePreferences";
 import { Button } from "@/ui/Button";
+import { KeyboardAvoidingScreen } from "@/ui/KeyboardAvoidingScreen";
 import { useThemeMode } from "@/ui/ThemeContext";
 import { colors, themedStyles } from "@/ui/theme";
 import { UnusedImagesRow } from "@/ui/UnusedImagesRow";
@@ -71,117 +72,123 @@ export default function SettingsScreen() {
   const canSendFeedback = feedback.trim().length > 0 && !feedbackMutation.isPending;
 
   return (
-    <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.container}>
-      <Text style={styles.section}>表示</Text>
-      <View style={styles.row}>
-        <Ionicons name="moon-outline" size={20} color={colors.sub} />
-        <RowLabel>ダークモード</RowLabel>
-        <Switch
-          value={mode === "dark"}
-          onValueChange={(next) => setMode(next ? "dark" : "light")}
-          trackColor={{ false: colors.border, true: colors.primary }}
-          thumbColor={colors.surface}
-        />
-      </View>
-      <View style={styles.row}>
-        <Ionicons name="speedometer-outline" size={20} color={colors.sub} />
-        <View style={styles.rowText}>
-          <RowLabel>動きを減らす</RowLabel>
-          <Text style={styles.rowHint}>抽選やカードの演出を省きます。結果は変わりません</Text>
-        </View>
-        <Switch
-          value={preferences?.reduceMotion ?? false}
-          onValueChange={(next) => void setPreference("reduceMotion", next)}
-          disabled={!preferences}
-          trackColor={{ false: colors.border, true: colors.primary }}
-          thumbColor={colors.surface}
-          accessibilityLabel="動きを減らす"
-        />
-      </View>
-      <Text style={styles.section}>通知</Text>
-      {settingsQuery.data && <NotificationSettings settings={settingsQuery.data} />}
-      <Text style={styles.section}>データ</Text>
-      <Pressable style={styles.row} onPress={() => router.push("/organize" as never)}>
-        <Ionicons name="pricetags-outline" size={20} color={colors.sub} />
-        <RowLabel>ラベルの整理（ジャンル・エリア・タグ）</RowLabel>
-        <Ionicons name="chevron-forward" size={16} color={colors.faint} />
-      </Pressable>
-      <Pressable style={styles.row} onPress={() => router.push("/lists")}>
-        <Ionicons name="albums-outline" size={20} color={colors.sub} />
-        <RowLabel>{isPro ? "リストの整理" : "リストの整理（Pro）"}</RowLabel>
-        <Ionicons name="chevron-forward" size={16} color={colors.faint} />
-      </Pressable>
-      <Pressable style={styles.row} onPress={() => router.push("/stats" as never)}>
-        <Ionicons name="stats-chart-outline" size={20} color={colors.sub} />
-        <RowLabel>振り返り（統計）</RowLabel>
-        <Ionicons name="chevron-forward" size={16} color={colors.faint} />
-      </Pressable>
-      <Pressable style={styles.row} onPress={() => router.push("/data-io" as never)}>
-        <Ionicons name="swap-vertical-outline" size={20} color={colors.sub} />
-        <RowLabel>取り込み・書き出し</RowLabel>
-        <Ionicons name="chevron-forward" size={16} color={colors.faint} />
-      </Pressable>
-      <UnusedImagesRow />
-      <Text style={styles.section}>Pro</Text>
-      <Pressable style={styles.row} onPress={() => router.push("/pro" as never)}>
-        <Ionicons name="star-outline" size={20} color={colors.sub} />
-        <RowLabel>nomiico Pro</RowLabel>
-        {isPro && <Text style={styles.rowHint}>利用中</Text>}
-        <Ionicons name="chevron-forward" size={16} color={colors.faint} />
-      </Pressable>
-      {!purchasesAvailable && (
+    <KeyboardAvoidingScreen style={styles.screen}>
+      <ScrollView
+        contentInsetAdjustmentBehavior="automatic"
+        contentContainerStyle={styles.container}
+        keyboardShouldPersistTaps="handled"
+      >
+        <Text style={styles.section}>表示</Text>
         <View style={styles.row}>
-          <Ionicons name="star-outline" size={20} color={colors.sub} />
-          <RowLabel>Pro（テスト）</RowLabel>
+          <Ionicons name="moon-outline" size={20} color={colors.sub} />
+          <RowLabel>ダークモード</RowLabel>
           <Switch
-            value={isPro}
-            onValueChange={(next) => proMutation.mutate(next)}
-            disabled={settingsQuery.isLoading || proMutation.isPending}
+            value={mode === "dark"}
+            onValueChange={(next) => setMode(next ? "dark" : "light")}
             trackColor={{ false: colors.border, true: colors.primary }}
             thumbColor={colors.surface}
           />
         </View>
-      )}
-      <Pressable style={styles.row} onPress={() => router.push("/support" as never)}>
-        <Ionicons name="heart-outline" size={20} color={colors.sub} />
-        <RowLabel>開発を応援する</RowLabel>
-        <Ionicons name="chevron-forward" size={16} color={colors.faint} />
-      </Pressable>
-      <Text style={styles.section}>アカウント連携</Text>
-      <Text style={styles.section}>管理</Text>
-      <View style={styles.feedbackBox}>
-        <View style={styles.feedbackHeader}>
-          <Ionicons name="chatbubble-ellipses-outline" size={20} color={colors.sub} />
-          <Text style={styles.feedbackTitle}>フィードバック</Text>
+        <View style={styles.row}>
+          <Ionicons name="speedometer-outline" size={20} color={colors.sub} />
+          <View style={styles.rowText}>
+            <RowLabel>動きを減らす</RowLabel>
+            <Text style={styles.rowHint}>抽選やカードの演出を省きます。結果は変わりません</Text>
+          </View>
+          <Switch
+            value={preferences?.reduceMotion ?? false}
+            onValueChange={(next) => void setPreference("reduceMotion", next)}
+            disabled={!preferences}
+            trackColor={{ false: colors.border, true: colors.primary }}
+            thumbColor={colors.surface}
+            accessibilityLabel="動きを減らす"
+          />
         </View>
-        <TextInput
-          style={styles.feedbackInput}
-          value={feedback}
-          onChangeText={setFeedback}
-          placeholder="気づいたことを短く送る"
-          placeholderTextColor={colors.faint}
-          multiline
-          textAlignVertical="top"
-        />
-        <Button
-          label={feedbackMutation.isPending ? "送信中..." : "送信する"}
-          icon="send-outline"
-          onPress={() => feedbackMutation.mutate()}
-          disabled={!canSendFeedback}
-        />
-      </View>
-      <Pressable style={styles.row} onPress={() => router.push("/contact" as never)}>
-        <Ionicons name="mail-outline" size={20} color={colors.sub} />
-        <RowLabel>ご意見・ご要望</RowLabel>
-        <Ionicons name="chevron-forward" size={16} color={colors.faint} />
-      </Pressable>
-      <Text style={styles.section}>アプリ情報</Text>
-      <Pressable style={styles.row} onPress={() => router.push("/app-info" as never)}>
-        <Ionicons name="information-circle-outline" size={20} color={colors.sub} />
-        <RowLabel>アプリ情報</RowLabel>
-        <Ionicons name="chevron-forward" size={16} color={colors.faint} />
-      </Pressable>
-    </ScrollView>
+        <Text style={styles.section}>通知</Text>
+        {settingsQuery.data && <NotificationSettings settings={settingsQuery.data} />}
+        <Text style={styles.section}>データ</Text>
+        <Pressable style={styles.row} onPress={() => router.push("/organize" as never)}>
+          <Ionicons name="pricetags-outline" size={20} color={colors.sub} />
+          <RowLabel>ラベルの整理（ジャンル・エリア・タグ）</RowLabel>
+          <Ionicons name="chevron-forward" size={16} color={colors.faint} />
+        </Pressable>
+        <Pressable style={styles.row} onPress={() => router.push("/lists")}>
+          <Ionicons name="albums-outline" size={20} color={colors.sub} />
+          <RowLabel>{isPro ? "リストの整理" : "リストの整理（Pro）"}</RowLabel>
+          <Ionicons name="chevron-forward" size={16} color={colors.faint} />
+        </Pressable>
+        <Pressable style={styles.row} onPress={() => router.push("/stats" as never)}>
+          <Ionicons name="stats-chart-outline" size={20} color={colors.sub} />
+          <RowLabel>振り返り（統計）</RowLabel>
+          <Ionicons name="chevron-forward" size={16} color={colors.faint} />
+        </Pressable>
+        <Pressable style={styles.row} onPress={() => router.push("/data-io" as never)}>
+          <Ionicons name="swap-vertical-outline" size={20} color={colors.sub} />
+          <RowLabel>取り込み・書き出し</RowLabel>
+          <Ionicons name="chevron-forward" size={16} color={colors.faint} />
+        </Pressable>
+        <UnusedImagesRow />
+        <Text style={styles.section}>Pro</Text>
+        <Pressable style={styles.row} onPress={() => router.push("/pro" as never)}>
+          <Ionicons name="star-outline" size={20} color={colors.sub} />
+          <RowLabel>nomiico Pro</RowLabel>
+          {isPro && <Text style={styles.rowHint}>利用中</Text>}
+          <Ionicons name="chevron-forward" size={16} color={colors.faint} />
+        </Pressable>
+        {!purchasesAvailable && (
+          <View style={styles.row}>
+            <Ionicons name="star-outline" size={20} color={colors.sub} />
+            <RowLabel>Pro（テスト）</RowLabel>
+            <Switch
+              value={isPro}
+              onValueChange={(next) => proMutation.mutate(next)}
+              disabled={settingsQuery.isLoading || proMutation.isPending}
+              trackColor={{ false: colors.border, true: colors.primary }}
+              thumbColor={colors.surface}
+            />
+          </View>
+        )}
+        <Pressable style={styles.row} onPress={() => router.push("/support" as never)}>
+          <Ionicons name="heart-outline" size={20} color={colors.sub} />
+          <RowLabel>開発を応援する</RowLabel>
+          <Ionicons name="chevron-forward" size={16} color={colors.faint} />
+        </Pressable>
+        <Text style={styles.section}>アカウント連携</Text>
+        <Text style={styles.section}>管理</Text>
+        <View style={styles.feedbackBox}>
+          <View style={styles.feedbackHeader}>
+            <Ionicons name="chatbubble-ellipses-outline" size={20} color={colors.sub} />
+            <Text style={styles.feedbackTitle}>フィードバック</Text>
+          </View>
+          <TextInput
+            style={styles.feedbackInput}
+            value={feedback}
+            onChangeText={setFeedback}
+            placeholder="気づいたことを短く送る"
+            placeholderTextColor={colors.faint}
+            multiline
+            textAlignVertical="top"
+          />
+          <Button
+            label={feedbackMutation.isPending ? "送信中..." : "送信する"}
+            icon="send-outline"
+            onPress={() => feedbackMutation.mutate()}
+            disabled={!canSendFeedback}
+          />
+        </View>
+        <Pressable style={styles.row} onPress={() => router.push("/contact" as never)}>
+          <Ionicons name="mail-outline" size={20} color={colors.sub} />
+          <RowLabel>ご意見・ご要望</RowLabel>
+          <Ionicons name="chevron-forward" size={16} color={colors.faint} />
+        </Pressable>
+        <Text style={styles.section}>アプリ情報</Text>
+        <Pressable style={styles.row} onPress={() => router.push("/app-info" as never)}>
+          <Ionicons name="information-circle-outline" size={20} color={colors.sub} />
+          <RowLabel>アプリ情報</RowLabel>
+          <Ionicons name="chevron-forward" size={16} color={colors.faint} />
+        </Pressable>
+      </ScrollView>
+    </KeyboardAvoidingScreen>
   );
 }
 
@@ -338,6 +345,7 @@ function RowLabel({ children }: { children: string }) {
 
 const styles = themedStyles((c) =>
   StyleSheet.create({
+    screen: { flex: 1 },
     container: { padding: 20, gap: 20 },
     section: { fontSize: 16, fontWeight: "600", color: c.ink },
     row: {
