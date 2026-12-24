@@ -186,8 +186,6 @@ export class SqliteImportRepository implements ImportRepository {
     const labels = await this.loadLabelMaps(ownerId);
     const batchId = await this.createBatch(ownerId, "backup", now);
 
-    const seenUrls = new Set<string>();
-    const seenNames = new Set<string>();
     const toInsert: (typeof restaurants.$inferInsert)[] = [];
     // 復元は店舗行の挿入後にラベルを結び直す。店舗IDと名前解決を対で保持する。
     const links: { restaurantId: string; record: BackupRecord }[] = [];
@@ -211,16 +209,7 @@ export class SqliteImportRepository implements ImportRepository {
         }
         const normalizedUrl = tryNormalizeUrl(record.sourceUrl);
 
-        if (
-          this.isDuplicate(
-            normalizedUrl,
-            record.name,
-            existingUrls,
-            existingNames,
-            seenUrls,
-            seenNames,
-          )
-        ) {
+        if (this.isAlreadySaved(normalizedUrl, record.name, existingUrls, existingNames)) {
           skipped += 1;
           continue;
         }
@@ -285,8 +274,6 @@ export class SqliteImportRepository implements ImportRepository {
     const labels = await this.loadLabelMaps(ownerId);
     const batchId = await this.createBatch(ownerId, "full-backup", now);
 
-    const seenUrls = new Set<string>();
-    const seenNames = new Set<string>();
     const toInsert: (typeof restaurants.$inferInsert)[] = [];
     const links: { restaurantId: string; record: LabelNames }[] = [];
     const refToId = new Map<string, string>();
@@ -308,9 +295,7 @@ export class SqliteImportRepository implements ImportRepository {
           continue;
         }
         const normalizedUrl = tryNormalizeUrl(r.sourceUrl);
-        if (
-          this.isDuplicate(normalizedUrl, name, existingUrls, existingNames, seenUrls, seenNames)
-        ) {
+        if (this.isAlreadySaved(normalizedUrl, name, existingUrls, existingNames)) {
           skipped += 1;
           continue;
         }
@@ -526,6 +511,23 @@ export class SqliteImportRepository implements ImportRepository {
     };
   }
 
+  /**
+   * バックアップの復元での重複判定。端末にもともとある店とだけ比べる。
+   * 「別のお店として保存」した同じURL・同じ店名の店はファイル内に複数あるのが正しいので、
+   * ファイル内の重複としては落とさない(落とすと復元で店と訪問を失う)。
+   */
+  private isAlreadySaved(
+    normalizedUrl: string | undefined,
+    name: string,
+    existingUrls: Set<string>,
+    existingNames: Set<string>,
+  ): boolean {
+    return normalizedUrl
+      ? existingUrls.has(normalizedUrl)
+      : existingNames.has(strictNameKey(name));
+  }
+
+  /** Takeout の取り込みでの重複判定。端末にある店に加えて、ファイル内の重複もまとめる。 */
   private isDuplicate(
     normalizedUrl: string | undefined,
     name: string,

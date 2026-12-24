@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 
 import type { BackupBundle } from "@/services/backup/bundle";
 import { BUNDLE_APP, BUNDLE_TYPE, BUNDLE_VERSION } from "@/services/backup/bundle";
+import { buildRestaurantsCsv } from "@/services/csv/exportCsv";
 
 import { SqliteImportRepository } from "./importRepository";
 import { SqliteRestaurantRepository } from "./restaurantRepository";
@@ -110,5 +111,41 @@ describe("importFullBackup", () => {
     // ラベルも重複作成されない。
     const genreRows = await db.select().from(genres).where(eq(genres.ownerId, TEST_OWNER_ID));
     expect(genreRows.filter((g) => g.name === "焼鳥")).toHaveLength(1);
+  });
+
+  // 「別のお店として保存」した同じURL・同じ店名の店を、復元で片方だけにしない。
+  it("restores shops sharing a url or a name inside one backup, with their visits", async () => {
+    const { db, imports, restaurantsRepo } = await makeRepos();
+    const source = bundle();
+    const [base] = source.restaurants;
+    source.restaurants = [
+      base,
+      { ...base, ref: "orig-2", name: "焼鳥や 別館", sourceUrl: `${base.sourceUrl}?utm_source=a` },
+      { ...base, ref: "orig-3", name: "同名の店", sourceUrl: undefined },
+      { ...base, ref: "orig-4", name: "同名の店", sourceUrl: undefined },
+    ];
+    source.visits = source.restaurants.map((r) => ({
+      restaurantRef: r.ref,
+      visitedAt: "2026-02-01T00:00:00.000Z",
+    }));
+
+    expect(await imports.importFullBackup(source, resolver)).toMatchObject({
+      created: 4,
+      skipped: 0,
+    });
+    expect(await db.select().from(visits)).toHaveLength(4);
+    // 端末にそろっていれば、もう一度復元しても増えない。
+    expect(await imports.importFullBackup(source, resolver)).toMatchObject({
+      created: 0,
+      skipped: 4,
+    });
+
+    // 軽量CSVの往復でも同じ。
+    const other = await makeRepos();
+    const csv = buildRestaurantsCsv(
+      await restaurantsRepo.list({ includeArchived: true, includeVisited: true }),
+    );
+    const rows = await other.imports.parseCsv(csv);
+    expect(await other.imports.importBackup(rows)).toMatchObject({ created: 4, skipped: 0 });
   });
 });
