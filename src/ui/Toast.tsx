@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { AccessibilityInfo, Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { AccessibilityInfo, Keyboard, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { FullWindowOverlay } from "react-native-screens";
 import { create } from "zustand";
@@ -42,6 +42,7 @@ export function ToastHost() {
   const toast = useToastStore((state) => state.toast);
   const insets = useSafeAreaInsets();
   const [screenReader, setScreenReader] = useState(false);
+  const keyboardOpen = useKeyboardOpen();
 
   useEffect(() => {
     let mounted = true;
@@ -66,7 +67,15 @@ export function ToastHost() {
 
   if (!toast) return null;
   const content = (
-    <View style={[styles.area, { paddingBottom: insets.bottom + 64 }]} pointerEvents="box-none">
+    <View
+      style={[
+        styles.area,
+        keyboardOpen
+          ? { justifyContent: "flex-start", paddingTop: insets.top + 64 }
+          : { paddingBottom: insets.bottom + 64 },
+      ]}
+      pointerEvents="box-none"
+    >
       <View style={styles.toast} accessibilityLiveRegion="polite">
         <Text style={styles.message} numberOfLines={3}>
           {toast.message}
@@ -89,6 +98,23 @@ export function ToastHost() {
   );
   // iOS のモーダル画面はルートの上に別の階層で出るため、その上に重ねる。
   return Platform.OS === "ios" ? <FullWindowOverlay>{content}</FullWindowOverlay> : content;
+}
+
+/**
+ * キーボードが開いているか。開いている間は、裏に隠れず入力欄にも重ならないヘッダーの下に出す
+ * (続けて登録するときなど)。
+ */
+function useKeyboardOpen(): boolean {
+  const [open, setOpen] = useState(() => Keyboard.isVisible());
+  useEffect(() => {
+    const show = Keyboard.addListener("keyboardDidShow", () => setOpen(true));
+    const hide = Keyboard.addListener("keyboardDidHide", () => setOpen(false));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
+  return open;
 }
 
 // 暗い地に明るい文字で固定する(ライト・ダークのどちらでも背景から浮かせるため)。
